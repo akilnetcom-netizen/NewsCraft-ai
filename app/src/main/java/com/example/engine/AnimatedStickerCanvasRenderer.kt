@@ -40,11 +40,19 @@ object AnimatedStickerCanvasRenderer {
         localMs: Long,
         alpha: Int
     ) {
+        if (SocialAndCatalogRenderer.drawRichSceneBackdrop(canvas, w, h, categoryName, progress, localMs, alpha)) {
+            return
+        }
+
         val cat = runCatching { StickerCategory.valueOf(categoryName) }.getOrDefault(StickerCategory.PEOPLE_NEWS)
         val t = (localMs / 1000f)
 
         val (topColor, botColor) = when (cat) {
             StickerCategory.WAR_FIGHT -> Color.rgb(38, 10, 14) to Color.rgb(12, 8, 12)
+            StickerCategory.MILITARY_BORDER -> Color.rgb(18, 46, 26) to Color.rgb(8, 16, 12)
+            StickerCategory.HEALTH_RESCUE -> Color.rgb(12, 26, 48) to Color.rgb(8, 12, 24)
+            StickerCategory.FAMILY_LIFE -> Color.rgb(34, 24, 18) to Color.rgb(12, 10, 14)
+            StickerCategory.SOCIAL_BRANDS, StickerCategory.BACKGROUNDS -> Color.rgb(48, 16, 68) to Color.rgb(12, 16, 36)
             StickerCategory.GOV_CARD -> Color.rgb(16, 30, 64) to Color.rgb(8, 14, 28)
             StickerCategory.ENERGY_INDUSTRY -> Color.rgb(42, 24, 10) to Color.rgb(14, 14, 22)
             StickerCategory.ISLAMIC_CULTURE -> Color.rgb(8, 48, 40) to Color.rgb(6, 20, 22)
@@ -189,7 +197,8 @@ object AnimatedStickerCanvasRenderer {
         alpha: Int = 255,
         applyMotion: Boolean = true,
         labelText: String = kind.bnTitle,
-        typeface: Typeface? = null
+        typeface: Typeface? = null,
+        catalogId: String = ""
     ) {
         val t = (timeMs % 60_000L) / 1000f
         var offX = 0f
@@ -229,6 +238,33 @@ object AnimatedStickerCanvasRenderer {
         canvas.scale(scale, scale)
         if (rotDeg != 0f) canvas.rotate(rotDeg)
 
+        val catalogEntry = SocialAndCatalogRenderer.resolveEntry(catalogId)
+        if (catalogEntry != null) {
+            SocialAndCatalogRenderer.drawCatalogEntry(
+                canvas = canvas,
+                entry = catalogEntry,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
+        } else {
+            drawStickerCoreOnly(canvas, kind, r, t, alpha, labelText, typeface)
+        }
+
+        canvas.restore()
+    }
+
+    fun drawStickerCoreOnly(
+        canvas: Canvas,
+        kind: AnimatedStickerKind,
+        r: Float,
+        t: Float,
+        alpha: Int,
+        labelText: String = kind.bnTitle,
+        typeface: Typeface? = null
+    ) {
         when (kind) {
             AnimatedStickerKind.EXPLOSION -> drawExplosion(canvas, r, t, alpha)
             AnimatedStickerKind.FIGHT_CLASH -> drawFightClash(canvas, r, t, alpha)
@@ -276,8 +312,6 @@ object AnimatedStickerCanvasRenderer {
                 typeface = typeface
             )
         }
-
-        canvas.restore()
     }
 
     private fun drawExplosion(c: Canvas, r: Float, t: Float, alpha: Int) {

@@ -3,23 +3,23 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -62,10 +62,13 @@ import com.example.engine.AnimatedStickerCanvasRenderer
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.NewsProject
+import com.example.model.StickerBadgeStyle
+import com.example.model.StickerCatalogEntry
+import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
-import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.BreakingAmber
+import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.NewsCrimson
 import com.example.ui.theme.StudioBlack
 import com.example.ui.theme.StudioOutline
@@ -77,6 +80,7 @@ import com.example.ui.theme.TextSecondary
 fun StickerToolPanel(
     project: NewsProject,
     onAddSticker: (AnimatedStickerKind) -> Unit,
+    onAddCatalogSticker: (StickerCatalogEntry) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
@@ -91,7 +95,7 @@ fun StickerToolPanel(
         mutableStateOf(project.animatedStickers.lastOrNull()?.id)
     }
 
-    // Shared 20fps clock for live mini-sticker pack animation previews (lightweight on 1-2GB RAM!)
+    // Shared frame clock for live animated previews of visible cards only (safe for 610+ items on 1-2GB RAM)
     var previewClockMs by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         val start = System.currentTimeMillis()
@@ -102,254 +106,283 @@ fun StickerToolPanel(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+    val allCatalog = remember { StickerCatalogRegistry.allEntries }
+    val filteredEntries = remember(selectedCategory, searchQuery, allCatalog) {
+        val q = searchQuery.trim().lowercase()
+        allCatalog.filter { entry ->
+            val catOk = selectedCategory == StickerCategory.ALL || entry.category == selectedCategory
+            val qOk = q.isEmpty() ||
+                entry.title.lowercase().contains(q) ||
+                entry.bnTitle.lowercase().contains(q) ||
+                entry.emblem.lowercase().contains(q) ||
+                entry.keywords.any { it.lowercase().contains(q) }
+            catOk && qOk
+        }
+    }
+    val entryPairs = remember(filteredEntries) { filteredEntries.chunked(2) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Offline Auto-Storyboard Hero Card (Audio / SRT / Script -> Animated Scenes + Stickers)
-        Surface(
-            color = StudioSurfaceElevated,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.45f))
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        // 1. Offline Auto-Storyboard Hero Card
+        item(key = "hero_storyboard") {
+            Surface(
+                color = StudioSurfaceElevated,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.45f))
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = BroadcastCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "Offline Auto Visuals (Audio / SRT / Script)",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = TextPrimary
-                    )
-                }
-                Text(
-                    text = "স্ক্রিপ্ট বা SRT টাইমস্ট্যাম্প (সংঘর্ষ, আহত, নিহত, দুর্ঘটনা, বিদ্যুৎ, গ্যাস, সরকার, কার্ড, পণ্য, চার্ট, চাকরি, ইসলামিক + যেকোনো রেন্ডম কিওয়ার্ড) অনুযায়ী অটো সিন ও স্টিকার তৈরি করুন।",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = onAutoGenerateScenes,
-                        colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auto_generate_scenes_button")
-                    ) {
-                        Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Auto Scenes", maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = BroadcastCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Offline Auto Visuals (${allCatalog.size}+ Elements)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary
+                        )
                     }
-                    OutlinedButton(
-                        onClick = onAutoMatchStickersOnly,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("auto_match_stickers_button")
+                    Text(
+                        text = "লম্বা স্ক্রিপ্ট বা SRT প্রতি ৩ সেকেন্ডে নতুন সিন ও বৈচিত্র্যময় স্টিকারে ভাগ করে—একই জিনিস বারবার দেখায় না। সোশ্যাল মিডিয়া লোগো, ব্যাকগ্রাউন্ড ও ৬১০+ নিউজ স্টিকার অফলাইনে।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Auto Stickers", color = BroadcastCyan, maxLines = 1)
+                        Button(
+                            onClick = onAutoGenerateScenes,
+                            colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auto_generate_scenes_button")
+                        ) {
+                            Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Auto Scenes", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onAutoMatchStickersOnly,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("auto_match_stickers_button")
+                        ) {
+                            Text("Auto Stickers", color = BroadcastCyan, maxLines = 1)
+                        }
                     }
                 }
             }
         }
 
-        // 2. Active Stickers Placed on Timeline (Tap to tweak position/size/motion)
+        // 2. Active Stickers Placed on Timeline
         if (project.animatedStickers.isNotEmpty()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Active Stickers (${project.animatedStickers.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextPrimary
-                )
-                TextButton(onClick = onClearAllStickers) {
-                    Text("Clear All", color = NewsCrimson)
-                }
-            }
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(project.animatedStickers, key = { it.id }) { st ->
-                    val isSel = st.id == selectedStickerId
-                    FilterChip(
-                        selected = isSel,
-                        onClick = {
-                            selectedStickerId = st.id
-                            onSeekTo(st.startMs + 80L)
-                        },
-                        label = { Text("${st.label} (${formatMs(st.startMs)})", maxLines = 1) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NewsCrimson,
-                            selectedLabelColor = Color.White
-                        )
-                    )
-                }
-            }
-
-            val selectedSticker = project.animatedStickers.firstOrNull { it.id == selectedStickerId }
-            if (selectedSticker != null) {
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, StudioOutline)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+            item(key = "active_stickers_header") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "${selectedSticker.label} • ${formatMs(selectedSticker.startMs)} - ${formatMs(selectedSticker.endMs)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = BroadcastCyan
-                            )
-                            IconButton(
-                                onClick = { onRemoveSticker(selectedSticker.id) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Remove sticker", tint = NewsCrimson, modifier = Modifier.size(18.dp))
-                            }
+                        Text(
+                            "Active Stickers (${project.animatedStickers.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
+                        TextButton(onClick = onClearAllStickers) {
+                            Text("Clear All", color = NewsCrimson)
                         }
+                    }
 
-                        if (selectedSticker.customGifUri == null) {
-                            if (selectedSticker.kind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) {
-                                OutlinedTextField(
-                                    value = selectedSticker.label,
-                                    onValueChange = { txt ->
-                                        onUpdateSticker(selectedSticker.id, false) { it.copy(label = txt.take(28)) }
-                                    },
-                                    label = { Text("Keyword Card Text") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(project.animatedStickers, key = { it.id }) { st ->
+                            val isSel = st.id == selectedStickerId
+                            FilterChip(
+                                selected = isSel,
+                                onClick = {
+                                    selectedStickerId = st.id
+                                    onSeekTo(st.startMs + 80L)
+                                },
+                                label = { Text("${st.label} (${formatMs(st.startMs)})", maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NewsCrimson,
+                                    selectedLabelColor = Color.White
                                 )
-                            }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(StickerMotion.entries) { m ->
-                                    FilterChip(
-                                        selected = selectedSticker.motion == m,
-                                        onClick = {
-                                            onUpdateSticker(selectedSticker.id, true) { it.copy(motion = m) }
-                                        },
-                                        label = { Text(m.label, maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    val selectedSticker = project.animatedStickers.firstOrNull { it.id == selectedStickerId }
+                    if (selectedSticker != null) {
+                        Surface(
+                            color = StudioSurfaceElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, StudioOutline)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${selectedSticker.label} • ${formatMs(selectedSticker.startMs)} - ${formatMs(selectedSticker.endMs)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BroadcastCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    IconButton(
+                                        onClick = { onRemoveSticker(selectedSticker.id) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Remove sticker", tint = NewsCrimson, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+
+                                if (selectedSticker.customGifUri == null) {
+                                    if (selectedSticker.kind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) {
+                                        OutlinedTextField(
+                                            value = selectedSticker.label,
+                                            onValueChange = { txt ->
+                                                onUpdateSticker(selectedSticker.id, false) { it.copy(label = txt.take(28)) }
+                                            },
+                                            label = { Text("Keyword Card Text") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(StickerMotion.entries) { m ->
+                                            FilterChip(
+                                                selected = selectedSticker.motion == m,
+                                                onClick = {
+                                                    onUpdateSticker(selectedSticker.id, true) { it.copy(motion = m) }
+                                                },
+                                                label = { Text(m.label, maxLines = 1) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Text("Size: ${(selectedSticker.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Slider(
+                                    value = selectedSticker.scale,
+                                    onValueChange = { s -> onUpdateSticker(selectedSticker.id, false) { it.copy(scale = s) } },
+                                    valueRange = 0.5f..1.8f,
+                                    colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
+                                )
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Pos X", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        Slider(
+                                            value = selectedSticker.xNorm,
+                                            onValueChange = { x -> onUpdateSticker(selectedSticker.id, false) { it.copy(xNorm = x) } },
+                                            valueRange = 0.14f..0.86f
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Pos Y", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        Slider(
+                                            value = selectedSticker.yNorm,
+                                            onValueChange = { y -> onUpdateSticker(selectedSticker.id, false) { it.copy(yNorm = y) } },
+                                            valueRange = 0.16f..0.78f
+                                        )
+                                    }
                                 }
                             }
                         }
-
-                        Text("Size: ${(selectedSticker.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                        Slider(
-                            value = selectedSticker.scale,
-                            onValueChange = { s -> onUpdateSticker(selectedSticker.id, false) { it.copy(scale = s) } },
-                            valueRange = 0.5f..1.8f,
-                            colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Pos X", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Slider(
-                                    value = selectedSticker.xNorm,
-                                    onValueChange = { x -> onUpdateSticker(selectedSticker.id, false) { it.copy(xNorm = x) } },
-                                    valueRange = 0.14f..0.86f
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Pos Y", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Slider(
-                                    value = selectedSticker.yNorm,
-                                    onValueChange = { y -> onUpdateSticker(selectedSticker.id, false) { it.copy(yNorm = y) } },
-                                    valueRange = 0.16f..0.78f
-                                )
-                            }
-                        }
                     }
                 }
             }
         }
 
-        // 3. Screenshot-style Animated Sticker Pack Browser (A to Z Categories)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("A-Z Animated Sticker Packs", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-            OutlinedButton(
-                onClick = onImportCustomGifSticker,
-                shape = RoundedCornerShape(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Upload GIF", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            placeholder = { Text("Search (সংঘর্ষ, আহত, নিহত, বিদ্যুৎ, গ্যাস, সরকার, কার্ড, ইসলামিক)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Category pills matching InShot screenshot (`ALL`, `WAR & FIGHT`, `CITY & ROAD`, ...)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(StickerCategory.entries) { cat ->
-                FilterChip(
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    label = { Text(cat.label, maxLines = 1) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Color.White,
-                        selectedLabelColor = StudioBlack
+        // 3. Browser Header + Search + Category Filter Pills
+        item(key = "catalog_controls") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Pack (${filteredEntries.size}/${allCatalog.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary
                     )
+                    OutlinedButton(
+                        onClick = onImportCustomGifSticker,
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Upload GIF", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    placeholder = { Text("Search (Facebook, YouTube, বিজিবি, পাহাড়, নিখোঁজ, শোক)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(StickerCategory.entries) { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat.label, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color.White,
+                                selectedLabelColor = StudioBlack
+                            )
+                        )
+                    }
+                }
             }
         }
 
-        val q = searchQuery.trim().lowercase()
-        val filteredStickers = AnimatedStickerKind.entries.filter { kind ->
-            val catOk = selectedCategory == StickerCategory.ALL || kind.category == selectedCategory
-            val qOk = q.isEmpty() ||
-                kind.title.lowercase().contains(q) ||
-                kind.bnTitle.lowercase().contains(q) ||
-                kind.keywords.any { it.lowercase().contains(q) }
-            catOk && qOk
-        }
-
-        filteredStickers.chunked(2).forEach { pair ->
+        // 4. Virtualized 2-column Animated Pack Grid (renders only visible rows -> smooth 60fps for 610+ items!)
+        items(
+            items = entryPairs,
+            key = { pair -> pair.first().id }
+        ) { pair ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                pair.forEach { kind ->
-                    AnimatedStickerPackCard(
-                        kind = kind,
+                pair.forEach { entry ->
+                    CatalogStickerPackCard(
+                        entry = entry,
                         clockMs = previewClockMs,
-                        onUse = { onAddSticker(kind) },
+                        onUse = {
+                            if (entry.id == "ui_dynamic_keyword") {
+                                onAddSticker(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD)
+                            } else {
+                                onAddCatalogSticker(entry)
+                            }
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -360,8 +393,8 @@ fun StickerToolPanel(
 }
 
 @Composable
-private fun AnimatedStickerPackCard(
-    kind: AnimatedStickerKind,
+private fun CatalogStickerPackCard(
+    entry: StickerCatalogEntry,
     clockMs: Long,
     onUse: () -> Unit,
     modifier: Modifier = Modifier
@@ -373,7 +406,7 @@ private fun AnimatedStickerPackCard(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onUse)
-            .testTag("sticker_card_${kind.name.lowercase()}")
+            .testTag("sticker_card_${entry.id}")
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -392,30 +425,32 @@ private fun AnimatedStickerPackCard(
                     drawIntoCanvas { canvas ->
                         AnimatedStickerCanvasRenderer.drawSticker(
                             canvas = canvas.nativeCanvas,
-                            kind = kind,
+                            kind = entry.baseKind,
                             centerX = size.width / 2f,
                             centerY = size.height / 2f,
                             sizePx = size.minDimension * 0.78f,
                             timeMs = clockMs,
-                            motion = kind.defaultMotion,
+                            motion = entry.motion,
                             alpha = 255,
                             applyMotion = true,
-                            labelText = if (kind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) "KEYWORD" else kind.bnTitle
+                            labelText = if (entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) "KEYWORD" else entry.bnTitle,
+                            catalogId = entry.id
                         )
                     }
                 }
 
-                // "USE" badge just like the InShot Sticker Pack screenshot!
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(4.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.White)
+                        .background(
+                            if (entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE) BroadcastCyan else Color.White
+                        )
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "USE",
+                        text = if (entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE) "BG" else "USE",
                         color = StudioBlack,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold
@@ -424,14 +459,14 @@ private fun AnimatedStickerPackCard(
             }
 
             Text(
-                text = kind.bnTitle,
+                text = entry.bnTitle,
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = kind.title,
+                text = entry.title,
                 style = MaterialTheme.typography.labelSmall,
                 color = BreakingAmber,
                 maxLines = 1,

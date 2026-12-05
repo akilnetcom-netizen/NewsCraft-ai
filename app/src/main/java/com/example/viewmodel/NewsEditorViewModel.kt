@@ -36,6 +36,9 @@ import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerBadgeStyle
+import com.example.model.StickerCatalogEntry
+import com.example.model.StickerCategory
 import com.example.model.SubtitleCue
 import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
@@ -577,6 +580,61 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             startMs = start,
             endMs = end,
             motion = kind.defaultMotion
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+    }
+
+    fun addCatalogSticker(entry: StickerCatalogEntry) {
+        val project = _currentProject.value
+        if (entry.category == StickerCategory.BACKGROUNDS &&
+            entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE &&
+            entry.sceneBgTheme.isNotBlank()
+        ) {
+            val selId = _selectedClipId.value
+            val selClip = project.clips.firstOrNull { it.id == selId }
+            if (selClip != null && selClip.type == ClipType.ANIMATED_SCENE) {
+                val updated = project.clips.map {
+                    if (it.id == selClip.id) {
+                        it.copy(
+                            uri = "scene://${entry.sceneBgTheme}",
+                            title = entry.bnTitle,
+                            sceneThemeId = entry.sceneBgTheme
+                        )
+                    } else {
+                        it
+                    }
+                }
+                updateProject(project.copy(clips = updated))
+                return
+            }
+            val sceneClip = MediaClip(
+                uri = "scene://${entry.sceneBgTheme}",
+                type = ClipType.ANIMATED_SCENE,
+                title = entry.bnTitle,
+                durationMs = 3500L,
+                sourceDurationMs = 3500L,
+                trimStartMs = 0L,
+                trimEndMs = 3500L,
+                motionPreset = PhotoMotionPreset.ZOOM_IN,
+                transitionOut = NewsTransition.FLASH_WHITE,
+                filter = NewsFilter.BROADCAST_CRISP,
+                sceneThemeId = entry.sceneBgTheme
+            )
+            updateProject(project.copy(clips = project.clips + sceneClip))
+            _selectedClipId.value = sceneClip.id
+            return
+        }
+
+        val start = _playheadMs.value.coerceAtLeast(0L)
+        val total = project.totalDurationMs.coerceAtLeast(4000L)
+        val end = (start + 3500L).coerceAtLeast(start + 1200L).coerceAtMost(maxOf(total, start + 3500L))
+        val item = AnimatedStickerItem(
+            kind = entry.baseKind,
+            catalogId = entry.id,
+            label = entry.bnTitle,
+            startMs = start,
+            endMs = end,
+            motion = entry.motion
         )
         updateProject(project.copy(animatedStickers = project.animatedStickers + item))
     }

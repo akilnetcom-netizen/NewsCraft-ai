@@ -163,6 +163,7 @@ fun EditorScreen(
     onSelectSubtitlePreset: (SubtitlePresetStyle) -> Unit,
     onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
     onAddSticker: (AnimatedStickerKind) -> Unit,
+    onAddCatalogSticker: (com.example.model.StickerCatalogEntry) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
@@ -553,6 +554,7 @@ fun EditorScreen(
                 EditorToolTab.STICKERS -> StickerToolPanel(
                     project = project,
                     onAddSticker = onAddSticker,
+                    onAddCatalogSticker = onAddCatalogSticker,
                     onImportCustomGifSticker = onImportCustomGifSticker,
                     onAutoGenerateScenes = onAutoGenerateScenes,
                     onAutoMatchStickersOnly = onAutoMatchStickersOnly,

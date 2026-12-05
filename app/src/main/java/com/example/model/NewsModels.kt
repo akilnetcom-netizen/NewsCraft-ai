@@ -163,19 +163,24 @@ data class SubtitleStyleConfig(
 
 enum class StickerCategory(val label: String) {
     ALL("All"),
+    SOCIAL_BRANDS("Social & Brands"),
+    BACKGROUNDS("Scene BGs"),
+    MILITARY_BORDER("Border & Force"),
     WAR_FIGHT("War & Crash"),
+    HEALTH_RESCUE("Rescue & Aid"),
+    FAMILY_LIFE("Family & Grief"),
     GOV_CARD("Gov & Card"),
     ENERGY_INDUSTRY("Power & Gas"),
-    TECH_MONEY("Market & Chart"),
-    CITY_ROAD("City & Road"),
-    HOUSE_NATURE("House & Tree"),
-    RIVER_BOAT("River & Launch"),
-    AIR_SKY("Air & Jet"),
-    PEOPLE_NEWS("Man & Job"),
+    TECH_MONEY("Market & Tech"),
+    CITY_ROAD("City & Infra"),
+    HOUSE_NATURE("Hills & Nature"),
+    RIVER_BOAT("River & Sea"),
+    AIR_SKY("Air & Space"),
+    PEOPLE_NEWS("People & Press"),
     ISLAMIC_CULTURE("Islamic & Faith"),
     ANIMALS("Animals"),
     SPORTS_EDU("Sports & Edu"),
-    ALERT_SOCIAL("Alert & CTA")
+    ALERT_SOCIAL("Alert & UI")
 }
 
 enum class StickerMotion(val label: String) {
@@ -287,6 +292,7 @@ enum class AnimatedStickerKind(
 data class AnimatedStickerItem(
     val id: String = UUID.randomUUID().toString(),
     val kind: AnimatedStickerKind = AnimatedStickerKind.BREAKING_SIREN,
+    val catalogId: String = "",
     val customGifUri: String? = null,
     val label: String = kind.title,
     val startMs: Long = 0L,

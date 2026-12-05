@@ -13,6 +13,7 @@ import com.example.model.NewsProject
 import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -146,10 +147,70 @@ class ExampleUnitTest {
         }
 
         // Completely random unknown words should generate a DYNAMIC_KEYWORD_CARD with extracted keyword
-        val randomSentence = "আজকে নক্ষত্রপুঞ্জের জ্যোতির্বিজ্ঞান ও ধূমকেতু পর্যবেক্ষণ"
+        val randomSentence = "আজকে ক্যাকটাস উদ্ভিদের জেরোফাইটিক রূপান্তর প্রক্রিয়া"
         val fallback = OfflineStoryboardEngine.matchVisualForSentence(randomSentence)
         assertEquals(1, fallback.size)
         assertEquals(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD, fallback.first().first)
         assertTrue(fallback.first().second.isNotBlank())
+    }
+
+    @Test
+    fun catalog_has_over_550_items_and_user_srt_produces_varied_multibeat_visuals() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 550+ stickers, got ${all.size}", all.size >= 550)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+        assertTrue(all.any { it.category == StickerCategory.SOCIAL_BRANDS && it.id == "brand_facebook" })
+        assertTrue(all.any { it.category == StickerCategory.SOCIAL_BRANDS && it.id == "brand_youtube" })
+        assertTrue(all.any { it.category == StickerCategory.BACKGROUNDS })
+
+        val bandarbanSrt = """
+            1
+            00:00:00,000 --> 00:00:10,520
+            বান্দরবানের সীমান্তে সশস্ত্র গোষ্ঠী কুকি চিন ন্যাশনাল ফ্রন্টের সঙ্গে গোলাগুলিতে নিহত বিজিবি সদস্য সিপাহি রাজন চন্দ্র রায়ের মরদেহ শনিবার রাষ্ট্রীয় মর্যাদায় দাহ করা হয়েছে।
+
+            2
+            00:00:11,020 --> 00:00:18,980
+            হেলিকপ্টারে করে তাঁর মরদেহ ময়মনসিংহের ঈশ্বরগঞ্জ উপজেলার কুমারুলী গ্রামের বাড়িতে নেওয়া হলে স্বজন ও এলাকাবাসী কান্নায় ভেঙে পড়েন।
+
+            3
+            00:00:19,480 --> 00:00:31,410
+            গত বৃহস্পতিবার বিকেলে বান্দরবানের রুমা উপজেলার হাতিছড়া সীমান্ত এলাকায় সীমান্ত সড়ক নির্মাণ প্রকল্পের কাজের সময় কেএনএফের সঙ্গে গোলাগুলিতে এক সেনাসদস্য ও তিন বিজিবি সদস্য নিহত হন।
+
+            4
+            00:00:31,910 --> 00:00:42,480
+            বিজিবির মহাপরিচালক মেজর জেনারেল মোহাম্মদ আশরাফুজ্জামান সিদ্দিকী জানিয়েছেন, এই হামলা পূর্বপরিকল্পিত এবং পার্বত্য চট্টগ্রামে অশান্তি সৃষ্টি করাই এর উদ্দেশ্য।
+
+            5
+            00:00:42,980 --> 00:00:50,600
+            এই ঘটনায় এক বিজিবি সদস্য ও দুই বেসামরিক গাড়িচালক এখনো নিখোঁজ রয়েছেন এবং তাঁদের সন্ধানে উদ্ধার অভিযান চলছে।
+
+            6
+            00:00:51,100 --> 00:00:57,610
+            সিপাহি রাজন চন্দ্র রায়ের স্ত্রী ও দুই শিশুসন্তানকে হারিয়ে পরিবারে নেমে এসেছে গভীর শোক ও অনিশ্চয়তা।
+
+            7
+            00:00:58,110 --> 00:01:07,840
+            সীমান্তের নিরাপত্তায় নিয়োজিত সদস্যদের এমন আত্মত্যাগ ও পাহাড়ে সশস্ত্র হামলার ঘটনা দেশের নিরাপত্তা ও শান্তি নিয়ে নতুন করে প্রশ্ন তুলেছে।
+        """.trimIndent()
+
+        val cues = SrtParser.parse(bandarbanSrt)
+        assertEquals(7, cues.size)
+
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT, NewsTransition.ZOOM_CUT)
+        )
+
+        // Long 7-12s cues must subdivide into >= 15 dynamic visual beats (~3s each)
+        assertTrue("Expected >= 15 beats, got ${board.sceneClips.size}", board.sceneClips.size >= 15)
+        assertTrue("Expected >= 15 diverse stickers, got ${board.stickers.size}", board.stickers.size >= 15)
+
+        // Ensure rich diversity of distinct sticker IDs across the 7 cues
+        val distinctCatalogIds = board.stickers.map { it.catalogId }.distinct()
+        assertTrue("Expected >= 10 distinct stickers, got $distinctCatalogIds", distinctCatalogIds.size >= 10)
+
+        // Adjacent scene backdrops must not stay identical across beats
+        val sameBgConsecutive = board.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId }
+        assertEquals(0, sameBgConsecutive)
     }
 }

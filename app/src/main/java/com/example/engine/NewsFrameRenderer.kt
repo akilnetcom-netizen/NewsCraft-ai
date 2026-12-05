@@ -880,7 +880,8 @@ class NewsFrameRenderer(
                 alpha = 255,
                 applyMotion = true,
                 labelText = st.label,
-                typeface = resolveTypeface(st.label, headlineTypeface)
+                typeface = resolveTypeface(st.label, headlineTypeface),
+                catalogId = st.catalogId
             )
         }
     }

@@ -8,6 +8,9 @@ import com.example.model.NewsFilter
 import com.example.model.NewsProject
 import com.example.model.NewsTransition
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerBadgeStyle
+import com.example.model.StickerCatalogEntry
+import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.SubtitleCue
 import java.util.UUID
@@ -18,9 +21,18 @@ data class GeneratedStoryboardResult(
     val cues: List<SubtitleCue>
 )
 
+private data class VisualBeat(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
 /**
- * 100% Offline Audio/SRT/Script -> Animated Visual Storyboard Engine.
- * Matches Bengali & English keywords A-Z to animated vector sticker elements and animated scene backdrops.
+ * 100% Offline Audio/SRT/Script -> Dynamic Multi-Beat Visual Storyboard Engine.
+ * - Automatically slices long SRT cues (>4.2s) into 2.5s-3.5s rapid visual beats so frames never feel static.
+ * - Matches 610+ offline stickers, social brand logos, and animated backdrops with diversity tracking
+ *   so consecutive scenes never repeat the same boring visual.
+ * - Extracts focus keywords into animated Dynamic Keyword Cards for any random unknown text.
  */
 object OfflineStoryboardEngine {
 
@@ -28,15 +40,14 @@ object OfflineStoryboardEngine {
     private val singleStampRegex = Regex("""^\s*\[?(\d{1,2}):(\d{2})\]?\s*[:\-]?\s*(.+)$""")
 
     private val stopWords = setOf(
-        // Bengali common function/stop words
         "এবং", "কিন্তু", "তবে", "আর", "ও", "বা", "যে", "যা", "যদি", "তাহলে", "কারণ", "জন্য", "জন্যে",
         "থেকে", "হতে", "দিয়ে", "নিয়ে", "সাথে", "সঙ্গে", "করে", "করা", "হয়েছে", "হবে", "হয়", "হচ্ছে",
         "করছে", "করেন", "বলেন", "বলেছেন", "জানান", "জানিয়েছেন", "জানা", "গেছে", "যায়", "পারে",
         "এই", "সেই", "ওই", "এক", "একটি", "কোনো", "কোন", "সব", "সকল", "অনেক", "কিছু", "বেশি", "কম",
         "আজ", "গত", "আগামী", "নতুন", "বড়", "ছোট", "ভালো", "খারাপ", "মধ্যে", "উপর", "নিচে", "পাশে",
-        "তার", "তাদের", "আমরা", "আমাদের", "আপনার", "তারা", "তিনি", "এখন", "তখন", "আবার", "আরও", "শুধু",
-        "না", "নয়", "নেই", "ছিল", "ছিলেন", "থাকে", "থাকবে", "দেওয়া", "নেওয়া", "মতো", "হিসেবে", "দিকে",
-        // English common stop words
+        "তার", "তাদের", "তাঁর", "তাঁদের", "আমরা", "আমাদের", "আপনার", "তারা", "তিনি", "এখন", "তখন",
+        "আবার", "আরও", "শুধু", "না", "নয়", "নেই", "ছিল", "ছিলেন", "থাকে", "থাকবে", "দেওয়া", "নেওয়া",
+        "মতো", "হিসেবে", "দিকে", "সময়", "এমন", "নিয়ে", "করাই", "হলে", "হন", "রয়েছে", "রয়েছেন", "চলছে",
         "the", "and", "for", "with", "that", "this", "from", "into", "about", "after", "before",
         "over", "under", "been", "have", "has", "had", "were", "was", "are", "is", "will", "would",
         "could", "should", "they", "their", "them", "there", "here", "what", "when", "where", "which",
@@ -54,11 +65,36 @@ object OfflineStoryboardEngine {
     }
 
     /**
-     * Matches 1-2 animated stickers for any Bengali/English news sentence.
-     * If no built-in icon matches a random keyword, falls back cleanly to DYNAMIC_KEYWORD_CARD
-     * carrying the extracted focus keyword from the sentence!
+     * Public helper kept for direct sentence queries & tests.
      */
     fun matchVisualForSentence(text: String): List<Pair<AnimatedStickerKind, String>> {
+        val picks = matchCatalogForBeat(
+            text = text,
+            recentIds = emptySet(),
+            lastCategory = null
+        )
+        if (picks.isNotEmpty()) {
+            return picks.map { entry ->
+                if (entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) {
+                    entry.baseKind to extractFocusKeyword(text)
+                } else {
+                    entry.baseKind to entry.bnTitle
+                }
+            }
+        }
+        val focus = extractFocusKeyword(text)
+        return listOf(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD to focus.ifBlank { "BREAKING" })
+    }
+
+    fun matchStickersForText(text: String): List<AnimatedStickerKind> {
+        return matchVisualForSentence(text).map { it.first }
+    }
+
+    private fun matchCatalogForBeat(
+        text: String,
+        recentIds: Collection<String>,
+        lastCategory: StickerCategory?
+    ): List<StickerCatalogEntry> {
         val rawLower = text.lowercase()
             .replace("য়", "য়")
             .replace("ী", "ি")
@@ -69,45 +105,55 @@ object OfflineStoryboardEngine {
             .filter { it.isNotBlank() }
         val stemmedTokens = tokens.map { normalizeToken(it) }.filter { it.length >= 2 }
 
-        val scored = AnimatedStickerKind.entries
-            .filter { it != AnimatedStickerKind.DYNAMIC_KEYWORD_CARD }
-            .mapNotNull { kind ->
-                var score = 0
-                for (kw in kind.keywords) {
-                    val normKw = normalizeToken(kw)
+        val scored = StickerCatalogRegistry.allEntries
+            .filter {
+                it.baseKind != AnimatedStickerKind.DYNAMIC_KEYWORD_CARD &&
+                    it.badgeStyle != StickerBadgeStyle.SCENE_BACKDROP_TILE
+            }
+            .mapNotNull { entry ->
+                var rawHits = 0
+                for (kw in entry.keywords) {
                     val lowerKw = kw.lowercase()
                         .replace("য়", "য়")
                         .replace("ী", "ি")
                         .replace("ূ", "ু")
+                    val normKw = normalizeToken(lowerKw)
 
                     if (stemmedTokens.any { it == normKw || it == lowerKw }) {
-                        score += 4
+                        rawHits += 6
                     } else if (
                         stemmedTokens.any { it.startsWith(normKw) && normKw.length >= 3 } ||
                         (lowerKw.length >= 5 && rawLower.contains(lowerKw))
                     ) {
-                        score += 2
+                        rawHits += 3
                     }
                 }
-                if (score > 0) kind to score else null
+                if (rawHits <= 0) return@mapNotNull null
+
+                var adjusted = rawHits
+                if (entry.id in recentIds) {
+                    adjusted -= 10
+                }
+                if (lastCategory != null && entry.category == lastCategory) {
+                    adjusted -= 2
+                }
+                Triple(entry, rawHits, adjusted)
             }
-            .sortedByDescending { it.second }
+            .sortedWith(compareByDescending<Triple<StickerCatalogEntry, Int, Int>> { it.third }.thenByDescending { it.second })
 
-        if (scored.isNotEmpty()) {
-            return scored.take(2).map { (kind, _) -> kind to kind.bnTitle }
-        }
+        if (scored.isEmpty()) return emptyList()
 
-        // Arbitrary/random keyword fallback: extract meaningful topic word -> Dynamic Kinetic Card
-        val focusKeyword = extractFocusKeyword(text)
-        if (focusKeyword.isNotBlank()) {
-            return listOf(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD to focusKeyword)
-        }
+        val first = scored.first().first
+        // Pick a second distinct visual from a different baseKind if available and strong
+        val second = scored.drop(1)
+            .firstOrNull { (cand, rawHits, _) ->
+                rawHits >= 4 &&
+                    cand.baseKind != first.baseKind &&
+                    cand.id != first.id &&
+                    cand.id !in recentIds
+            }?.first
 
-        return if (rawLower.contains("!")) {
-            listOf(AnimatedStickerKind.BREAKING_SIREN to AnimatedStickerKind.BREAKING_SIREN.bnTitle)
-        } else {
-            listOf(AnimatedStickerKind.MICROPHONE to AnimatedStickerKind.MICROPHONE.bnTitle)
-        }
+        return if (second != null) listOf(first, second) else listOf(first)
     }
 
     fun extractFocusKeyword(text: String): String {
@@ -121,7 +167,6 @@ object OfflineStoryboardEngine {
 
         if (words.isEmpty()) return text.trim().take(18)
 
-        // Pick top 1-2 meaningful content words (prefer longer specific nouns)
         val bestSingle = words.maxByOrNull { it.length } ?: words.first()
         val bestIdx = words.indexOf(bestSingle)
         val nextWord = words.getOrNull(bestIdx + 1)
@@ -131,10 +176,6 @@ object OfflineStoryboardEngine {
             bestSingle
         }
         return combined.take(22)
-    }
-
-    fun matchStickersForText(text: String): List<AnimatedStickerKind> {
-        return matchVisualForSentence(text).map { it.first }
     }
 
     fun buildCuesFromProject(project: NewsProject): List<SubtitleCue> {
@@ -156,7 +197,6 @@ object OfflineStoryboardEngine {
         val trimmed = rawScript.trim()
         if (trimmed.isEmpty()) return emptyList()
 
-        // If user pasted SRT directly into script box
         if (trimmed.contains("-->")) {
             val srtCues = SrtParser.parse(trimmed)
             if (srtCues.isNotEmpty()) return srtCues
@@ -197,7 +237,6 @@ object OfflineStoryboardEngine {
         }
 
         if (foundTimestamps && explicitCues.isNotEmpty()) {
-            // Adjust single-timestamp endMs to next cue's startMs cleanly
             val sorted = explicitCues.sortedBy { it.startMs }.toMutableList()
             for (i in 0 until sorted.lastIndex) {
                 val cur = sorted[i]
@@ -213,7 +252,6 @@ object OfflineStoryboardEngine {
             return sorted
         }
 
-        // Plain script: split by Bengali Dari (।), period, ?, !, or newline
         val sentences = trimmed.split(Regex("""[।.!?\n]+"""))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
@@ -246,6 +284,33 @@ object OfflineStoryboardEngine {
         }
     }
 
+    /**
+     * Splits long cues (>4.2s) into crisp 2.5s-3.5s visual sub-beats so viewer attention stays locked!
+     */
+    private fun subdivideCueIntoVisualBeats(cue: SubtitleCue): List<VisualBeat> {
+        val dur = (cue.endMs - cue.startMs).coerceAtLeast(1000L)
+        val cleanText = cue.text.replace('\n', ' ').trim()
+        val words = cleanText.split(Regex("""\s+""")).filter { it.isNotBlank() }
+
+        if (dur <= 4200L || words.size < 6) {
+            return listOf(VisualBeat(cue.startMs, cue.endMs, cleanText))
+        }
+
+        val beatCount = ((dur + 900L) / 3300L).toInt().coerceIn(2, 4).coerceAtMost(words.size / 2)
+        val beats = mutableListOf<VisualBeat>()
+        val perBeatDur = dur / beatCount
+
+        for (b in 0 until beatCount) {
+            val wStart = (words.size * b) / beatCount
+            val wEnd = if (b == beatCount - 1) words.size else (words.size * (b + 1)) / beatCount
+            val sliceText = words.subList(wStart, wEnd).joinToString(" ").ifBlank { cleanText }
+            val bStart = cue.startMs + b * perBeatDur
+            val bEnd = if (b == beatCount - 1) cue.endMs else cue.startMs + (b + 1) * perBeatDur
+            beats.add(VisualBeat(bStart, bEnd, sliceText))
+        }
+        return beats
+    }
+
     fun generateStoryboard(
         cues: List<SubtitleCue>,
         transitionCycle: List<NewsTransition>
@@ -254,35 +319,67 @@ object OfflineStoryboardEngine {
             return GeneratedStoryboardResult(emptyList(), emptyList(), emptyList())
         }
 
+        val beats = cues.flatMap { subdivideCueIntoVisualBeats(it) }
         val clips = mutableListOf<MediaClip>()
         val stickers = mutableListOf<AnimatedStickerItem>()
+
         val motionCycle = listOf(
             PhotoMotionPreset.ZOOM_IN,
             PhotoMotionPreset.DIAG_SWEEP,
             PhotoMotionPreset.POP_PUNCH,
-            PhotoMotionPreset.ZOOM_OUT
+            PhotoMotionPreset.ZOOM_OUT,
+            PhotoMotionPreset.PAN_RIGHT
+        )
+        val bgRotationPool = listOf(
+            "BG_BORDER_RADAR",
+            "BG_HILLS_MIST",
+            "BG_BREAKING_RED",
+            "BG_SEARCHLIGHT",
+            "BG_MEMORIAL_GOLD",
+            "BG_MILITARY_GRID",
+            "BG_PRESS_DESK",
+            "BG_CYBER_BLUE",
+            "BG_HIGHWAY_NIGHT",
+            "BG_VILLAGE_DAWN"
         )
 
+        val recentCatalogIds = ArrayDeque<String>()
+        var lastCategory: StickerCategory? = null
+        var lastBgTheme = ""
         var timelineCursorMs = 0L
-        cues.forEachIndexed { idx, cue ->
-            // Ensure continuous scene clips without gaps
-            val rawDur = (cue.endMs - cue.startMs).coerceAtLeast(1200L)
-            val gapBefore = (cue.startMs - timelineCursorMs).coerceAtLeast(0L)
+
+        beats.forEachIndexed { idx, beat ->
+            val rawDur = (beat.endMs - beat.startMs).coerceAtLeast(1200L)
+            val gapBefore = (beat.startMs - timelineCursorMs).coerceAtLeast(0L)
             val clipDur = rawDur + gapBefore
 
-            val matched = matchVisualForSentence(cue.text)
-            val (primaryKind, primaryLabel) = matched.first()
+            val matchedEntries = matchCatalogForBeat(
+                text = beat.text,
+                recentIds = recentCatalogIds,
+                lastCategory = lastCategory
+            )
+
+            val primaryEntry: StickerCatalogEntry? = matchedEntries.firstOrNull()
+            val chosenBg = if (primaryEntry != null && primaryEntry.sceneBgTheme.isNotBlank() && primaryEntry.sceneBgTheme != lastBgTheme) {
+                primaryEntry.sceneBgTheme
+            } else {
+                val catFallback = defaultBgForCategory(primaryEntry?.category ?: StickerCategory.ALERT_SOCIAL)
+                if (catFallback != lastBgTheme) catFallback else bgRotationPool.first { it != lastBgTheme }
+            }
+            lastBgTheme = chosenBg
+
+            val sceneTitle = if (primaryEntry != null) {
+                "${primaryEntry.bnTitle} Scene"
+            } else {
+                "${extractFocusKeyword(beat.text)} Scene"
+            }
 
             clips.add(
                 MediaClip(
                     id = UUID.randomUUID().toString(),
-                    uri = "scene://${primaryKind.category.name}",
+                    uri = "scene://$chosenBg",
                     type = ClipType.ANIMATED_SCENE,
-                    title = if (primaryKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) {
-                        "$primaryLabel Scene"
-                    } else {
-                        "${primaryKind.bnTitle} Scene"
-                    },
+                    title = sceneTitle,
                     durationMs = clipDur,
                     sourceDurationMs = clipDur,
                     trimStartMs = 0L,
@@ -290,35 +387,60 @@ object OfflineStoryboardEngine {
                     motionPreset = motionCycle[idx % motionCycle.size],
                     transitionOut = transitionCycle[idx % transitionCycle.size],
                     filter = NewsFilter.BROADCAST_CRISP,
-                    sceneThemeId = primaryKind.category.name
+                    sceneThemeId = chosenBg
                 )
             )
             timelineCursorMs += clipDur
 
-            // Place 1 or 2 animated stickers cleanly in the main visual zone
-            matched.forEachIndexed { sIdx, (kind, displayLabel) ->
-                val xPos = when {
-                    matched.size == 1 -> if (idx % 2 == 0) 0.50f else 0.54f
-                    sIdx == 0 -> 0.34f
-                    else -> 0.68f
+            if (matchedEntries.isNotEmpty()) {
+                matchedEntries.forEachIndexed { sIdx, entry ->
+                    val xPos = when {
+                        matchedEntries.size == 1 -> when (idx % 3) {
+                            0 -> 0.50f
+                            1 -> 0.44f
+                            else -> 0.56f
+                        }
+                        sIdx == 0 -> 0.34f
+                        else -> 0.67f
+                    }
+                    val yPos = when {
+                        matchedEntries.size == 1 -> if (idx % 2 == 0) 0.36f else 0.40f
+                        sIdx == 0 -> 0.34f
+                        else -> 0.43f
+                    }
+                    stickers.add(
+                        AnimatedStickerItem(
+                            kind = entry.baseKind,
+                            catalogId = entry.id,
+                            label = entry.bnTitle,
+                            startMs = beat.startMs,
+                            endMs = beat.endMs,
+                            xNorm = xPos,
+                            yNorm = yPos,
+                            scale = if (matchedEntries.size == 1) 1.15f else 0.90f,
+                            motion = entry.motion
+                        )
+                    )
+                    recentCatalogIds.addLast(entry.id)
+                    while (recentCatalogIds.size > 6) recentCatalogIds.removeFirst()
                 }
-                val yPos = when {
-                    matched.size == 1 -> 0.38f
-                    sIdx == 0 -> 0.35f
-                    else -> 0.44f
-                }
+                lastCategory = primaryEntry?.category
+            } else {
+                val focus = extractFocusKeyword(beat.text).ifBlank { "BREAKING" }
                 stickers.add(
                     AnimatedStickerItem(
-                        kind = kind,
-                        label = displayLabel,
-                        startMs = cue.startMs,
-                        endMs = cue.endMs,
-                        xNorm = xPos,
-                        yNorm = yPos,
-                        scale = if (matched.size == 1) 1.15f else 0.92f,
-                        motion = kind.defaultMotion
+                        kind = AnimatedStickerKind.DYNAMIC_KEYWORD_CARD,
+                        catalogId = "ui_dynamic_keyword",
+                        label = focus,
+                        startMs = beat.startMs,
+                        endMs = beat.endMs,
+                        xNorm = 0.50f,
+                        yNorm = 0.38f,
+                        scale = 1.18f,
+                        motion = AnimatedStickerKind.DYNAMIC_KEYWORD_CARD.defaultMotion
                     )
                 )
+                lastCategory = StickerCategory.ALERT_SOCIAL
             }
         }
 
@@ -329,8 +451,32 @@ object OfflineStoryboardEngine {
         )
     }
 
+    private fun defaultBgForCategory(category: StickerCategory): String = when (category) {
+        StickerCategory.MILITARY_BORDER -> "BG_MILITARY_GRID"
+        StickerCategory.WAR_FIGHT -> "BG_BORDER_RADAR"
+        StickerCategory.HEALTH_RESCUE -> "BG_SEARCHLIGHT"
+        StickerCategory.FAMILY_LIFE -> "BG_MEMORIAL_GOLD"
+        StickerCategory.SOCIAL_BRANDS, StickerCategory.BACKGROUNDS -> "BG_SOCIAL_NEON"
+        StickerCategory.GOV_CARD -> "BG_PARLIAMENT_GOLD"
+        StickerCategory.ENERGY_INDUSTRY -> "BG_POWER_GRID"
+        StickerCategory.ISLAMIC_CULTURE -> "BG_ISLAMIC_NIGHT"
+        StickerCategory.SPORTS_EDU -> "BG_PRESS_DESK"
+        StickerCategory.AIR_SKY -> "BG_CYCLONE_EYE"
+        StickerCategory.RIVER_BOAT -> "BG_RIVER_PADMA"
+        StickerCategory.CITY_ROAD -> "BG_HIGHWAY_NIGHT"
+        StickerCategory.HOUSE_NATURE, StickerCategory.ANIMALS -> "BG_HILLS_MIST"
+        StickerCategory.PEOPLE_NEWS -> "BG_PRESS_DESK"
+        StickerCategory.TECH_MONEY -> "BG_STOCK_MATRIX"
+        StickerCategory.ALERT_SOCIAL, StickerCategory.ALL -> "BG_BREAKING_RED"
+    }
+
     fun categoryAccentDescription(category: StickerCategory): String = when (category) {
-        StickerCategory.WAR_FIGHT -> "Tactical Conflict & Rescue Backdrop"
+        StickerCategory.SOCIAL_BRANDS -> "Social Media & Brand Backdrop"
+        StickerCategory.BACKGROUNDS -> "Studio Motion Background"
+        StickerCategory.MILITARY_BORDER -> "Border & Tactical Force Backdrop"
+        StickerCategory.WAR_FIGHT -> "Conflict & Incident Backdrop"
+        StickerCategory.HEALTH_RESCUE -> "Search, Medical & Rescue Backdrop"
+        StickerCategory.FAMILY_LIFE -> "Family, Memorial & Tribute Backdrop"
         StickerCategory.GOV_CARD -> "Government & Official Card Backdrop"
         StickerCategory.ENERGY_INDUSTRY -> "Power, Gas & Industry Backdrop"
         StickerCategory.ISLAMIC_CULTURE -> "Islamic & Cultural Backdrop"
@@ -338,8 +484,8 @@ object OfflineStoryboardEngine {
         StickerCategory.AIR_SKY -> "Aviation & Sky Backdrop"
         StickerCategory.RIVER_BOAT -> "River & Maritime Backdrop"
         StickerCategory.CITY_ROAD -> "Urban Metro & Road Backdrop"
-        StickerCategory.HOUSE_NATURE -> "Nature & Township Backdrop"
-        StickerCategory.PEOPLE_NEWS -> "Studio & Job Desk Backdrop"
+        StickerCategory.HOUSE_NATURE -> "Hills, Nature & Township Backdrop"
+        StickerCategory.PEOPLE_NEWS -> "Studio & Press Desk Backdrop"
         StickerCategory.ANIMALS -> "Wildlife & Nature Backdrop"
         StickerCategory.TECH_MONEY -> "Market, Goods & Chart Backdrop"
         StickerCategory.ALERT_SOCIAL, StickerCategory.ALL -> "Breaking News Backdrop"

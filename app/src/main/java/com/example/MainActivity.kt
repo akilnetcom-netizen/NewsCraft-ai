@@ -300,6 +300,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onSelectSubtitlePreset = vm::applySubtitlePreset,
                 onUpdateSubtitleConfig = vm::updateSubtitleConfig,
                 onAddSticker = vm::addAnimatedSticker,
+                onAddCatalogSticker = vm::addCatalogSticker,
                 onImportCustomGifSticker = {
                     gifStickerPicker.launch(arrayOf("image/gif", "image/*"))
                 },
