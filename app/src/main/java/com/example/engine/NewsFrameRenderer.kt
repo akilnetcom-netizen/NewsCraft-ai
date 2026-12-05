@@ -18,6 +18,7 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
+import com.example.model.AnimatedStickerItem
 import com.example.model.ClipType
 import com.example.model.FitMode
 import com.example.model.LowerThirdStyle
@@ -354,6 +355,19 @@ class NewsFrameRenderer(
         targetDim: Int,
         alpha: Int
     ) {
+        if (clip.type == ClipType.ANIMATED_SCENE) {
+            AnimatedStickerCanvasRenderer.drawAnimatedSceneBackdrop(
+                canvas = canvas,
+                w = width,
+                h = height,
+                categoryName = clip.sceneThemeId,
+                progress = progress,
+                localMs = localMs,
+                alpha = alpha
+            )
+            return
+        }
+
         val sampleTime = if (clip.type == ClipType.VIDEO) {
             clip.trimStartMs + (localMs * clip.speed).toLong()
         } else {
@@ -500,6 +514,12 @@ class NewsFrameRenderer(
         val primary = project.primaryColorHex.toInt()
         val accent = project.accentColorHex.toInt()
         val minDim = minOf(w, h).toFloat()
+
+        project.animatedStickers.forEach { st ->
+            if (positionMs in st.startMs..st.endMs) {
+                drawAnimatedStickerOverlay(canvas, w, h, st, positionMs)
+            }
+        }
 
         project.textOverlays.forEach { item ->
             if (positionMs in item.startMs..item.endMs) {
@@ -818,6 +838,51 @@ class NewsFrameRenderer(
             drawX += unitW
         }
         canvas.restore()
+    }
+
+    private fun drawAnimatedStickerOverlay(
+        canvas: Canvas,
+        w: Int,
+        h: Int,
+        st: AnimatedStickerItem,
+        positionMs: Long
+    ) {
+        val minDim = minOf(w, h).toFloat()
+        val stickerSize = (minDim * 0.28f * st.scale.coerceIn(0.4f, 2.2f)).coerceIn(36f, minDim * 0.65f)
+        val cx = w * st.xNorm.coerceIn(0.10f, 0.90f)
+        val cy = h * st.yNorm.coerceIn(0.12f, 0.80f)
+        val localTimeMs = (positionMs - st.startMs).coerceAtLeast(0L)
+
+        val customGif = if (!st.customGifUri.isNullOrBlank()) {
+            bitmapLoader.loadLogoMovieIfGif(st.customGifUri)
+        } else {
+            null
+        }
+        if (customGif != null) {
+            bitmapLoader.drawGifFrame(
+                canvas = canvas,
+                movie = customGif,
+                timeMs = localTimeMs,
+                left = cx - stickerSize / 2f,
+                top = cy - stickerSize / 2f,
+                size = stickerSize,
+                alpha = 255
+            )
+        } else {
+            AnimatedStickerCanvasRenderer.drawSticker(
+                canvas = canvas,
+                kind = st.kind,
+                centerX = cx,
+                centerY = cy,
+                sizePx = stickerSize,
+                timeMs = localTimeMs,
+                motion = st.motion,
+                alpha = 255,
+                applyMotion = true,
+                labelText = st.label,
+                typeface = resolveTypeface(st.label, headlineTypeface)
+            )
+        }
     }
 
     private fun drawCustomOverlay(

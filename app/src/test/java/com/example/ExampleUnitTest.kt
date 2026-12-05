@@ -1,9 +1,11 @@
 package com.example
 
 import com.example.engine.AudioMixEncoder
+import com.example.engine.OfflineStoryboardEngine
 import com.example.engine.ProceduralBgmSynth
 import com.example.engine.SrtParser
 import com.example.engine.YuvConverter
+import com.example.model.AnimatedStickerKind
 import com.example.model.AudioConfig
 import com.example.model.ClipType
 import com.example.model.MediaClip
@@ -11,6 +13,7 @@ import com.example.model.NewsProject
 import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,5 +96,60 @@ class ExampleUnitTest {
         assertEquals(5000L, cues[1].startMs)
         assertEquals(8100L, cues[1].endMs)
         assertEquals("Breaking News Update", cues[1].text)
+    }
+
+    @Test
+    fun offlineStoryboard_matches_az_keywords_and_builds_animated_scenes() {
+        val script = """
+            00:00 - 00:03 সীমান্তে যুদ্ধ ও গুলি বিনিময় শুরু
+            00:03 - 00:06 পদ্মা নদীতে লঞ্চ ও নৌকা চলাচল করছে
+            00:06 - 00:09 শহরের রাস্তায় গাড়ি ও গাছপালা দেখা যাচ্ছে
+            00:09 - 00:12 আকাশে বিমান ও পাখি উড়ছে
+        """.trimIndent()
+
+        val cues = OfflineStoryboardEngine.parseScriptToTimedCues(script)
+        assertEquals(4, cues.size)
+
+        val warMatch = OfflineStoryboardEngine.matchStickersForText(cues[0].text)
+        assertTrue(warMatch.any { it.category == StickerCategory.WAR_FIGHT })
+
+        val riverMatch = OfflineStoryboardEngine.matchStickersForText(cues[1].text)
+        assertTrue(riverMatch.any { it == AnimatedStickerKind.RIVER_LAUNCH || it == AnimatedStickerKind.RIVER_WAVES })
+
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT)
+        )
+        assertEquals(4, board.sceneClips.size)
+        assertTrue(board.sceneClips.all { it.type == ClipType.ANIMATED_SCENE })
+        assertTrue(board.stickers.size >= 4)
+        assertTrue(AnimatedStickerKind.entries.size >= 60)
+    }
+
+    @Test
+    fun offlineStoryboard_handles_news_domains_and_random_unknown_keywords() {
+        val cases = listOf(
+            "মহাসড়কে ভয়াবহ দুর্ঘটনায় এক্সিডেন্ট হয়েছে" to AnimatedStickerKind.ACCIDENT_CRASH,
+            "হাসপাতালে অনেক মানুষ আহত অবস্থায় ভর্তি" to AnimatedStickerKind.INJURED_MEDICAL,
+            "ঘটনাস্থলে তিনজন নিহত হয়েছেন" to AnimatedStickerKind.CASUALTY_TRIBUTE,
+            "বিদ্যুতের লোডশেডিং বেড়ে গেছে" to AnimatedStickerKind.ELECTRIC_POWER,
+            "রান্নার গ্যাস সিলিন্ডার সংকট" to AnimatedStickerKind.GAS_CYLINDER,
+            "নিত্যপণ্যের বাজারে পণ্যের দাম ও চার্ট" to AnimatedStickerKind.GOODS_MARKET,
+            "সরকারি চাকরি নিয়োগ বিজ্ঞপ্তি প্রকাশ" to AnimatedStickerKind.JOB_CAREER,
+            "ইসলামিক জলসা ও মসজিদে নামাজ" to AnimatedStickerKind.MOSQUE_ISLAMIC,
+            "সরকার সংসদে নতুন আইন পাস করেছে" to AnimatedStickerKind.GOVERNMENT_PARLIAMENT,
+            "নতুন স্মার্ট কার্ড ও এনআইডি বিতরণ" to AnimatedStickerKind.ID_CARD_PASSPORT
+        )
+        cases.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence' but got $matched", expectedKind in matched)
+        }
+
+        // Completely random unknown words should generate a DYNAMIC_KEYWORD_CARD with extracted keyword
+        val randomSentence = "আজকে নক্ষত্রপুঞ্জের জ্যোতির্বিজ্ঞান ও ধূমকেতু পর্যবেক্ষণ"
+        val fallback = OfflineStoryboardEngine.matchVisualForSentence(randomSentence)
+        assertEquals(1, fallback.size)
+        assertEquals(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD, fallback.first().first)
+        assertTrue(fallback.first().second.isNotBlank())
     }
 }

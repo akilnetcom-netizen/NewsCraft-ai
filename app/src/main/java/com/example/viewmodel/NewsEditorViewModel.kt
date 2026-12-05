@@ -15,9 +15,12 @@ import com.example.engine.ExportProgress
 import com.example.engine.ExportResult
 import com.example.engine.Mp4VideoExporter
 import com.example.engine.NewsFrameRenderer
+import com.example.engine.OfflineStoryboardEngine
 import com.example.engine.PreviewAudioController
 import com.example.engine.SrtParser
 import com.example.engine.VoiceoverRecorder
+import com.example.model.AnimatedStickerItem
+import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.ClipType
@@ -59,6 +62,7 @@ enum class EditorToolTab(val label: String) {
     MEDIA("Clips"),
     AUDIO("Audio"),
     SUBTITLES("SRT"),
+    STICKERS("Stickers"),
     TEXT("Text"),
     TEMPLATES("Style"),
     LOGO("Logo"),
@@ -560,6 +564,119 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         updateSubtitleConfig { sub ->
             sub.copy(fileName = "", cues = emptyList())
         }
+    }
+
+    fun addAnimatedSticker(kind: AnimatedStickerKind) {
+        val project = _currentProject.value
+        val start = _playheadMs.value.coerceAtLeast(0L)
+        val total = project.totalDurationMs.coerceAtLeast(4000L)
+        val end = (start + 3500L).coerceAtLeast(start + 1200L).coerceAtMost(maxOf(total, start + 3500L))
+        val item = AnimatedStickerItem(
+            kind = kind,
+            label = kind.bnTitle,
+            startMs = start,
+            endMs = end,
+            motion = kind.defaultMotion
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+    }
+
+    fun addCustomGifSticker(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val project = _currentProject.value
+        val start = _playheadMs.value.coerceAtLeast(0L)
+        val name = queryDisplayName(uri) ?: "GIF Sticker"
+        val item = AnimatedStickerItem(
+            kind = AnimatedStickerKind.BREAKING_SIREN,
+            customGifUri = uri.toString(),
+            label = name,
+            startMs = start,
+            endMs = start + 4000L
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+    }
+
+    fun updateAnimatedSticker(
+        stickerId: String,
+        recordUndo: Boolean = true,
+        transform: (AnimatedStickerItem) -> AnimatedStickerItem
+    ) {
+        val updated = _currentProject.value.animatedStickers.map {
+            if (it.id == stickerId) transform(it) else it
+        }
+        updateProject(_currentProject.value.copy(animatedStickers = updated), recordUndo = recordUndo)
+    }
+
+    fun removeAnimatedSticker(stickerId: String) {
+        updateProject(
+            _currentProject.value.copy(
+                animatedStickers = _currentProject.value.animatedStickers.filterNot { it.id == stickerId }
+            )
+        )
+    }
+
+    fun clearAllAnimatedStickers() {
+        updateProject(_currentProject.value.copy(animatedStickers = emptyList()))
+    }
+
+    fun generateAutoStoryboard(replaceClips: Boolean, useSampleIfEmpty: Boolean = false): Int {
+        val project = _currentProject.value
+        val template = NewsTemplateCatalog.getById(project.templateId)
+
+        val workingProject = if (
+            useSampleIfEmpty &&
+            project.subtitles.cues.isEmpty() &&
+            project.scriptText.isBlank()
+        ) {
+            val sampleScript = """
+                00:00 - 00:03 মহাসড়কে সড়ক দুর্ঘটনায় আহত ও নিহতের ঘটনায় শোক
+                00:03 - 00:06 বিদ্যুৎ ও গ্যাস সরবরাহ স্বাভাবিক করতে সরকারের নতুন নির্দেশ
+                00:06 - 00:09 বাজারে নিত্যপণ্য ও শেয়ারের চার্ট নিয়ে নতুন প্রতিবেদন
+                00:09 - 00:12 সরকারি চাকরি নিয়োগ ও স্মার্ট এনআইডি কার্ড বিতরণ শুরু
+                00:12 - 00:15 ইসলামিক ফাউন্ডেশন ও মসজিদে বিশেষ দোয়া মাহফিল
+                00:15 - 00:18 স্থানীয় পর্যায়ক্রমিক সমীক্ষার বিশেষ অধ্যায় উন্মোচন
+            """.trimIndent()
+            project.copy(scriptText = sampleScript)
+        } else {
+            project
+        }
+
+        val cues = OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        if (cues.isEmpty()) return 0
+
+        val generated = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = template.defaultTransitionCycle
+        )
+
+        val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
+            generated.sceneClips
+        } else {
+            workingProject.clips
+        }
+
+        val updatedSubtitles = if (workingProject.subtitles.cues.isEmpty()) {
+            workingProject.subtitles.copy(
+                enabled = true,
+                fileName = "Auto_Script_Captions",
+                cues = generated.cues
+            )
+        } else {
+            workingProject.subtitles
+        }
+
+        updateProject(
+            workingProject.copy(
+                clips = finalClips,
+                animatedStickers = generated.stickers,
+                subtitles = updatedSubtitles
+            )
+        )
+        _selectedClipId.value = finalClips.firstOrNull()?.id
+        seekTo(300L)
+        return generated.stickers.size
     }
 
     fun setVoiceoverUri(uri: Uri) {

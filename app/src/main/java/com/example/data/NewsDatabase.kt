@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import com.example.model.AnimatedStickerItem
+import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.ClipType
@@ -23,6 +25,7 @@ import com.example.model.NewsProject
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerMotion
 import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleCue
 import com.example.model.SubtitleFontOption
@@ -146,6 +149,24 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("contrast", c.contrast.toDouble())
                         put("volume", c.volume.toDouble())
                         put("speed", c.speed.toDouble())
+                        put("sceneThemeId", c.sceneThemeId)
+                    })
+                }
+            })
+
+            put("animatedStickers", JSONArray().apply {
+                p.animatedStickers.forEach { st ->
+                    put(JSONObject().apply {
+                        put("id", st.id)
+                        put("kind", st.kind.name)
+                        put("customGifUri", st.customGifUri ?: "")
+                        put("label", st.label)
+                        put("startMs", st.startMs)
+                        put("endMs", st.endMs)
+                        put("xNorm", st.xNorm.toDouble())
+                        put("yNorm", st.yNorm.toDouble())
+                        put("scale", st.scale.toDouble())
+                        put("motion", st.motion.name)
                     })
                 }
             })
@@ -242,7 +263,30 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         brightness = o.optDouble("brightness", 0.0).toFloat(),
                         contrast = o.optDouble("contrast", 1.0).toFloat(),
                         volume = o.optDouble("volume", 0.4).toFloat(),
-                        speed = o.optDouble("speed", 1.0).toFloat()
+                        speed = o.optDouble("speed", 1.0).toFloat(),
+                        sceneThemeId = o.optString("sceneThemeId", "")
+                    )
+                )
+            }
+        }
+
+        val stickersArr = root.optJSONArray("animatedStickers") ?: JSONArray()
+        val animatedStickers = buildList {
+            for (i in 0 until stickersArr.length()) {
+                val o = stickersArr.getJSONObject(i)
+                val kind = enumOrDefault(o.optString("kind"), AnimatedStickerKind.BREAKING_SIREN)
+                add(
+                    AnimatedStickerItem(
+                        id = o.optString("id", java.util.UUID.randomUUID().toString()),
+                        kind = kind,
+                        customGifUri = o.optString("customGifUri").ifBlank { null },
+                        label = o.optString("label", kind.title),
+                        startMs = o.optLong("startMs", 0L),
+                        endMs = o.optLong("endMs", 4000L),
+                        xNorm = o.optDouble("xNorm", 0.5).toFloat(),
+                        yNorm = o.optDouble("yNorm", 0.42).toFloat(),
+                        scale = o.optDouble("scale", 1.0).toFloat(),
+                        motion = enumOrDefault(o.optString("motion"), kind.defaultMotion)
                     )
                 )
             }
@@ -348,6 +392,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             showTicker = root.optBoolean("showTicker", true),
             clips = clips,
             textOverlays = overlays,
+            animatedStickers = animatedStickers,
             subtitles = subtitles,
             audio = audio,
             logo = logo,

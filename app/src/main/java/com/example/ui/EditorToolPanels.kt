@@ -329,7 +329,7 @@ fun AudioToolPanel(
                 OutlinedTextField(
                     value = project.scriptText,
                     onValueChange = onUpdateScript,
-                    label = { Text("Paste newspaper script here to read while recording...") },
+                    label = { Text("Paste script or timestamps (e.g. 00:00 - 00:04 নদীতে লঞ্চ...)") },
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )

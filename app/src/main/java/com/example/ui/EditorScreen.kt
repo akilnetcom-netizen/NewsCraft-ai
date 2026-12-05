@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Movie
@@ -81,9 +84,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.StudioSettings
+import com.example.engine.AnimatedStickerCanvasRenderer
 import com.example.engine.BitmapLoader
 import com.example.engine.NewsFrameRenderer
+import com.example.model.AnimatedStickerItem
+import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
+import com.example.model.ClipType
 import com.example.model.FitMode
 import com.example.model.MediaClip
 import com.example.model.NewsProject
@@ -155,6 +162,13 @@ fun EditorScreen(
     onClearSubtitles: () -> Unit,
     onSelectSubtitlePreset: (SubtitlePresetStyle) -> Unit,
     onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
+    onAddSticker: (AnimatedStickerKind) -> Unit,
+    onImportCustomGifSticker: () -> Unit,
+    onAutoGenerateScenes: () -> Unit,
+    onAutoMatchStickersOnly: () -> Unit,
+    onUpdateSticker: (String, Boolean, (AnimatedStickerItem) -> AnimatedStickerItem) -> Unit,
+    onRemoveSticker: (String) -> Unit,
+    onClearAllStickers: () -> Unit,
     onApplyTemplate: (NewsTemplate) -> Unit,
     onChangeAspectRatio: (AspectRatioOption) -> Unit,
     onToggleLogo: (Boolean) -> Unit,
@@ -536,6 +550,17 @@ fun EditorScreen(
                     onSelectPreset = onSelectSubtitlePreset,
                     onUpdateConfig = onUpdateSubtitleConfig
                 )
+                EditorToolTab.STICKERS -> StickerToolPanel(
+                    project = project,
+                    onAddSticker = onAddSticker,
+                    onImportCustomGifSticker = onImportCustomGifSticker,
+                    onAutoGenerateScenes = onAutoGenerateScenes,
+                    onAutoMatchStickersOnly = onAutoMatchStickersOnly,
+                    onUpdateSticker = onUpdateSticker,
+                    onRemoveSticker = onRemoveSticker,
+                    onClearAllStickers = onClearAllStickers,
+                    onSeekTo = onSeekTo
+                )
                 EditorToolTab.TEXT -> TextToolPanel(
                     project = project,
                     onUpdateNewsText = { h, sub, tick, src, badge, showB, showL, showT, style ->
@@ -580,8 +605,9 @@ fun EditorScreen(
                 .fillMaxWidth()
                 .background(StudioBlack)
                 .border(1.dp, StudioOutline)
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             EditorToolTab.entries.forEach { tab ->
                 val isSelected = activeTab == tab
@@ -589,6 +615,7 @@ fun EditorScreen(
                     EditorToolTab.MEDIA -> Icons.Default.Movie
                     EditorToolTab.AUDIO -> Icons.Default.MusicNote
                     EditorToolTab.SUBTITLES -> Icons.Default.Subtitles
+                    EditorToolTab.STICKERS -> Icons.Default.EmojiEmotions
                     EditorToolTab.TEXT -> Icons.Default.TextFields
                     EditorToolTab.TEMPLATES -> Icons.Default.DashboardCustomize
                     EditorToolTab.LOGO -> Icons.Default.Verified
@@ -596,7 +623,7 @@ fun EditorScreen(
                 }
                 Column(
                     modifier = Modifier
-                        .weight(1f)
+                        .width(54.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onSelectTab(tab) }
                         .padding(horizontal = 2.dp, vertical = 6.dp)
@@ -645,8 +672,10 @@ private fun TimelineClipCard(
     modifier: Modifier = Modifier
 ) {
     val thumb by produceState<Bitmap?>(initialValue = null, key1 = clip.uri) {
-        value = withContext(Dispatchers.IO) {
-            bitmapLoader.loadBitmap(clip.uri, targetMaxDim = 180)
+        if (clip.type != ClipType.ANIMATED_SCENE) {
+            value = withContext(Dispatchers.IO) {
+                bitmapLoader.loadBitmap(clip.uri, targetMaxDim = 180)
+            }
         }
     }
 
@@ -661,13 +690,29 @@ private fun TimelineClipCard(
                 shape = RoundedCornerShape(10.dp)
             )
     ) {
-        thumb?.let { bmp ->
-            Image(
-                bitmap = bmp.asImageBitmap(),
-                contentDescription = clip.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+        if (clip.type == ClipType.ANIMATED_SCENE) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawIntoCanvas { canvas ->
+                    AnimatedStickerCanvasRenderer.drawAnimatedSceneBackdrop(
+                        canvas = canvas.nativeCanvas,
+                        w = size.width.toInt().coerceAtLeast(2),
+                        h = size.height.toInt().coerceAtLeast(2),
+                        categoryName = clip.sceneThemeId,
+                        progress = 0.35f,
+                        localMs = 800L,
+                        alpha = 255
+                    )
+                }
+            }
+        } else {
+            thumb?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = clip.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         Box(

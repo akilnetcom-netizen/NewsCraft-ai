@@ -113,6 +113,12 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         }
     }
 
+    val gifStickerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { vm.addCustomGifSticker(it) }
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -293,6 +299,21 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onClearSubtitles = vm::clearSubtitles,
                 onSelectSubtitlePreset = vm::applySubtitlePreset,
                 onUpdateSubtitleConfig = vm::updateSubtitleConfig,
+                onAddSticker = vm::addAnimatedSticker,
+                onImportCustomGifSticker = {
+                    gifStickerPicker.launch(arrayOf("image/gif", "image/*"))
+                },
+                onAutoGenerateScenes = {
+                    val count = vm.generateAutoStoryboard(replaceClips = true, useSampleIfEmpty = true)
+                    Toast.makeText(context, "$count animated scenes & stickers generated offline!", Toast.LENGTH_SHORT).show()
+                },
+                onAutoMatchStickersOnly = {
+                    val count = vm.generateAutoStoryboard(replaceClips = false, useSampleIfEmpty = true)
+                    Toast.makeText(context, "$count keyword-matched stickers added!", Toast.LENGTH_SHORT).show()
+                },
+                onUpdateSticker = vm::updateAnimatedSticker,
+                onRemoveSticker = vm::removeAnimatedSticker,
+                onClearAllStickers = vm::clearAllAnimatedStickers,
                 onApplyTemplate = vm::applyTemplateToCurrentProject,
                 onChangeAspectRatio = vm::updateAspectRatio,
                 onToggleLogo = { enabled -> vm.updateLogoConfig { it.copy(enabled = enabled) } },
