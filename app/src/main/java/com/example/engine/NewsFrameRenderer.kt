@@ -9,6 +9,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -26,13 +27,18 @@ import com.example.model.NewsProject
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.SubtitleAnimation
+import com.example.model.SubtitleFontOption
+import com.example.model.SubtitleLineMode
+import com.example.model.SubtitlePresetStyle
+import com.example.model.SubtitleStyleConfig
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Unified WYSIWYG broadcast frame renderer used by both the live Preview Canvas and
- * the deterministic MP4 exporter. Supports English + Bengali typography and multi-line wrapping.
+ * Unified WYSIWYG broadcast frame renderer with Smart Auto-Fit (never crops subjects on 9:16),
+ * cached layouts/shaders for ultra-fast rendering, and English + Bengali typography.
  */
 class NewsFrameRenderer(
     context: Context,
@@ -48,20 +54,33 @@ class NewsFrameRenderer(
         ResourcesCompat.getFont(context, R.font.hind_siliguri) ?: Typeface.SANS_SERIF
 
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val backdropPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
     private val rectF = RectF()
+    private val clipPath = Path()
+
+    // Per-renderer caches to avoid allocations across 500+ export frames
+    private var cachedVignetteKey: Long = -1L
+    private var cachedVignetteShader: LinearGradient? = null
+
+    private var cachedHeadlineKey: String = ""
+    private var cachedHeadlineLayout: StaticLayout? = null
+
+    private val filterCache = HashMap<String, ColorMatrixColorFilter?>(12)
 
     private fun resolveTypeface(text: String, preferred: Typeface): Typeface {
         val hasBengali = text.any { it in '\u0980'..'\u09FF' }
         return if (hasBengali) bengaliTypeface else preferred
     }
 
-    private fun buildColorFilter(clip: MediaClip): ColorMatrixColorFilter? {
+    private fun getColorFilter(clip: MediaClip): ColorMatrixColorFilter? {
         val hasCustomTone = abs(clip.brightness) > 0.01f || abs(clip.contrast - 1f) > 0.01f
         if (clip.filter == NewsFilter.NONE && !hasCustomTone) return null
+
+        val key = "${clip.filter.ordinal}_${(clip.brightness * 100).toInt()}_${(clip.contrast * 100).toInt()}"
+        filterCache[key]?.let { return it }
 
         val cm = ColorMatrix()
         when (clip.filter) {
@@ -100,7 +119,7 @@ class NewsFrameRenderer(
             ))
             cm.postConcat(tone)
         }
-        return ColorMatrixColorFilter(cm)
+        return ColorMatrixColorFilter(cm).also { filterCache[key] = it }
     }
 
     fun renderFrame(
@@ -344,16 +363,21 @@ class NewsFrameRenderer(
 
         val scaleX = width.toFloat() / bmp.width.toFloat()
         val scaleY = height.toFloat() / bmp.height.toFloat()
+        val bmpRatio = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+        val canvasRatio = width.toFloat() / height.coerceAtLeast(1)
 
-        // If Blur Fit mode is active, paint blurred darkened backdrop first, then fit whole media inside
-        val baseScale = if (clip.fitMode == FitMode.BLUR_FIT) {
+        // Smart Auto-Fit: if orientation/aspect ratio differs (e.g. wide photo in 9:16), never crop people/scene!
+        val useBlurBackdrop = clip.fitMode == FitMode.BLUR_FIT ||
+            (clip.fitMode == FitMode.AUTO_FIT && abs(bmpRatio - canvasRatio) > 0.22f)
+
+        val baseScale = if (useBlurBackdrop) {
             val blurBmp = bitmapLoader.loadBlurredBackdrop(clip.uri, bmp)
             rectF.set(0f, 0f, width.toFloat(), height.toFloat())
             backdropPaint.alpha = alpha
             canvas.drawBitmap(blurBmp, null, rectF, backdropPaint)
             solidPaint.color = Color.argb((alpha * 0.45f).toInt(), 6, 9, 14)
             canvas.drawRect(rectF, solidPaint)
-            minOf(scaleX, scaleY) * 0.94f
+            minOf(scaleX, scaleY)
         } else {
             maxOf(scaleX, scaleY)
         }
@@ -366,39 +390,40 @@ class NewsFrameRenderer(
 
         if (clip.type == ClipType.PHOTO) {
             val e = easeInOut(progress)
+            val amp = if (useBlurBackdrop) 0.55f else 1.0f
             when (clip.motionPreset) {
-                PhotoMotionPreset.ZOOM_IN -> motionScale = 1.0f + 0.14f * e
-                PhotoMotionPreset.ZOOM_OUT -> motionScale = 1.15f - 0.14f * e
+                PhotoMotionPreset.ZOOM_IN -> motionScale = 1.0f + 0.14f * amp * e
+                PhotoMotionPreset.ZOOM_OUT -> motionScale = (1.0f + 0.14f * amp) - 0.14f * amp * e
                 PhotoMotionPreset.PAN_LEFT -> {
-                    motionScale = 1.14f
-                    panX = width * (0.04f - 0.08f * e)
+                    motionScale = 1.0f + 0.12f * amp
+                    panX = width * (0.04f - 0.08f * e) * amp
                 }
                 PhotoMotionPreset.PAN_RIGHT -> {
-                    motionScale = 1.14f
-                    panX = width * (-0.04f + 0.08f * e)
+                    motionScale = 1.0f + 0.12f * amp
+                    panX = width * (-0.04f + 0.08f * e) * amp
                 }
                 PhotoMotionPreset.DIAG_SWEEP -> {
-                    motionScale = 1.12f + 0.06f * e
-                    panX = width * (-0.03f + 0.06f * e)
-                    panY = height * (0.025f - 0.05f * e)
+                    motionScale = 1.0f + 0.10f * amp + 0.05f * amp * e
+                    panX = width * (-0.03f + 0.06f * e) * amp
+                    panY = height * (0.025f - 0.05f * e) * amp
                 }
                 PhotoMotionPreset.FLASH_PULSE -> {
-                    motionScale = 1.04f + 0.10f * e
+                    motionScale = 1.02f + 0.10f * amp * e
                     if (progress < 0.14f) {
                         flashBoost = 1f - (progress / 0.14f)
                     }
                 }
                 PhotoMotionPreset.HEARTBEAT -> {
                     val beat = abs(sin(progress * PI * 3.0)).toFloat()
-                    motionScale = 1.03f + 0.06f * beat
+                    motionScale = 1.02f + 0.06f * amp * beat
                 }
                 PhotoMotionPreset.TILT_DRIFT -> {
-                    motionScale = 1.14f
-                    rotationDeg = -1.6f + 3.2f * e
+                    motionScale = 1.0f + 0.12f * amp
+                    rotationDeg = (-1.6f + 3.2f * e) * amp
                 }
                 PhotoMotionPreset.POP_PUNCH -> {
                     val punch = if (progress < 0.2f) (progress / 0.2f) else 1f
-                    motionScale = 1.0f + 0.10f * easeInOut(punch)
+                    motionScale = 1.0f + 0.10f * amp * easeInOut(punch)
                 }
                 PhotoMotionPreset.STATIC -> motionScale = 1.0f
             }
@@ -411,11 +436,34 @@ class NewsFrameRenderer(
         if (rotationDeg != 0f) {
             matrix.postRotate(rotationDeg)
         }
-        matrix.postTranslate(width / 2f + panX, height / 2f + panY)
+        // Center slightly higher in 9:16 Smart Fit so lower-third doesn't cover faces!
+        val verticalBias = if (useBlurBackdrop && height > width) height * 0.45f else height / 2f
+        matrix.postTranslate(width / 2f + panX, verticalBias + panY)
 
         bitmapPaint.alpha = alpha
-        bitmapPaint.colorFilter = buildColorFilter(clip)
-        canvas.drawBitmap(bmp, matrix, bitmapPaint)
+        bitmapPaint.colorFilter = getColorFilter(clip)
+
+        if (useBlurBackdrop) {
+            val dispW = bmp.width * baseScale
+            val dispH = bmp.height * baseScale
+            rectF.set(
+                (width / 2f) - dispW / 2f,
+                verticalBias - dispH / 2f,
+                (width / 2f) + dispW / 2f,
+                verticalBias + dispH / 2f
+            )
+            // Subtle accent border frame around fitted news photo
+            solidPaint.color = Color.argb((alpha * 0.35f).toInt(), 255, 255, 255)
+            canvas.drawRect(rectF.left - 1.5f, rectF.top - 1.5f, rectF.right + 1.5f, rectF.bottom + 1.5f, solidPaint)
+
+            canvas.save()
+            canvas.clipRect(rectF)
+            canvas.drawBitmap(bmp, matrix, bitmapPaint)
+            canvas.restore()
+        } else {
+            canvas.drawBitmap(bmp, matrix, bitmapPaint)
+        }
+
         bitmapPaint.colorFilter = null
         bitmapPaint.alpha = 255
 
@@ -426,12 +474,17 @@ class NewsFrameRenderer(
     }
 
     private fun drawBroadcastVignette(canvas: Canvas, w: Int, h: Int) {
-        solidPaint.shader = LinearGradient(
-            0f, h * 0.55f, 0f, h.toFloat(),
-            Color.TRANSPARENT,
-            Color.argb(190, 5, 8, 14),
-            Shader.TileMode.CLAMP
-        )
+        val key = (w.toLong() shl 16) or h.toLong()
+        if (cachedVignetteKey != key || cachedVignetteShader == null) {
+            cachedVignetteShader = LinearGradient(
+                0f, h * 0.55f, 0f, h.toFloat(),
+                Color.TRANSPARENT,
+                Color.argb(190, 5, 8, 14),
+                Shader.TileMode.CLAMP
+            )
+            cachedVignetteKey = key
+        }
+        solidPaint.shader = cachedVignetteShader
         canvas.drawRect(0f, h * 0.55f, w.toFloat(), h.toFloat(), solidPaint)
         solidPaint.shader = null
     }
@@ -448,14 +501,16 @@ class NewsFrameRenderer(
         val accent = project.accentColorHex.toInt()
         val minDim = minOf(w, h).toFloat()
 
-        // 1. Custom Text Overlays
         project.textOverlays.forEach { item ->
             if (positionMs in item.startMs..item.endMs) {
                 drawCustomOverlay(canvas, w, h, item, primary, accent)
             }
         }
 
-        // 2. Top-Left LIVE / BREAKING Badge
+        if (project.subtitles.enabled && project.subtitles.cues.isNotEmpty()) {
+            drawActiveSubtitle(canvas, w, h, project.subtitles, positionMs)
+        }
+
         if (project.showLiveBadge && project.liveBadgeLabel.isNotBlank()) {
             val padX = w * 0.032f
             val padY = h * 0.042f
@@ -486,15 +541,12 @@ class NewsFrameRenderer(
             canvas.drawText(label, padX + dotSpace + minDim * 0.01f, textY, textPaint)
         }
 
-        // 3. Persistent Channel Logo / Animated GIF + Optional Channel Tag
         if (project.logo.enabled) {
             drawChannelLogo(canvas, w, h, project, positionMs, targetBitmapDim)
         }
 
-        // 4. Lower-Third Headline Deck & Scrolling News Ticker
         val tickerH = if (project.showTicker && project.tickerText.isNotBlank()) minDim * 0.078f else 0f
 
-        // Optional Source Credit Pill right above lower-third
         if (project.sourceCredit.isNotBlank()) {
             val credit = project.sourceCredit.trim()
             textPaint.typeface = resolveTypeface(credit, bodyTypeface)
@@ -567,9 +619,8 @@ class NewsFrameRenderer(
                 )
                 bitmapPaint.alpha = alphaInt
                 canvas.save()
-                val clipPath = android.graphics.Path().apply {
-                    addRoundRect(rectF, corner, corner, android.graphics.Path.Direction.CW)
-                }
+                clipPath.reset()
+                clipPath.addRoundRect(rectF, corner, corner, Path.Direction.CW)
                 canvas.clipPath(clipPath)
                 canvas.drawBitmap(bmp, null, rectF, bitmapPaint)
                 canvas.restore()
@@ -604,23 +655,33 @@ class NewsFrameRenderer(
         val headlineRaw = project.headlineText.trim()
         val headlineDisplay = if (headlineRaw.any { it in '\u0980'..'\u09FF' }) headlineRaw else headlineRaw.uppercase()
         val availTextW = (w - marginX * 2f - minDim * 0.09f).toInt().coerceAtLeast(80)
+        val headlineSize = (minDim * 0.050f).coerceIn(14f, 54f)
 
         textPaint.typeface = resolveTypeface(headlineDisplay, headlineTypeface)
-        textPaint.textSize = (minDim * 0.050f).coerceIn(14f, 54f)
+        textPaint.textSize = headlineSize
         textPaint.textAlign = Paint.Align.LEFT
 
-        val layout = StaticLayout.Builder
-            .obtain(headlineDisplay, 0, headlineDisplay.length, textPaint, availTextW)
-            .setAlignment(
-                if (project.lowerThirdStyle == LowerThirdStyle.BOLD_BANNER) {
-                    Layout.Alignment.ALIGN_CENTER
-                } else {
-                    Layout.Alignment.ALIGN_NORMAL
+        val layoutKey = "$headlineDisplay|$availTextW|${project.lowerThirdStyle.ordinal}|${headlineSize.toInt()}"
+        val layout = if (cachedHeadlineKey == layoutKey && cachedHeadlineLayout != null) {
+            cachedHeadlineLayout!!
+        } else {
+            StaticLayout.Builder
+                .obtain(headlineDisplay, 0, headlineDisplay.length, textPaint, availTextW)
+                .setAlignment(
+                    if (project.lowerThirdStyle == LowerThirdStyle.BOLD_BANNER) {
+                        Layout.Alignment.ALIGN_CENTER
+                    } else {
+                        Layout.Alignment.ALIGN_NORMAL
+                    }
+                )
+                .setMaxLines(2)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build()
+                .also {
+                    cachedHeadlineKey = layoutKey
+                    cachedHeadlineLayout = it
                 }
-            )
-            .setMaxLines(2)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
-            .build()
+        }
 
         val hasSub = project.subHeadlineText.isNotBlank() &&
             (project.lowerThirdStyle == LowerThirdStyle.BREAKING_BAR || project.lowerThirdStyle == LowerThirdStyle.DUAL_DECK)
@@ -653,10 +714,7 @@ class NewsFrameRenderer(
                     )
                 }
 
-                // Restore headline paint for StaticLayout draw
-                textPaint.typeface = resolveTypeface(headlineDisplay, headlineTypeface)
-                textPaint.textSize = (minDim * 0.050f).coerceIn(14f, 54f)
-                textPaint.color = Color.WHITE
+                layout.paint.color = Color.WHITE
                 canvas.save()
                 canvas.translate(marginX + minDim * 0.040f, topY + subH + padV)
                 layout.draw(canvas)
@@ -670,7 +728,7 @@ class NewsFrameRenderer(
                 solidPaint.color = accent
                 canvas.drawRect(marginX, bottomY - 4f, w - marginX, bottomY, solidPaint)
 
-                textPaint.color = Color.WHITE
+                layout.paint.color = Color.WHITE
                 canvas.save()
                 canvas.translate(marginX + minDim * 0.035f, topY + padV)
                 layout.draw(canvas)
@@ -681,7 +739,7 @@ class NewsFrameRenderer(
                 solidPaint.color = primary
                 canvas.drawRoundRect(rectF, minDim * 0.018f, minDim * 0.018f, solidPaint)
 
-                textPaint.color = Color.WHITE
+                layout.paint.color = Color.WHITE
                 canvas.save()
                 canvas.translate(marginX + minDim * 0.045f, topY + padV)
                 layout.draw(canvas)
@@ -694,7 +752,7 @@ class NewsFrameRenderer(
                 solidPaint.color = accent
                 canvas.drawRect(marginX, topY, marginX + minDim * 0.012f, bottomY, solidPaint)
 
-                textPaint.color = Color.WHITE
+                layout.paint.color = Color.WHITE
                 canvas.save()
                 canvas.translate(marginX + minDim * 0.035f, topY + padV)
                 layout.draw(canvas)
@@ -705,7 +763,7 @@ class NewsFrameRenderer(
                 solidPaint.color = Color.argb(220, 10, 14, 22)
                 canvas.drawRoundRect(rectF, minDim * 0.015f, minDim * 0.015f, solidPaint)
 
-                textPaint.color = Color.WHITE
+                layout.paint.color = Color.WHITE
                 canvas.save()
                 canvas.translate(marginX + minDim * 0.035f, topY + padV)
                 layout.draw(canvas)
@@ -805,6 +863,308 @@ class NewsFrameRenderer(
 
         textPaint.color = if (item.style == OverlayStyle.AMBER_TAG) Color.rgb(12, 15, 22) else item.textColorArgb.toInt()
         canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
+    }
+
+    private fun drawActiveSubtitle(
+        canvas: Canvas,
+        w: Int,
+        h: Int,
+        sub: SubtitleStyleConfig,
+        positionMs: Long
+    ) {
+        val cue = sub.cues.firstOrNull { positionMs in it.startMs..it.endMs } ?: return
+        val cueDur = (cue.endMs - cue.startMs).coerceAtLeast(300L).toFloat()
+        val elapsedMs = (positionMs - cue.startMs).coerceAtLeast(0L).toFloat()
+        val progress = (elapsedMs / cueDur).coerceIn(0f, 1f)
+
+        val baseTypeface = when (sub.font) {
+            SubtitleFontOption.HIND_SILIGURI -> bengaliTypeface
+            SubtitleFontOption.BARLOW_CONDENSED -> headlineTypeface
+            SubtitleFontOption.PLUS_JAKARTA -> bodyTypeface
+            SubtitleFontOption.JETBRAINS_MONO -> monoTypeface
+        }
+        val resolvedFace = resolveTypeface(cue.text, baseTypeface)
+        val minDim = minOf(w, h).toFloat()
+        val baseTextSize = (minDim * 0.048f * sub.fontSizeScale.coerceIn(0.65f, 1.65f)).coerceIn(13f, 76f)
+
+        // Animation state
+        var animAlpha = 1f
+        var animScale = 1f
+        var animOffsetY = 0f
+        var visibleWordRatio = 1f
+        var activeWordIdx = -1
+
+        when (sub.animation) {
+            SubtitleAnimation.NONE -> Unit
+            SubtitleAnimation.POP_IN -> {
+                val t = (elapsedMs / 180f).coerceIn(0f, 1f)
+                animScale = if (t < 0.65f) {
+                    0.82f + (t / 0.65f) * 0.25f
+                } else {
+                    1.07f - ((t - 0.65f) / 0.35f) * 0.07f
+                }
+                animAlpha = (elapsedMs / 100f).coerceIn(0f, 1f)
+            }
+            SubtitleAnimation.FADE -> {
+                val fadeIn = (elapsedMs / 200f).coerceIn(0f, 1f)
+                val fadeOut = ((cue.endMs - positionMs).coerceAtLeast(0L) / 180f).coerceIn(0f, 1f)
+                animAlpha = minOf(fadeIn, fadeOut)
+            }
+            SubtitleAnimation.SLIDE_UP -> {
+                val t = easeInOut((elapsedMs / 220f).coerceIn(0f, 1f))
+                animOffsetY = (1f - t) * (minDim * 0.045f)
+                animAlpha = t
+            }
+            SubtitleAnimation.TYPEWRITER -> {
+                visibleWordRatio = (progress * 1.15f).coerceIn(0.12f, 1f)
+            }
+            SubtitleAnimation.WORD_HIGHLIGHT -> {
+                val wordsCount = cue.text.trim().split(Regex("""\s+""")).size.coerceAtLeast(1)
+                activeWordIdx = (progress * wordsCount).toInt().coerceIn(0, wordsCount - 1)
+            }
+        }
+
+        val rawWords = cue.text.replace('\n', ' ').trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+        if (rawWords.isEmpty()) return
+
+        val shownWords = if (sub.animation == SubtitleAnimation.TYPEWRITER) {
+            val count = (rawWords.size * visibleWordRatio).toInt().coerceIn(1, rawWords.size)
+            rawWords.take(count)
+        } else {
+            rawWords
+        }
+
+        textPaint.typeface = resolvedFace
+        textPaint.textSize = baseTextSize
+        textPaint.textAlign = Paint.Align.CENTER
+
+        val maxLineW = w * 0.84f
+        val lines: List<List<Pair<String, Int>>> = buildSubtitleLines(
+            originalText = cue.text,
+            shownWords = shownWords,
+            lineMode = sub.lineMode,
+            maxLineWidthPx = maxLineW
+        )
+        if (lines.isEmpty()) return
+
+        val centerX = w / 2f
+        val anchorY = h * sub.yNorm.coerceIn(0.14f, 0.86f) + animOffsetY
+        val lineSpacing = baseTextSize * 1.26f
+        val totalBlockH = lines.size * lineSpacing
+
+        canvas.save()
+        canvas.scale(animScale, animScale, centerX, anchorY)
+
+        val alphaInt = (animAlpha * 255).toInt().coerceIn(0, 255)
+        val textColor = applyAlpha(sub.textColorArgb.toInt(), alphaInt)
+        val highlightColor = applyAlpha(sub.highlightColorArgb.toInt(), alphaInt)
+        val strokeColor = applyAlpha(sub.strokeColorArgb.toInt(), alphaInt)
+
+        // Block-level container presets (Chat Bubbles, Ghosted, Quiet Headline)
+        val maxRenderedLineW = lines.maxOf { lineWords ->
+            val str = lineWords.joinToString(" ") { it.first }
+            textPaint.measureText(str)
+        }
+
+        if (sub.preset == SubtitlePresetStyle.CHAT_BUBBLES ||
+            sub.preset == SubtitlePresetStyle.GHOSTED ||
+            sub.preset == SubtitlePresetStyle.QUIET_HEADLINE
+        ) {
+            val padH = baseTextSize * 0.65f
+            val padV = baseTextSize * 0.34f
+            val topB = anchorY - totalBlockH / 2f - padV
+            val botB = anchorY + totalBlockH / 2f + padV - (lineSpacing - baseTextSize) * 0.4f
+            rectF.set(centerX - maxRenderedLineW / 2f - padH, topB, centerX + maxRenderedLineW / 2f + padH, botB)
+
+            solidPaint.color = when (sub.preset) {
+                SubtitlePresetStyle.CHAT_BUBBLES -> highlightColor
+                SubtitlePresetStyle.GHOSTED -> Color.argb((alphaInt * 0.78f).toInt(), 14, 17, 24)
+                SubtitlePresetStyle.QUIET_HEADLINE -> Color.argb((alphaInt * 0.88f).toInt(), 18, 22, 30)
+                else -> highlightColor
+            }
+            val radius = when (sub.preset) {
+                SubtitlePresetStyle.CHAT_BUBBLES -> (botB - topB) * 0.46f
+                SubtitlePresetStyle.GHOSTED -> baseTextSize * 0.35f
+                else -> baseTextSize * 0.16f
+            }
+            canvas.drawRoundRect(rectF, radius, radius, solidPaint)
+        }
+
+        val startTopY = anchorY - totalBlockH / 2f + baseTextSize * 0.88f
+
+        lines.forEachIndexed { lineIdx, wordPairs ->
+            val scaleFactor = if (sub.preset == SubtitlePresetStyle.RANDOM_SCALE) {
+                if (lineIdx % 2 == 0) 1.14f else 0.88f
+            } else {
+                1.0f
+            }
+            textPaint.textSize = baseTextSize * scaleFactor
+            val lineText = wordPairs.joinToString(" ") { it.first }
+            val lineW = textPaint.measureText(lineText)
+            val baselineY = startTopY + lineIdx * lineSpacing
+
+            // Per-line Highlighter Pen marker strip (exactly like screenshot)
+            if (sub.preset == SubtitlePresetStyle.HIGHLIGHTER_PEN) {
+                val padX = baseTextSize * 0.34f
+                val markerTop = baselineY - textPaint.textSize * 0.88f
+                val markerBot = baselineY + textPaint.textSize * 0.24f
+                rectF.set(centerX - lineW / 2f - padX, markerTop, centerX + lineW / 2f + padX, markerBot)
+                solidPaint.color = highlightColor
+                canvas.save()
+                val tilt = if (lineIdx % 2 == 0) -0.9f else 0.7f
+                canvas.rotate(tilt, centerX, (markerTop + markerBot) / 2f)
+                canvas.drawRoundRect(rectF, baseTextSize * 0.18f, baseTextSize * 0.18f, solidPaint)
+                canvas.restore()
+            }
+
+            if (sub.animation == SubtitleAnimation.WORD_HIGHLIGHT && activeWordIdx >= 0) {
+                // Draw word by word so active spoken word pops with highlight
+                val spaceW = textPaint.measureText(" ")
+                var cursorX = centerX - lineW / 2f
+                textPaint.textAlign = Paint.Align.LEFT
+                wordPairs.forEachIndexed { wIdx, (word, globalWordIdx) ->
+                    val wWidth = textPaint.measureText(word)
+                    val isHot = globalWordIdx == activeWordIdx
+                    if (isHot && sub.preset != SubtitlePresetStyle.HIGHLIGHTER_PEN) {
+                        rectF.set(
+                            cursorX - baseTextSize * 0.14f,
+                            baselineY - textPaint.textSize * 0.85f,
+                            cursorX + wWidth + baseTextSize * 0.14f,
+                            baselineY + textPaint.textSize * 0.20f
+                        )
+                        solidPaint.color = highlightColor
+                        canvas.drawRoundRect(rectF, baseTextSize * 0.18f, baseTextSize * 0.18f, solidPaint)
+                    }
+                    drawStyledSubtitleRun(
+                        canvas = canvas,
+                        text = word,
+                        x = cursorX,
+                        y = baselineY,
+                        preset = sub.preset,
+                        textColor = if (isHot && sub.preset == SubtitlePresetStyle.HIGHLIGHTER_PEN) Color.argb(alphaInt, 250, 204, 21) else textColor,
+                        strokeColor = strokeColor,
+                        alphaInt = alphaInt
+                    )
+                    cursorX += wWidth + (if (wIdx < wordPairs.lastIndex) spaceW else 0f)
+                }
+                textPaint.textAlign = Paint.Align.CENTER
+            } else {
+                textPaint.textAlign = Paint.Align.CENTER
+                drawStyledSubtitleRun(
+                    canvas = canvas,
+                    text = lineText,
+                    x = centerX,
+                    y = baselineY,
+                    preset = sub.preset,
+                    textColor = textColor,
+                    strokeColor = strokeColor,
+                    alphaInt = alphaInt
+                )
+            }
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawStyledSubtitleRun(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        preset: SubtitlePresetStyle,
+        textColor: Int,
+        strokeColor: Int,
+        alphaInt: Int
+    ) {
+        when (preset) {
+            SubtitlePresetStyle.HEAVY, SubtitlePresetStyle.MINIMAL, SubtitlePresetStyle.RANDOM_SCALE -> {
+                textPaint.style = Paint.Style.STROKE
+                textPaint.strokeJoin = Paint.Join.ROUND
+                textPaint.strokeWidth = textPaint.textSize * (if (preset == SubtitlePresetStyle.HEAVY) 0.18f else 0.11f)
+                textPaint.color = strokeColor
+                canvas.drawText(text, x, y, textPaint)
+                textPaint.style = Paint.Style.FILL
+                textPaint.color = textColor
+                canvas.drawText(text, x, y, textPaint)
+            }
+            SubtitlePresetStyle.CLASSIC_REVEAL -> {
+                textPaint.style = Paint.Style.FILL
+                textPaint.color = Color.argb((alphaInt * 0.78f).toInt(), 0, 0, 0)
+                canvas.drawText(text, x + 2.5f, y + 3f, textPaint)
+                textPaint.color = textColor
+                canvas.drawText(text, x, y, textPaint)
+            }
+            else -> {
+                textPaint.style = Paint.Style.FILL
+                textPaint.color = Color.argb((alphaInt * 0.55f).toInt(), 0, 0, 0)
+                canvas.drawText(text, x + 1.5f, y + 2f, textPaint)
+                textPaint.color = textColor
+                canvas.drawText(text, x, y, textPaint)
+            }
+        }
+    }
+
+    private fun buildSubtitleLines(
+        originalText: String,
+        shownWords: List<String>,
+        lineMode: SubtitleLineMode,
+        maxLineWidthPx: Float
+    ): List<List<Pair<String, Int>>> {
+        if (lineMode == SubtitleLineMode.MONOLINE) {
+            // Single clean line (trim slightly if extremely long)
+            val result = mutableListOf<Pair<String, Int>>()
+            var running = ""
+            shownWords.forEachIndexed { idx, w ->
+                val candidate = if (running.isEmpty()) w else "$running $w"
+                if (textPaint.measureText(candidate) <= maxLineWidthPx * 1.05f || result.isEmpty()) {
+                    running = candidate
+                    result.add(w to idx)
+                }
+            }
+            return listOf(result)
+        }
+
+        // Preserve explicit SRT line breaks if ALL mode and <= 3 lines fit, otherwise smart wrap into 2-3 balanced lines
+        if (lineMode == SubtitleLineMode.ALL && originalText.contains('\n')) {
+            val rawLines = originalText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val out = mutableListOf<List<Pair<String, Int>>>()
+            var globalIdx = 0
+            for (ln in rawLines) {
+                val words = ln.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                val linePairs = mutableListOf<Pair<String, Int>>()
+                for (w in words) {
+                    if (globalIdx < shownWords.size) {
+                        linePairs.add(shownWords[globalIdx] to globalIdx)
+                        globalIdx++
+                    }
+                }
+                if (linePairs.isNotEmpty()) out.add(linePairs)
+            }
+            if (out.isNotEmpty()) return out
+        }
+
+        val lines = mutableListOf<MutableList<Pair<String, Int>>>()
+        var currentLine = mutableListOf<Pair<String, Int>>()
+        var currentStr = ""
+        shownWords.forEachIndexed { idx, word ->
+            val candidate = if (currentStr.isEmpty()) word else "$currentStr $word"
+            if (currentLine.isNotEmpty() && textPaint.measureText(candidate) > maxLineWidthPx * 0.88f) {
+                lines.add(currentLine)
+                currentLine = mutableListOf(word to idx)
+                currentStr = word
+            } else {
+                currentLine.add(word to idx)
+                currentStr = candidate
+            }
+        }
+        if (currentLine.isNotEmpty()) lines.add(currentLine)
+        return lines
+    }
+
+    private fun applyAlpha(argb: Int, alpha: Int): Int {
+        val origA = Color.alpha(argb)
+        val combined = (origA * alpha) / 255
+        return Color.argb(combined, Color.red(argb), Color.green(argb), Color.blue(argb))
     }
 
     private fun easeInOut(t: Float): Float {

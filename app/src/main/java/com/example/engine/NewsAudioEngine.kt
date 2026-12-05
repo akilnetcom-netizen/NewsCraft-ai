@@ -17,7 +17,6 @@ import com.example.model.AudioConfig
 import com.example.model.NewsProject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -541,8 +540,11 @@ object AudioMixEncoder {
         var muxerTrack = -1
         var muxerStarted = false
 
-        val voStream = voPcmFile?.let { DataInputStream(BufferedInputStream(FileInputStream(it), 16384)) }
-        var bgmStream = bgmPcmFile?.let { DataInputStream(BufferedInputStream(FileInputStream(it), 16384)) }
+        val voStream = voPcmFile?.let { BufferedInputStream(FileInputStream(it), 32768) }
+        var bgmStream = bgmPcmFile?.let { BufferedInputStream(FileInputStream(it), 32768) }
+        val voChunkBytes = ByteArray(2048)
+        val bgmChunkBytes = ByteArray(2048)
+        val outChunkBytes = ByteArray(2048)
 
         try {
             val chunkSamples = 1024
@@ -568,10 +570,24 @@ object AudioMixEncoder {
                             inputDone = true
                         } else {
                             val count = minOf(chunkSamples.toLong(), totalSamples - sampleCursor).toInt()
-                            val byteOrderBuf = inBuf.order(ByteOrder.LITTLE_ENDIAN)
+                            val byteLen = count * 2
+
+                            val voRead = if (voStream != null) readFullyOrZero(voStream, voChunkBytes, byteLen) else 0
+                            if (bgmStream != null && bgmPcmFile != null) {
+                                fillLoopingBgmBytes(bgmStream, bgmPcmFile, bgmChunkBytes, byteLen)?.let { reopened ->
+                                    bgmStream = reopened
+                                }
+                            }
+
                             for (i in 0 until count) {
                                 val currentGlobalSample = sampleCursor + i
-                                val voRaw: Int = if (voStream != null) readLittleEndianShortOrZero(voStream) else 0
+                                val bOff = i * 2
+                                val voRaw: Int = if (voStream != null && bOff + 1 < voRead) {
+                                    ((voChunkBytes[bOff + 1].toInt() shl 8) or (voChunkBytes[bOff].toInt() and 0xFF)).toShort().toInt()
+                                } else {
+                                    0
+                                }
+
                                 val voShaped = if (config.voiceBoost && voRaw != 0) {
                                     (tanh(voRaw / 22000.0 * 1.45) * 28000.0).toInt()
                                 } else {
@@ -580,16 +596,7 @@ object AudioMixEncoder {
 
                                 val bgmRaw: Int = when {
                                     bgmStream != null -> {
-                                        val s = readLittleEndianShortOrNull(bgmStream)
-                                        if (s != null) {
-                                            s
-                                        } else {
-                                            bgmStream.close()
-                                            bgmStream = bgmPcmFile?.let {
-                                                DataInputStream(BufferedInputStream(FileInputStream(it), 16384))
-                                            }
-                                            bgmStream?.let { readLittleEndianShortOrZero(it) } ?: 0
-                                        }
+                                        ((bgmChunkBytes[bOff + 1].toInt() shl 8) or (bgmChunkBytes[bOff].toInt() and 0xFF)).toShort().toInt()
                                     }
                                     synthBgm != null -> {
                                         val v = synthBgm[synthCursor % synthBgm.size].toInt()
@@ -620,11 +627,13 @@ object AudioMixEncoder {
                                 val mixed = (voShaped * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope + sfxSample * 0.65f)
                                     .toInt()
                                     .coerceIn(-32767, 32767)
-                                    .toShort()
-                                byteOrderBuf.putShort(mixed)
+                                outChunkBytes[bOff] = (mixed and 0xFF).toByte()
+                                outChunkBytes[bOff + 1] = ((mixed shr 8) and 0xFF).toByte()
                             }
+
+                            inBuf.put(outChunkBytes, 0, byteLen)
                             val ptsUs = (sampleCursor * 1_000_000L) / TARGET_SAMPLE_RATE
-                            encoder.queueInputBuffer(inIdx, 0, count * 2, ptsUs, 0)
+                            encoder.queueInputBuffer(inIdx, 0, byteLen, ptsUs, 0)
                             sampleCursor += count
                         }
                     }
@@ -663,14 +672,39 @@ object AudioMixEncoder {
         }
     }
 
-    private fun readLittleEndianShortOrZero(dis: DataInputStream): Int =
-        readLittleEndianShortOrNull(dis) ?: 0
+    private fun readFullyOrZero(stream: BufferedInputStream, dest: ByteArray, length: Int): Int {
+        var total = 0
+        while (total < length) {
+            val r = stream.read(dest, total, length - total)
+            if (r <= 0) break
+            total += r
+        }
+        return total
+    }
 
-    private fun readLittleEndianShortOrNull(dis: DataInputStream): Int? {
-        val b1 = dis.read()
-        if (b1 < 0) return null
-        val b2 = dis.read()
-        if (b2 < 0) return null
-        return ((b2 shl 8) or b1).toShort().toInt()
+    private fun fillLoopingBgmBytes(
+        stream: BufferedInputStream,
+        bgmPcmFile: File,
+        dest: ByteArray,
+        length: Int
+    ): BufferedInputStream? {
+        var total = 0
+        var active = stream
+        var loopedThisChunk = false
+        while (total < length) {
+            val r = active.read(dest, total, length - total)
+            if (r <= 0) {
+                if (!loopedThisChunk && bgmPcmFile.length() > 0L) {
+                    loopedThisChunk = true
+                    runCatching { active.close() }
+                    active = BufferedInputStream(FileInputStream(bgmPcmFile), 32768)
+                    continue
+                }
+                dest.fill(0, total, length)
+                break
+            }
+            total += r
+        }
+        return if (active !== stream) active else null
     }
 }

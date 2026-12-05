@@ -23,6 +23,12 @@ import com.example.model.NewsProject
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.SubtitleAnimation
+import com.example.model.SubtitleCue
+import com.example.model.SubtitleFontOption
+import com.example.model.SubtitleLineMode
+import com.example.model.SubtitlePresetStyle
+import com.example.model.SubtitleStyleConfig
 import com.example.model.TextOverlayItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -183,6 +189,32 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                 put("opacity", p.logo.opacity.toDouble())
                 put("animatedPulse", p.logo.animatedPulse)
             })
+
+            put("subtitles", JSONObject().apply {
+                val s = p.subtitles
+                put("enabled", s.enabled)
+                put("fileName", s.fileName)
+                put("preset", s.preset.name)
+                put("lineMode", s.lineMode.name)
+                put("font", s.font.name)
+                put("animation", s.animation.name)
+                put("textColorArgb", s.textColorArgb)
+                put("highlightColorArgb", s.highlightColorArgb)
+                put("strokeColorArgb", s.strokeColorArgb)
+                put("fontSizeScale", s.fontSizeScale.toDouble())
+                put("yNorm", s.yNorm.toDouble())
+                put("cues", JSONArray().apply {
+                    s.cues.forEach { c ->
+                        put(JSONObject().apply {
+                            put("id", c.id)
+                            put("index", c.index)
+                            put("startMs", c.startMs)
+                            put("endMs", c.endMs)
+                            put("text", c.text)
+                        })
+                    }
+                })
+            })
         }
         return root.toString()
     }
@@ -203,7 +235,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         sourceDurationMs = o.optLong("sourceDurationMs", 4000L),
                         trimStartMs = o.optLong("trimStartMs", 0L),
                         trimEndMs = o.optLong("trimEndMs", 4000L),
-                        fitMode = enumOrDefault(o.optString("fitMode"), FitMode.CROP_FILL),
+                        fitMode = enumOrDefault(o.optString("fitMode"), FitMode.AUTO_FIT),
                         motionPreset = enumOrDefault(o.optString("motionPreset"), PhotoMotionPreset.ZOOM_IN),
                         transitionOut = enumOrDefault(o.optString("transitionOut"), NewsTransition.FLASH_WHITE),
                         filter = enumOrDefault(o.optString("filter"), NewsFilter.BROADCAST_CRISP),
@@ -262,6 +294,41 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             animatedPulse = logoObj.optBoolean("animatedPulse", true)
         )
 
+        val subObj = root.optJSONObject("subtitles")
+        val subtitles = if (subObj != null) {
+            val cuesArr = subObj.optJSONArray("cues") ?: JSONArray()
+            val cues = buildList {
+                for (i in 0 until cuesArr.length()) {
+                    val c = cuesArr.getJSONObject(i)
+                    add(
+                        SubtitleCue(
+                            id = c.optString("id", java.util.UUID.randomUUID().toString()),
+                            index = c.optInt("index", i + 1),
+                            startMs = c.optLong("startMs", 0L),
+                            endMs = c.optLong("endMs", 2000L),
+                            text = c.optString("text", "")
+                        )
+                    )
+                }
+            }
+            SubtitleStyleConfig(
+                enabled = subObj.optBoolean("enabled", true),
+                fileName = subObj.optString("fileName", ""),
+                preset = enumOrDefault(subObj.optString("preset"), SubtitlePresetStyle.HIGHLIGHTER_PEN),
+                lineMode = enumOrDefault(subObj.optString("lineMode"), SubtitleLineMode.MULTILINE),
+                font = enumOrDefault(subObj.optString("font"), SubtitleFontOption.HIND_SILIGURI),
+                animation = enumOrDefault(subObj.optString("animation"), SubtitleAnimation.POP_IN),
+                textColorArgb = subObj.optLong("textColorArgb", 0xFFFFFFFFL),
+                highlightColorArgb = subObj.optLong("highlightColorArgb", 0xFFB81D9EL),
+                strokeColorArgb = subObj.optLong("strokeColorArgb", 0xFF0A0D14L),
+                fontSizeScale = subObj.optDouble("fontSizeScale", 1.0).toFloat(),
+                yNorm = subObj.optDouble("yNorm", 0.67).toFloat(),
+                cues = cues
+            )
+        } else {
+            SubtitleStyleConfig()
+        }
+
         return NewsProject(
             id = root.getString("id"),
             title = root.optString("title", "News Project"),
@@ -281,6 +348,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             showTicker = root.optBoolean("showTicker", true),
             clips = clips,
             textOverlays = overlays,
+            subtitles = subtitles,
             audio = audio,
             logo = logo,
             updatedAtMs = root.optLong("updatedAtMs", System.currentTimeMillis())

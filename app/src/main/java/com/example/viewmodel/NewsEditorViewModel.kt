@@ -16,6 +16,7 @@ import com.example.engine.ExportResult
 import com.example.engine.Mp4VideoExporter
 import com.example.engine.NewsFrameRenderer
 import com.example.engine.PreviewAudioController
+import com.example.engine.SrtParser
 import com.example.engine.VoiceoverRecorder
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
@@ -32,6 +33,9 @@ import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.SubtitleCue
+import com.example.model.SubtitlePresetStyle
+import com.example.model.SubtitleStyleConfig
 import com.example.model.TextOverlayItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,9 +58,10 @@ sealed interface ExportUiState {
 enum class EditorToolTab(val label: String) {
     MEDIA("Clips"),
     AUDIO("Audio"),
+    SUBTITLES("SRT"),
     TEXT("Text"),
     TEMPLATES("Style"),
-    LOGO("Logo/GIF"),
+    LOGO("Logo"),
     FILTER("Filter")
 }
 
@@ -467,6 +472,94 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 textOverlays = _currentProject.value.textOverlays.filterNot { it.id == id }
             )
         )
+    }
+
+    fun importSrtUri(uri: Uri, onResult: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val cues = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                    SrtParser.parse(reader.readText())
+                } ?: emptyList()
+            }.getOrDefault(emptyList())
+
+            if (cues.isEmpty()) {
+                onResult(0)
+                return@launch
+            }
+
+            val name = queryDisplayName(uri) ?: "subtitles.srt"
+            val currentSub = _currentProject.value.subtitles
+            updateProject(
+                _currentProject.value.copy(
+                    subtitles = currentSub.copy(
+                        enabled = true,
+                        fileName = name,
+                        cues = cues
+                    )
+                )
+            )
+            cues.firstOrNull()?.let { firstCue ->
+                seekTo(firstCue.startMs)
+            }
+            onResult(cues.size)
+        }
+    }
+
+    fun loadSampleBengaliSrt() {
+        val sampleCues = listOf(
+            SubtitleCue(
+                index = 1,
+                startMs = 0L,
+                endMs = 3000L,
+                text = "ঢাকার শাহজালাল আন্তর্জাতিক বিমানবন্দরে"
+            ),
+            SubtitleCue(
+                index = 2,
+                startMs = 3000L,
+                endMs = 6000L,
+                text = "নতুন ডিজিটাল ব্রডকাস্ট সিস্টেম চালু হয়েছে"
+            ),
+            SubtitleCue(
+                index = 3,
+                startMs = 6000L,
+                endMs = 9500L,
+                text = "বিস্তারিত দেখুন আমাদের বিশেষ প্রতিবেদনে"
+            )
+        )
+        val currentSub = _currentProject.value.subtitles
+        updateProject(
+            _currentProject.value.copy(
+                subtitles = currentSub.copy(
+                    enabled = true,
+                    fileName = "Sample_Bangla_News.srt",
+                    cues = sampleCues
+                )
+            )
+        )
+        seekTo(500L)
+    }
+
+    fun updateSubtitleConfig(recordUndo: Boolean = true, transform: (SubtitleStyleConfig) -> SubtitleStyleConfig) {
+        val updated = transform(_currentProject.value.subtitles)
+        updateProject(_currentProject.value.copy(subtitles = updated), recordUndo = recordUndo)
+    }
+
+    fun applySubtitlePreset(preset: SubtitlePresetStyle) {
+        updateSubtitleConfig { sub ->
+            sub.copy(
+                enabled = true,
+                preset = preset,
+                textColorArgb = preset.defaultTextArgb,
+                highlightColorArgb = preset.defaultHighlightArgb,
+                strokeColorArgb = preset.defaultStrokeArgb
+            )
+        }
+    }
+
+    fun clearSubtitles() {
+        updateSubtitleConfig { sub ->
+            sub.copy(fileName = "", cues = emptyList())
+        }
     }
 
     fun setVoiceoverUri(uri: Uri) {

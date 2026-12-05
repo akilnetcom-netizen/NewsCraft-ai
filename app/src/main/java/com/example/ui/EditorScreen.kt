@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Verified
@@ -87,6 +88,8 @@ import com.example.model.FitMode
 import com.example.model.MediaClip
 import com.example.model.NewsProject
 import com.example.model.NewsTemplate
+import com.example.model.SubtitlePresetStyle
+import com.example.model.SubtitleStyleConfig
 import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.BreakingAmber
 import com.example.ui.theme.NewsCrimson
@@ -147,6 +150,11 @@ fun EditorScreen(
     ) -> Unit,
     onAddOverlay: (String, com.example.model.OverlayStyle) -> Unit,
     onRemoveOverlay: (String) -> Unit,
+    onUploadSrt: () -> Unit,
+    onLoadSampleSrt: () -> Unit,
+    onClearSubtitles: () -> Unit,
+    onSelectSubtitlePreset: (SubtitlePresetStyle) -> Unit,
+    onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
     onApplyTemplate: (NewsTemplate) -> Unit,
     onChangeAspectRatio: (AspectRatioOption) -> Unit,
     onToggleLogo: (Boolean) -> Unit,
@@ -470,12 +478,13 @@ fun EditorScreen(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         text = when {
+                            project.subtitles.cues.isNotEmpty() -> "SRT: ${project.subtitles.cues.size} cues"
                             project.audio.bgmUri != null -> project.audio.bgmName
                             project.audio.bgmPresetId != null -> "News Bed"
                             else -> "No BGM"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = BreakingAmber,
+                        color = if (project.subtitles.cues.isNotEmpty()) BroadcastCyan else BreakingAmber,
                         maxLines = 1
                     )
                 }
@@ -517,6 +526,15 @@ fun EditorScreen(
                     onUploadBgm = onUploadBgm,
                     onSelectBgmPreset = onSelectBgmPreset,
                     onUpdateAudioOptions = onUpdateAudioOptions
+                )
+                EditorToolTab.SUBTITLES -> SubtitleToolPanel(
+                    subtitles = project.subtitles,
+                    onUploadSrt = onUploadSrt,
+                    onLoadSampleSrt = onLoadSampleSrt,
+                    onClearSubtitles = onClearSubtitles,
+                    onSeekToCue = onSeekTo,
+                    onSelectPreset = onSelectSubtitlePreset,
+                    onUpdateConfig = onUpdateSubtitleConfig
                 )
                 EditorToolTab.TEXT -> TextToolPanel(
                     project = project,
@@ -570,6 +588,7 @@ fun EditorScreen(
                 val icon: ImageVector = when (tab) {
                     EditorToolTab.MEDIA -> Icons.Default.Movie
                     EditorToolTab.AUDIO -> Icons.Default.MusicNote
+                    EditorToolTab.SUBTITLES -> Icons.Default.Subtitles
                     EditorToolTab.TEXT -> Icons.Default.TextFields
                     EditorToolTab.TEMPLATES -> Icons.Default.DashboardCustomize
                     EditorToolTab.LOGO -> Icons.Default.Verified
@@ -577,9 +596,10 @@ fun EditorScreen(
                 }
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onSelectTab(tab) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 2.dp, vertical = 6.dp)
                         .testTag("tool_tab_${tab.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -593,7 +613,8 @@ fun EditorScreen(
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) TextPrimary else TextSecondary
+                        color = if (isSelected) TextPrimary else TextSecondary,
+                        maxLines = 1
                     )
                 }
             }

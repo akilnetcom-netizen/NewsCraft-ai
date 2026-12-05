@@ -2,6 +2,7 @@ package com.example
 
 import com.example.engine.AudioMixEncoder
 import com.example.engine.ProceduralBgmSynth
+import com.example.engine.SrtParser
 import com.example.engine.YuvConverter
 import com.example.model.AudioConfig
 import com.example.model.ClipType
@@ -69,5 +70,28 @@ class ExampleUnitTest {
 
         val sfx = ProceduralBgmSynth.generateTransitionSfxPcm()
         assertTrue(sfx.any { abs(it.toInt()) > 500 })
+    }
+
+    @Test
+    fun srtParser_parses_bengali_and_english_cues_correctly() {
+        val rawSrt = """
+            |${'\uFEFF'}1
+            |00:00:01,250 --> 00:00:04,500
+            |<i>ঢাকার শাহজালাল</i>
+            |আন্তর্জাতিক বিমানবন্দরে
+            |
+            |2
+            |00:00:05.000 --> 00:00:08,100
+            |Breaking News Update
+        """.trimMargin()
+
+        val cues = SrtParser.parse(rawSrt)
+        assertEquals(2, cues.size)
+        assertEquals(1250L, cues[0].startMs)
+        assertEquals(4500L, cues[0].endMs)
+        assertEquals("ঢাকার শাহজালাল\nআন্তর্জাতিক বিমানবন্দরে", cues[0].text)
+        assertEquals(5000L, cues[1].startMs)
+        assertEquals(8100L, cues[1].endMs)
+        assertEquals("Breaking News Update", cues[1].text)
     }
 }

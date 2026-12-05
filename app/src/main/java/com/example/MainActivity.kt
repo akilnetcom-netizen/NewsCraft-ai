@@ -98,6 +98,21 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         uri?.let { vm.setCustomLogoUri(it) }
     }
 
+    val srtPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            vm.importSrtUri(it) { count ->
+                val msg = if (count > 0) {
+                    "$count SRT subtitle cues imported!"
+                } else {
+                    "Could not read .srt timestamps. Please pick a valid UTF-8 .srt file."
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -271,6 +286,13 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onAddOverlay = vm::addTextOverlay,
                 onRemoveOverlay = vm::removeTextOverlay,
+                onUploadSrt = {
+                    srtPicker.launch(arrayOf("*/*"))
+                },
+                onLoadSampleSrt = vm::loadSampleBengaliSrt,
+                onClearSubtitles = vm::clearSubtitles,
+                onSelectSubtitlePreset = vm::applySubtitlePreset,
+                onUpdateSubtitleConfig = vm::updateSubtitleConfig,
                 onApplyTemplate = vm::applyTemplateToCurrentProject,
                 onChangeAspectRatio = vm::updateAspectRatio,
                 onToggleLogo = { enabled -> vm.updateLogoConfig { it.copy(enabled = enabled) } },

@@ -203,22 +203,28 @@ fun ClipsToolPanel(
                 }
             }
 
-            // Frame Fit Mode: Fill Frame vs Blur Backdrop (great for screenshots in 9:16 or 16:9!)
+            // Frame Fit Mode: Smart Auto-Fit prevents cropping when switching to 9:16 or 1:1
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FitMode.entries.forEach { mode ->
+                Text("Frame Fit (No-Crop)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                TextButton(onClick = { onApplyFitModeAll(selectedClip.fitMode) }) {
+                    Text("Apply All", color = BroadcastCyan)
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FitMode.entries) { mode ->
                     FilterChip(
                         selected = selectedClip.fitMode == mode,
                         onClick = { onUpdateClip(selectedClip.id) { it.copy(fitMode = mode) } },
-                        label = { Text(mode.label) },
-                        modifier = Modifier.weight(1f)
+                        label = { Text(mode.label, maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = BroadcastCyan,
+                            selectedLabelColor = StudioBlack
+                        )
                     )
-                }
-                TextButton(onClick = { onApplyFitModeAll(selectedClip.fitMode) }) {
-                    Text("All", color = BroadcastCyan)
                 }
             }
 
@@ -1051,7 +1057,7 @@ fun ExportModalDialog(
                 is ExportUiState.Idle -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Choose output quality. 480p Fast renders super quickly on 1GB-2GB RAM phones.",
+                            text = "Hardware GPU accelerated export. 480p Turbo & 720p HD save ultra-fast on 1GB-2GB RAM phones.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )

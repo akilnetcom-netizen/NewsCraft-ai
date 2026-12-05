@@ -18,9 +18,9 @@ enum class AspectRatioOption(
 }
 
 enum class ExportResolution(val label: String, val badge: String, val fps: Int, val bitrate: Int) {
-    FAST_480P("480p Fast", "1GB RAM Safe", 24, 2_200_000),
-    HD_720P("720p HD", "Recommended", 30, 4_500_000),
-    FULL_1080P("1080p Full HD", "Broadcast", 30, 8_000_000)
+    FAST_480P("480p Turbo", "Fastest • 1-2GB RAM", 24, 2_000_000),
+    HD_720P("720p HD", "Fast • Balanced", 24, 3_800_000),
+    FULL_1080P("1080p Full HD", "Broadcast 30fps", 30, 7_500_000)
 }
 
 enum class ClipType {
@@ -29,8 +29,9 @@ enum class ClipType {
 }
 
 enum class FitMode(val label: String) {
-    CROP_FILL("Fill Frame"),
-    BLUR_FIT("Blur Backdrop")
+    AUTO_FIT("Smart Fit"),
+    BLUR_FIT("Blur BG"),
+    CROP_FILL("Fill Crop")
 }
 
 /**
@@ -97,6 +98,68 @@ enum class OverlayStyle(val label: String) {
     AMBER_TAG("Alert Tag")
 }
 
+enum class SubtitleLineMode(val label: String) {
+    ALL("All"),
+    MONOLINE("Monoline"),
+    MULTILINE("Multiline")
+}
+
+enum class SubtitlePresetStyle(
+    val label: String,
+    val isMultilinePreferred: Boolean,
+    val defaultTextArgb: Long,
+    val defaultHighlightArgb: Long,
+    val defaultStrokeArgb: Long
+) {
+    HIGHLIGHTER_PEN("Highlighter Pen", true, 0xFFFFFFFFL, 0xFFB81D9EL, 0xFF0A0D14L),
+    RANDOM_SCALE("Random Scale", true, 0xFFFFFFFFL, 0xFFE11D48L, 0xFF0A0D14L),
+    CHAT_BUBBLES("Chat Bubbles", false, 0xFFFFFFFFL, 0xFF7C3AEDL, 0xFF0A0D14L),
+    GHOSTED("Ghosted", false, 0xFFFFFFFFL, 0xFF0F131AL, 0xFF0A0D14L),
+    CLASSIC_REVEAL("Classic Reveal", true, 0xFFFACC15L, 0xFF000000L, 0xFF000000L),
+    QUIET_HEADLINE("Quiet Headline", false, 0xFFFFFFFFL, 0xFF141820L, 0xFF000000L),
+    HEAVY("Heavy", false, 0xFFFACC15L, 0xFF000000L, 0xFF05070BL),
+    MINIMAL("Minimal", false, 0xFFFFFFFFL, 0xFF000000L, 0xFF05070BL)
+}
+
+enum class SubtitleFontOption(val label: String) {
+    HIND_SILIGURI("Bangla Bold"),
+    BARLOW_CONDENSED("News Condensed"),
+    PLUS_JAKARTA("Clean Sans"),
+    JETBRAINS_MONO("Broadcast Mono")
+}
+
+enum class SubtitleAnimation(val label: String) {
+    NONE("Static"),
+    POP_IN("Pop In"),
+    WORD_HIGHLIGHT("Word Pulse"),
+    TYPEWRITER("Typewriter"),
+    SLIDE_UP("Slide Up"),
+    FADE("Smooth Fade")
+}
+
+data class SubtitleCue(
+    val id: String = UUID.randomUUID().toString(),
+    val index: Int = 1,
+    val startMs: Long,
+    val endMs: Long,
+    val text: String
+)
+
+data class SubtitleStyleConfig(
+    val enabled: Boolean = true,
+    val fileName: String = "",
+    val preset: SubtitlePresetStyle = SubtitlePresetStyle.HIGHLIGHTER_PEN,
+    val lineMode: SubtitleLineMode = SubtitleLineMode.MULTILINE,
+    val font: SubtitleFontOption = SubtitleFontOption.HIND_SILIGURI,
+    val animation: SubtitleAnimation = SubtitleAnimation.POP_IN,
+    val textColorArgb: Long = 0xFFFFFFFFL,
+    val highlightColorArgb: Long = 0xFFB81D9EL,
+    val strokeColorArgb: Long = 0xFF0A0D14L,
+    val fontSizeScale: Float = 1.0f,
+    val yNorm: Float = 0.67f,
+    val cues: List<SubtitleCue> = emptyList()
+)
+
 data class MediaClip(
     val id: String = UUID.randomUUID().toString(),
     val uri: String,
@@ -106,7 +169,7 @@ data class MediaClip(
     val sourceDurationMs: Long = 4000L,
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = 4000L,
-    val fitMode: FitMode = FitMode.CROP_FILL,
+    val fitMode: FitMode = FitMode.AUTO_FIT,
     val motionPreset: PhotoMotionPreset = PhotoMotionPreset.ZOOM_IN,
     val transitionOut: NewsTransition = NewsTransition.FLASH_WHITE,
     val filter: NewsFilter = NewsFilter.BROADCAST_CRISP,
@@ -190,6 +253,7 @@ data class NewsProject(
     val showTicker: Boolean = true,
     val clips: List<MediaClip> = emptyList(),
     val textOverlays: List<TextOverlayItem> = emptyList(),
+    val subtitles: SubtitleStyleConfig = SubtitleStyleConfig(),
     val audio: AudioConfig = AudioConfig(),
     val logo: LogoConfig = LogoConfig(),
     val updatedAtMs: Long = System.currentTimeMillis()
