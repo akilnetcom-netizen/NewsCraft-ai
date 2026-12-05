@@ -1,0 +1,638 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.NewsCutDatabase
+import com.example.data.NewsProjectRepository
+import com.example.data.StudioPreferences
+import com.example.data.StudioSettings
+import com.example.engine.BitmapLoader
+import com.example.engine.ExportProgress
+import com.example.engine.ExportResult
+import com.example.engine.Mp4VideoExporter
+import com.example.engine.NewsFrameRenderer
+import com.example.engine.PreviewAudioController
+import com.example.engine.VoiceoverRecorder
+import com.example.model.AspectRatioOption
+import com.example.model.AudioConfig
+import com.example.model.ClipType
+import com.example.model.ExportResolution
+import com.example.model.LogoConfig
+import com.example.model.LowerThirdStyle
+import com.example.model.MediaClip
+import com.example.model.NewsFilter
+import com.example.model.NewsProject
+import com.example.model.NewsTemplate
+import com.example.model.NewsTemplateCatalog
+import com.example.model.NewsTransition
+import com.example.model.OverlayStyle
+import com.example.model.PhotoMotionPreset
+import com.example.model.TextOverlayItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+sealed interface ExportUiState {
+    data object Idle : ExportUiState
+    data class Running(val progress: ExportProgress) : ExportUiState
+    data class Success(val result: ExportResult) : ExportUiState
+    data class Error(val message: String) : ExportUiState
+}
+
+enum class EditorToolTab(val label: String) {
+    MEDIA("Clips"),
+    AUDIO("Audio"),
+    TEXT("Text"),
+    TEMPLATES("Style"),
+    LOGO("Logo/GIF"),
+    FILTER("Filter")
+}
+
+class NewsEditorViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val context = application.applicationContext
+    private val db = NewsCutDatabase.getInstance(context)
+    private val repository = NewsProjectRepository(db.projectDao())
+    private val prefs = StudioPreferences(context)
+
+    val bitmapLoader = BitmapLoader(context)
+    val frameRenderer = NewsFrameRenderer(context, bitmapLoader)
+    private val exporter = Mp4VideoExporter(context, bitmapLoader, frameRenderer)
+    private val previewAudio = PreviewAudioController(context)
+    private val voiceRecorder = VoiceoverRecorder(context)
+
+    val savedProjects: StateFlow<List<NewsProject>> = repository.projects
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val studioSettings: StateFlow<StudioSettings> = prefs.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudioSettings())
+
+    private val _currentProject = MutableStateFlow(createDefaultProject(NewsTemplateCatalog.templates.first()))
+    val currentProject: StateFlow<NewsProject> = _currentProject.asStateFlow()
+
+    private val _selectedClipId = MutableStateFlow<String?>(null)
+    val selectedClipId: StateFlow<String?> = _selectedClipId.asStateFlow()
+
+    private val _activeToolTab = MutableStateFlow(EditorToolTab.MEDIA)
+    val activeToolTab: StateFlow<EditorToolTab> = _activeToolTab.asStateFlow()
+
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    private val _playheadMs = MutableStateFlow(0L)
+    val playheadMs: StateFlow<Long> = _playheadMs.asStateFlow()
+
+    private val _isRecordingVoiceover = MutableStateFlow(false)
+    val isRecordingVoiceover: StateFlow<Boolean> = _isRecordingVoiceover.asStateFlow()
+
+    private val _recordingSeconds = MutableStateFlow(0)
+    val recordingSeconds: StateFlow<Int> = _recordingSeconds.asStateFlow()
+
+    private val _exportState = MutableStateFlow<ExportUiState>(ExportUiState.Idle)
+    val exportState: StateFlow<ExportUiState> = _exportState.asStateFlow()
+
+    private var playbackJob: Job? = null
+    private var recordingTimerJob: Job? = null
+    private var exportJob: Job? = null
+    private var autoSaveJob: Job? = null
+
+    private fun createDefaultProject(template: NewsTemplate): NewsProject {
+        val settings = studioSettings.value
+        return NewsProject(
+            title = template.name,
+            templateId = template.id,
+            aspectRatio = template.aspectRatio,
+            primaryColorHex = template.primaryColorHex,
+            accentColorHex = template.accentColorHex,
+            lowerThirdStyle = template.lowerThirdStyle,
+            liveBadgeLabel = template.defaultBadgeLabel,
+            headlineText = template.sampleHeadline,
+            tickerText = template.sampleTicker,
+            audio = AudioConfig(bgmPresetId = template.defaultBgmPresetId, bgmName = "Preset Bed"),
+            logo = settings.toLogoConfig()
+        )
+    }
+
+    fun startNewProjectFromTemplate(template: NewsTemplate, includeSampleMedia: Boolean = false) {
+        pause()
+        val base = createDefaultProject(template)
+        val clips = if (includeSampleMedia) buildSampleClips(template) else emptyList()
+        val updated = base.copy(clips = clips)
+        _currentProject.value = updated
+        _selectedClipId.value = clips.firstOrNull()?.id
+        _playheadMs.value = 0L
+        _activeToolTab.value = EditorToolTab.MEDIA
+        scheduleAutoSave(updated)
+    }
+
+    fun createQuickSampleNewsProject() {
+        val template = NewsTemplateCatalog.getById("breaking_24")
+        startNewProjectFromTemplate(template, includeSampleMedia = true)
+    }
+
+    fun openProject(project: NewsProject) {
+        pause()
+        _currentProject.value = project
+        _selectedClipId.value = project.clips.firstOrNull()?.id
+        _playheadMs.value = 0L
+    }
+
+    fun deleteProject(projectId: String) {
+        viewModelScope.launch {
+            repository.deleteProject(projectId)
+        }
+    }
+
+    fun setActiveToolTab(tab: EditorToolTab) {
+        _activeToolTab.value = tab
+    }
+
+    fun selectClip(clipId: String?) {
+        _selectedClipId.value = clipId
+    }
+
+    private fun buildSampleClips(template: NewsTemplate): List<MediaClip> {
+        val uris = listOf(
+            "drawable://img_sample_news_city" to "Capital Skyline",
+            "drawable://img_sample_news_tech" to "Financial District",
+            "drawable://img_studio_hero" to "Broadcast Desk"
+        )
+        return uris.mapIndexed { idx, (uri, title) ->
+            MediaClip(
+                uri = uri,
+                type = ClipType.PHOTO,
+                title = title,
+                durationMs = template.defaultClipDurationMs,
+                motionPreset = template.defaultMotionCycle[idx % template.defaultMotionCycle.size],
+                transitionOut = template.defaultTransitionCycle[idx % template.defaultTransitionCycle.size],
+                filter = template.defaultFilter
+            )
+        }
+    }
+
+    fun addVisualMediaUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val project = _currentProject.value
+            val template = NewsTemplateCatalog.getById(project.templateId)
+            val startIndex = project.clips.size
+
+            val newClips = uris.mapIndexed { offset, uri ->
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                val mime = context.contentResolver.getType(uri) ?: ""
+                val isVideo = mime.startsWith("video/")
+                val dur = if (isVideo) {
+                    bitmapLoader.probeVideoDurationMs(uri).coerceIn(1500L, 60_000L)
+                } else {
+                    template.defaultClipDurationMs
+                }
+                val idx = startIndex + offset
+                MediaClip(
+                    uri = uri.toString(),
+                    type = if (isVideo) ClipType.VIDEO else ClipType.PHOTO,
+                    title = queryDisplayName(uri) ?: if (isVideo) "Video ${idx + 1}" else "Photo ${idx + 1}",
+                    durationMs = dur,
+                    sourceDurationMs = dur,
+                    trimStartMs = 0L,
+                    trimEndMs = dur,
+                    motionPreset = if (isVideo) {
+                        PhotoMotionPreset.STATIC
+                    } else {
+                        template.defaultMotionCycle[idx % template.defaultMotionCycle.size]
+                    },
+                    transitionOut = template.defaultTransitionCycle[idx % template.defaultTransitionCycle.size],
+                    filter = template.defaultFilter
+                )
+            }
+
+            val updatedClips = project.clips + newClips
+            updateProject(project.copy(clips = updatedClips))
+            if (_selectedClipId.value == null) {
+                _selectedClipId.value = newClips.firstOrNull()?.id
+            }
+        }
+    }
+
+    fun addSamplePhotosToCurrentProject() {
+        val project = _currentProject.value
+        val template = NewsTemplateCatalog.getById(project.templateId)
+        val samples = buildSampleClips(template)
+        updateProject(project.copy(clips = project.clips + samples))
+        if (_selectedClipId.value == null) {
+            _selectedClipId.value = samples.firstOrNull()?.id
+        }
+    }
+
+    fun moveClip(fromIndex: Int, toIndex: Int) {
+        val list = _currentProject.value.clips.toMutableList()
+        if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) return
+        val item = list.removeAt(fromIndex)
+        list.add(toIndex, item)
+        updateProject(_currentProject.value.copy(clips = list))
+    }
+
+    fun updateClip(clipId: String, transform: (MediaClip) -> MediaClip) {
+        val updated = _currentProject.value.clips.map { if (it.id == clipId) transform(it) else it }
+        updateProject(_currentProject.value.copy(clips = updated))
+    }
+
+    fun duplicateClip(clipId: String) {
+        val list = _currentProject.value.clips.toMutableList()
+        val idx = list.indexOfFirst { it.id == clipId }
+        if (idx < 0) return
+        val copy = list[idx].copy(id = UUID.randomUUID().toString(), title = "${list[idx].title} (Copy)")
+        list.add(idx + 1, copy)
+        updateProject(_currentProject.value.copy(clips = list))
+        _selectedClipId.value = copy.id
+    }
+
+    fun splitClipAtPlayhead(clipId: String) {
+        val list = _currentProject.value.clips.toMutableList()
+        val idx = list.indexOfFirst { it.id == clipId }
+        if (idx < 0) return
+        val target = list[idx]
+        if (target.durationMs < 2000L) return
+        val half = target.durationMs / 2L
+        val first = target.copy(
+            durationMs = half,
+            trimEndMs = target.trimStartMs + half
+        )
+        val second = target.copy(
+            id = UUID.randomUUID().toString(),
+            title = "${target.title} B",
+            durationMs = target.durationMs - half,
+            trimStartMs = target.trimStartMs + half
+        )
+        list[idx] = first
+        list.add(idx + 1, second)
+        updateProject(_currentProject.value.copy(clips = list))
+    }
+
+    fun removeClip(clipId: String) {
+        val updated = _currentProject.value.clips.filterNot { it.id == clipId }
+        updateProject(_currentProject.value.copy(clips = updated))
+        if (_selectedClipId.value == clipId) {
+            _selectedClipId.value = updated.firstOrNull()?.id
+        }
+    }
+
+    fun autoAnimateAllClips() {
+        val motions = PhotoMotionPreset.entries.filter { it != PhotoMotionPreset.STATIC }
+        val transitions = NewsTransition.entries.filter { it != NewsTransition.HARD_CUT }
+        val updated = _currentProject.value.clips.mapIndexed { idx, clip ->
+            clip.copy(
+                motionPreset = if (clip.type == ClipType.PHOTO) motions[idx % motions.size] else PhotoMotionPreset.STATIC,
+                transitionOut = transitions[idx % transitions.size]
+            )
+        }
+        updateProject(_currentProject.value.copy(clips = updated))
+    }
+
+    fun applyFilterToAll(filter: NewsFilter) {
+        val updated = _currentProject.value.clips.map { it.copy(filter = filter) }
+        updateProject(_currentProject.value.copy(clips = updated))
+    }
+
+    fun fitClipDurationsToVoiceover() {
+        val project = _currentProject.value
+        val voDur = project.audio.voiceoverDurationMs
+        if (voDur <= 1500L || project.clips.isEmpty()) return
+        val perClip = (voDur / project.clips.size).coerceIn(1500L, 15000L)
+        val updated = project.clips.map { clip ->
+            if (clip.type == ClipType.PHOTO) clip.copy(durationMs = perClip) else clip
+        }
+        updateProject(project.copy(clips = updated))
+    }
+
+    fun applyTemplateToCurrentProject(template: NewsTemplate) {
+        val p = _currentProject.value
+        val updatedClips = p.clips.mapIndexed { idx, clip ->
+            clip.copy(
+                motionPreset = if (clip.type == ClipType.PHOTO) {
+                    template.defaultMotionCycle[idx % template.defaultMotionCycle.size]
+                } else {
+                    PhotoMotionPreset.STATIC
+                },
+                transitionOut = template.defaultTransitionCycle[idx % template.defaultTransitionCycle.size],
+                filter = template.defaultFilter
+            )
+        }
+        updateProject(
+            p.copy(
+                templateId = template.id,
+                aspectRatio = template.aspectRatio,
+                primaryColorHex = template.primaryColorHex,
+                accentColorHex = template.accentColorHex,
+                lowerThirdStyle = template.lowerThirdStyle,
+                liveBadgeLabel = template.defaultBadgeLabel,
+                clips = updatedClips,
+                audio = if (p.audio.bgmUri == null) {
+                    p.audio.copy(bgmPresetId = template.defaultBgmPresetId)
+                } else {
+                    p.audio
+                }
+            )
+        )
+    }
+
+    fun updateAspectRatio(ratio: AspectRatioOption) {
+        updateProject(_currentProject.value.copy(aspectRatio = ratio))
+    }
+
+    fun updateNewsText(
+        title: String = _currentProject.value.title,
+        headline: String = _currentProject.value.headlineText,
+        subHeadline: String = _currentProject.value.subHeadlineText,
+        ticker: String = _currentProject.value.tickerText,
+        liveBadgeLabel: String = _currentProject.value.liveBadgeLabel,
+        showLiveBadge: Boolean = _currentProject.value.showLiveBadge,
+        showLowerThird: Boolean = _currentProject.value.showLowerThird,
+        showTicker: Boolean = _currentProject.value.showTicker,
+        lowerThirdStyle: LowerThirdStyle = _currentProject.value.lowerThirdStyle
+    ) {
+        updateProject(
+            _currentProject.value.copy(
+                title = title,
+                headlineText = headline,
+                subHeadlineText = subHeadline,
+                tickerText = ticker,
+                liveBadgeLabel = liveBadgeLabel,
+                showLiveBadge = showLiveBadge,
+                showLowerThird = showLowerThird,
+                showTicker = showTicker,
+                lowerThirdStyle = lowerThirdStyle
+            )
+        )
+    }
+
+    fun addTextOverlay(text: String, style: OverlayStyle, yNorm: Float = 0.25f) {
+        if (text.isBlank()) return
+        val total = _currentProject.value.totalDurationMs.coerceAtLeast(5000L)
+        val item = TextOverlayItem(
+            text = text.trim(),
+            startMs = _playheadMs.value.coerceAtMost(total - 1000L),
+            endMs = (_playheadMs.value + 4000L).coerceAtMost(total),
+            yNorm = yNorm,
+            style = style
+        )
+        updateProject(_currentProject.value.copy(textOverlays = _currentProject.value.textOverlays + item))
+    }
+
+    fun removeTextOverlay(id: String) {
+        updateProject(
+            _currentProject.value.copy(
+                textOverlays = _currentProject.value.textOverlays.filterNot { it.id == id }
+            )
+        )
+    }
+
+    fun setVoiceoverUri(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val dur = bitmapLoader.probeAudioDurationMs(uri)
+        val name = queryDisplayName(uri) ?: "Voiceover Audio"
+        val p = _currentProject.value
+        updateProject(
+            p.copy(
+                audio = p.audio.copy(
+                    voiceoverUri = uri.toString(),
+                    voiceoverName = name,
+                    voiceoverDurationMs = dur
+                )
+            )
+        )
+    }
+
+    fun clearVoiceover() {
+        val p = _currentProject.value
+        updateProject(
+            p.copy(
+                audio = p.audio.copy(voiceoverUri = null, voiceoverName = "", voiceoverDurationMs = 0L)
+            )
+        )
+    }
+
+    fun setBgmUri(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val name = queryDisplayName(uri) ?: "Background Music"
+        val p = _currentProject.value
+        updateProject(
+            p.copy(
+                audio = p.audio.copy(
+                    bgmUri = uri.toString(),
+                    bgmName = name,
+                    bgmPresetId = null
+                )
+            )
+        )
+    }
+
+    fun selectBgmPreset(presetId: String?) {
+        val p = _currentProject.value
+        updateProject(
+            p.copy(
+                audio = p.audio.copy(
+                    bgmUri = null,
+                    bgmName = presetId ?: "",
+                    bgmPresetId = presetId
+                )
+            )
+        )
+    }
+
+    fun updateAudioVolumes(
+        voiceoverVolume: Float = _currentProject.value.audio.voiceoverVolume,
+        bgmVolume: Float = _currentProject.value.audio.bgmVolume,
+        autoDucking: Boolean = _currentProject.value.audio.autoDucking
+    ) {
+        val p = _currentProject.value
+        updateProject(
+            p.copy(
+                audio = p.audio.copy(
+                    voiceoverVolume = voiceoverVolume,
+                    bgmVolume = bgmVolume,
+                    autoDucking = autoDucking
+                )
+            )
+        )
+    }
+
+    fun startVoiceoverRecording() {
+        pause()
+        val started = voiceRecorder.startRecording()
+        if (started != null) {
+            _isRecordingVoiceover.value = true
+            _recordingSeconds.value = 0
+            recordingTimerJob?.cancel()
+            recordingTimerJob = viewModelScope.launch {
+                while (isActive && _isRecordingVoiceover.value) {
+                    delay(1000L)
+                    _recordingSeconds.value += 1
+                }
+            }
+        }
+    }
+
+    fun stopVoiceoverRecording() {
+        recordingTimerJob?.cancel()
+        _isRecordingVoiceover.value = false
+        val file = voiceRecorder.stopRecording() ?: return
+        val uri = Uri.fromFile(file)
+        val dur = bitmapLoader.probeAudioDurationMs(uri).coerceAtLeast(_recordingSeconds.value * 1000L)
+        val p = _currentProject.value
+        updateProject(
+            p.copy(
+                audio = p.audio.copy(
+                    voiceoverUri = uri.toString(),
+                    voiceoverName = "Recorded Script (${_recordingSeconds.value}s)",
+                    voiceoverDurationMs = dur
+                )
+            )
+        )
+    }
+
+    fun updateLogoConfig(transform: (LogoConfig) -> LogoConfig) {
+        val updatedLogo = transform(_currentProject.value.logo)
+        updateProject(_currentProject.value.copy(logo = updatedLogo))
+    }
+
+    fun setCustomLogoUri(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        updateLogoConfig { it.copy(enabled = true, customUri = uri.toString()) }
+    }
+
+    fun saveLogoAsDefault() {
+        viewModelScope.launch {
+            prefs.saveDefaultLogo(_currentProject.value.logo)
+        }
+    }
+
+    fun setDefaultResolution(res: ExportResolution) {
+        viewModelScope.launch {
+            prefs.saveDefaultResolution(res)
+        }
+    }
+
+    fun togglePlayPause() {
+        if (_isPlaying.value) pause() else play()
+    }
+
+    fun play() {
+        val total = _currentProject.value.totalDurationMs.coerceAtLeast(1000L)
+        if (_playheadMs.value >= total - 50L) {
+            _playheadMs.value = 0L
+        }
+        _isPlaying.value = true
+        playbackJob?.cancel()
+        playbackJob = viewModelScope.launch {
+            var lastTick = System.currentTimeMillis()
+            while (isActive && _isPlaying.value) {
+                val now = System.currentTimeMillis()
+                val dt = (now - lastTick).coerceIn(1L, 80L)
+                lastTick = now
+                val next = _playheadMs.value + dt
+                val maxDur = _currentProject.value.totalDurationMs.coerceAtLeast(1000L)
+                if (next >= maxDur) {
+                    _playheadMs.value = 0L
+                    pause()
+                    break
+                } else {
+                    _playheadMs.value = next
+                    previewAudio.syncAndPlay(_currentProject.value.audio, next)
+                }
+                delay(33L)
+            }
+        }
+    }
+
+    fun pause() {
+        _isPlaying.value = false
+        playbackJob?.cancel()
+        previewAudio.pause()
+    }
+
+    fun seekTo(ms: Long) {
+        val maxDur = _currentProject.value.totalDurationMs.coerceAtLeast(1000L)
+        _playheadMs.value = ms.coerceIn(0L, maxDur)
+        if (_isPlaying.value) {
+            previewAudio.syncAndPlay(_currentProject.value.audio, _playheadMs.value)
+        }
+    }
+
+    fun startExport(resolution: ExportResolution) {
+        pause()
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch {
+            _exportState.value = ExportUiState.Running(ExportProgress(0.01f, "Preparing export..."))
+            try {
+                val result = exporter.export(_currentProject.value, resolution) { prog ->
+                    _exportState.value = ExportUiState.Running(prog)
+                }
+                _exportState.value = ExportUiState.Success(result)
+            } catch (t: Throwable) {
+                _exportState.value = ExportUiState.Error(t.message ?: "Export failed")
+            }
+        }
+    }
+
+    fun cancelExport() {
+        exportJob?.cancel()
+        _exportState.value = ExportUiState.Idle
+    }
+
+    fun dismissExportDialog() {
+        _exportState.value = ExportUiState.Idle
+    }
+
+    private fun updateProject(updated: NewsProject) {
+        _currentProject.value = updated
+        scheduleAutoSave(updated)
+    }
+
+    private fun scheduleAutoSave(project: NewsProject) {
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            delay(450L)
+            repository.saveProject(project)
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        playbackJob?.cancel()
+        recordingTimerJob?.cancel()
+        previewAudio.release()
+        voiceRecorder.stopRecording()
+        bitmapLoader.clearCache()
+    }
+}

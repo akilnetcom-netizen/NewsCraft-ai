@@ -1,0 +1,642 @@
+package com.example.engine
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import com.example.model.AudioConfig
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+
+data class BgmPreset(
+    val id: String,
+    val title: String,
+    val subtitle: String
+)
+
+object BgmPresetCatalog {
+    val presets = listOf(
+        BgmPreset("urgent_pulse", "Breaking Pulse", "120 BPM urgent newsroom synth bed"),
+        BgmPreset("studio_ambient", "Prime Desk Ambient", "Warm authoritative broadcast pad"),
+        BgmPreset("morning_synth", "Morning Brief", "Bright clean editorial chord bed")
+    )
+
+    fun getTitle(id: String?): String =
+        presets.firstOrNull { it.id == id }?.title ?: "None"
+}
+
+/**
+ * Generates clean looping 44.1kHz 16-bit mono PCM news beds in memory (~350KB for 4 seconds).
+ */
+object ProceduralBgmSynth {
+    const val SAMPLE_RATE = 44100
+    private const val LOOP_SECONDS = 4
+    private const val TOTAL_SAMPLES = SAMPLE_RATE * LOOP_SECONDS
+
+    fun generateLoopPcm(presetId: String): ShortArray {
+        val out = ShortArray(TOTAL_SAMPLES)
+        when (presetId) {
+            "urgent_pulse" -> {
+                // Minor news chord (Am: 220, 261.63, 329.63) + 120 BPM soft pulse
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val beatPhase = (t * 2.0) % 1.0 // 120 BPM = 2 beats/sec
+                    val pulseEnv = if (beatPhase < 0.18) 1.0 - (beatPhase / 0.18) else 0.15
+                    val kick = sin(2.0 * PI * 72.0 * t) * (if (beatPhase < 0.12) (1.0 - beatPhase / 0.12) else 0.0) * 0.42
+                    val pad = (
+                        sin(2.0 * PI * 220.0 * t) * 0.22 +
+                        sin(2.0 * PI * 261.63 * t) * 0.18 +
+                        sin(2.0 * PI * 329.63 * t) * 0.16 +
+                        sin(2.0 * PI * 440.0 * t) * 0.10 * pulseEnv
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((kick + pad) * 9500.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "morning_synth" -> {
+                // Bright Cmaj7 -> G6 two-bar progression
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val bar = if (t < 2.0) 0 else 1
+                    val f1 = if (bar == 0) 261.63 else 196.00
+                    val f2 = if (bar == 0) 329.63 else 246.94
+                    val f3 = if (bar == 0) 392.00 else 293.66
+                    val f4 = if (bar == 0) 493.88 else 329.63
+                    val shimmer = 0.7 + 0.3 * sin(2.0 * PI * 1.5 * t)
+                    val sample = (
+                        sin(2.0 * PI * f1 * t) * 0.26 +
+                        sin(2.0 * PI * f2 * t) * 0.22 +
+                        sin(2.0 * PI * f3 * t) * 0.20 +
+                        sin(2.0 * PI * f4 * t) * 0.14 * shimmer
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = (sample * 8500.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            else -> {
+                // studio_ambient: deep authoritative D-minor / fifths broadcast drone
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val swell = 0.75 + 0.25 * sin(2.0 * PI * 0.5 * t)
+                    val sample = (
+                        sin(2.0 * PI * 146.83 * t) * 0.32 +
+                        sin(2.0 * PI * 220.00 * t) * 0.24 +
+                        sin(2.0 * PI * 293.66 * t) * 0.18 * swell +
+                        sin(2.0 * PI * 349.23 * t) * 0.12
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = (sample * 8800.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+        }
+        return out
+    }
+
+    private fun edgeEnvelope(idx: Int, total: Int): Double {
+        val ramp = 400
+        return when {
+            idx < ramp -> idx.toDouble() / ramp
+            idx > total - ramp -> (total - idx).toDouble() / ramp
+            else -> 1.0
+        }
+    }
+}
+
+/**
+ * In-app Voiceover Recorder storing M4A/AAC recordings cleanly in app files/voiceovers/.
+ */
+class VoiceoverRecorder(private val context: Context) {
+    private var recorder: MediaRecorder? = null
+    private var currentFile: File? = null
+
+    fun startRecording(): File? {
+        stopRecording()
+        val dir = File(context.filesDir, "voiceovers").apply { mkdirs() }
+        val file = File(dir, "vo_${System.currentTimeMillis()}.m4a")
+        return try {
+            @Suppress("DEPRECATION")
+            val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(context)
+            } else {
+                MediaRecorder()
+            }
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioEncodingBitRate(128_000)
+            r.setAudioSamplingRate(44_100)
+            r.setOutputFile(file.absolutePath)
+            r.prepare()
+            r.start()
+            recorder = r
+            currentFile = file
+            file
+        } catch (_: Throwable) {
+            runCatching { file.delete() }
+            null
+        }
+    }
+
+    fun stopRecording(): File? {
+        val r = recorder ?: return null
+        val file = currentFile
+        recorder = null
+        currentFile = null
+        return try {
+            r.stop()
+            r.release()
+            file
+        } catch (_: Throwable) {
+            runCatching { r.release() }
+            null
+        }
+    }
+}
+
+/**
+ * Real-time preview audio controller syncing Voiceover + BGM (either user file or built-in synth bed).
+ */
+class PreviewAudioController(private val context: Context) {
+    private var voicePlayer: MediaPlayer? = null
+    private var bgmPlayer: MediaPlayer? = null
+    private var synthTrack: AudioTrack? = null
+    private var loadedVoiceUri: String? = null
+    private var loadedBgmUri: String? = null
+    private var loadedPresetId: String? = null
+    private var isPlaying = false
+
+    fun syncAndPlay(config: AudioConfig, positionMs: Long) {
+        isPlaying = true
+        val effectiveBgmVol = if (config.autoDucking && !config.voiceoverUri.isNullOrBlank()) {
+            (config.bgmVolume * 0.35f).coerceIn(0f, 1f)
+        } else {
+            config.bgmVolume.coerceIn(0f, 1f)
+        }
+
+        // Voiceover MediaPlayer
+        if (!config.voiceoverUri.isNullOrBlank()) {
+            if (loadedVoiceUri != config.voiceoverUri || voicePlayer == null) {
+                releaseVoice()
+                voicePlayer = createMediaPlayer(config.voiceoverUri)
+                loadedVoiceUri = config.voiceoverUri
+            }
+            voicePlayer?.let { vp ->
+                vp.setVolume(config.voiceoverVolume, config.voiceoverVolume)
+                if (positionMs < vp.duration.coerceAtLeast(1)) {
+                    if (abs(vp.currentPosition - positionMs) > 350) {
+                        vp.seekTo(positionMs.toInt())
+                    }
+                    if (!vp.isPlaying) vp.start()
+                } else if (vp.isPlaying) {
+                    vp.pause()
+                }
+            }
+        } else {
+            releaseVoice()
+        }
+
+        // BGM: either custom file OR built-in procedural news bed
+        if (!config.bgmUri.isNullOrBlank()) {
+            stopSynthTrack()
+            if (loadedBgmUri != config.bgmUri || bgmPlayer == null) {
+                releaseBgm()
+                bgmPlayer = createMediaPlayer(config.bgmUri)?.apply { isLooping = true }
+                loadedBgmUri = config.bgmUri
+            }
+            bgmPlayer?.let { bp ->
+                bp.setVolume(effectiveBgmVol, effectiveBgmVol)
+                val dur = bp.duration.coerceAtLeast(1)
+                val target = (positionMs % dur).toInt()
+                if (abs(bp.currentPosition - target) > 450) {
+                    bp.seekTo(target)
+                }
+                if (!bp.isPlaying) bp.start()
+            }
+        } else if (!config.bgmPresetId.isNullOrBlank()) {
+            releaseBgm()
+            if (loadedPresetId != config.bgmPresetId || synthTrack == null) {
+                stopSynthTrack()
+                startSynthTrack(config.bgmPresetId, effectiveBgmVol)
+                loadedPresetId = config.bgmPresetId
+            } else {
+                synthTrack?.setVolume(effectiveBgmVol)
+                if (synthTrack?.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                    synthTrack?.play()
+                }
+            }
+        } else {
+            releaseBgm()
+            stopSynthTrack()
+        }
+    }
+
+    fun pause() {
+        isPlaying = false
+        runCatching { if (voicePlayer?.isPlaying == true) voicePlayer?.pause() }
+        runCatching { if (bgmPlayer?.isPlaying == true) bgmPlayer?.pause() }
+        runCatching { if (synthTrack?.playState == AudioTrack.PLAYSTATE_PLAYING) synthTrack?.pause() }
+    }
+
+    fun release() {
+        isPlaying = false
+        releaseVoice()
+        releaseBgm()
+        stopSynthTrack()
+    }
+
+    private fun createMediaPlayer(uriStr: String): MediaPlayer? {
+        return runCatching {
+            MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(context, Uri.parse(uriStr))
+                prepare()
+            }
+        }.getOrNull()
+    }
+
+    private fun startSynthTrack(presetId: String, volume: Float) {
+        runCatching {
+            val pcm = ProceduralBgmSynth.generateLoopPcm(presetId)
+            val byteLen = pcm.size * 2
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(ProceduralBgmSynth.SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(byteLen)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.setLoopPoints(0, pcm.size, -1)
+            track.setVolume(volume)
+            track.play()
+            synthTrack = track
+        }
+    }
+
+    private fun releaseVoice() {
+        runCatching { voicePlayer?.release() }
+        voicePlayer = null
+        loadedVoiceUri = null
+    }
+
+    private fun releaseBgm() {
+        runCatching { bgmPlayer?.release() }
+        bgmPlayer = null
+        loadedBgmUri = null
+    }
+
+    private fun stopSynthTrack() {
+        runCatching { synthTrack?.stop(); synthTrack?.release() }
+        synthTrack = null
+        loadedPresetId = null
+    }
+}
+
+/**
+ * Streaming PCM audio mixer + AAC encoder for MP4 export (low RAM footprint ~128KB).
+ */
+object AudioMixEncoder {
+
+    private const val TARGET_SAMPLE_RATE = 44100
+    private const val TARGET_CHANNELS = 1
+    private const val AAC_BITRATE = 128_000
+
+    fun hasAnyAudio(config: AudioConfig): Boolean =
+        !config.voiceoverUri.isNullOrBlank() ||
+            !config.bgmUri.isNullOrBlank() ||
+            !config.bgmPresetId.isNullOrBlank()
+
+    /**
+     * Decodes Voiceover & BGM, mixes with automatic news ducking, and encodes an AAC .mp4 audio file.
+     * Returns true if audio track was successfully created.
+     */
+    fun exportMixedAudioMp4(
+        context: Context,
+        config: AudioConfig,
+        durationMs: Long,
+        outputAudioMp4: File,
+        workDir: File
+    ): Boolean {
+        if (!hasAnyAudio(config) || durationMs <= 0L) return false
+
+        val voPcmFile = File(workDir, "vo_mix.pcm")
+        val bgmPcmFile = File(workDir, "bgm_mix.pcm")
+
+        return try {
+            val hasVo = !config.voiceoverUri.isNullOrBlank() &&
+                decodeAudioUriToMono44kPcm(context, Uri.parse(config.voiceoverUri), voPcmFile, durationMs)
+
+            val hasBgmFile = !config.bgmUri.isNullOrBlank() &&
+                decodeAudioUriToMono44kPcm(context, Uri.parse(config.bgmUri), bgmPcmFile, durationMs)
+
+            val synthBgm = if (!hasBgmFile && !config.bgmPresetId.isNullOrBlank()) {
+                ProceduralBgmSynth.generateLoopPcm(config.bgmPresetId)
+            } else {
+                null
+            }
+
+            if (!hasVo && !hasBgmFile && synthBgm == null) {
+                return false
+            }
+
+            mixAndEncodeAac(
+                voPcmFile = if (hasVo) voPcmFile else null,
+                bgmPcmFile = if (hasBgmFile) bgmPcmFile else null,
+                synthBgm = synthBgm,
+                config = config,
+                durationMs = durationMs,
+                outputAudioMp4 = outputAudioMp4
+            )
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { voPcmFile.delete() }
+            runCatching { bgmPcmFile.delete() }
+        }
+    }
+
+    private fun decodeAudioUriToMono44kPcm(
+        context: Context,
+        uri: Uri,
+        outPcmFile: File,
+        maxDurationMs: Long
+    ): Boolean {
+        val extractor = MediaExtractor()
+        var decoder: MediaCodec? = null
+        return try {
+            extractor.setDataSource(context, uri, null)
+            var audioTrackIndex = -1
+            var inputFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
+                if (mime.startsWith("audio/")) {
+                    audioTrackIndex = i
+                    inputFormat = fmt
+                    break
+                }
+            }
+            if (audioTrackIndex < 0 || inputFormat == null) return false
+
+            extractor.selectTrack(audioTrackIndex)
+            val mime = inputFormat.getString(MediaFormat.KEY_MIME) ?: return false
+            val srcRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            val srcChannels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+
+            decoder = MediaCodec.createDecoderByType(mime).apply {
+                configure(inputFormat, null, null, 0)
+                start()
+            }
+
+            val outStream = DataOutputStream(BufferedOutputStream(FileOutputStream(outPcmFile), 16384))
+            val info = MediaCodec.BufferInfo()
+            var sawInputEos = false
+            var sawOutputEos = false
+            var writtenSamples = 0L
+            val maxSamples = (maxDurationMs * TARGET_SAMPLE_RATE) / 1000L
+            var phaseAccumulator = 0.0
+            val rateStep = srcRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
+
+            outStream.use { dos ->
+                while (!sawOutputEos && writtenSamples < maxSamples) {
+                    if (!sawInputEos) {
+                        val inIdx = decoder.dequeueInputBuffer(5000)
+                        if (inIdx >= 0) {
+                            val inBuf = decoder.getInputBuffer(inIdx)
+                            val sampleSize = if (inBuf != null) extractor.readSampleData(inBuf, 0) else -1
+                            if (sampleSize < 0) {
+                                decoder.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                sawInputEos = true
+                            } else {
+                                decoder.queueInputBuffer(inIdx, 0, sampleSize, extractor.sampleTime, 0)
+                                extractor.advance()
+                            }
+                        }
+                    }
+
+                    val outIdx = decoder.dequeueOutputBuffer(info, 5000)
+                    if (outIdx >= 0) {
+                        val outBuf = decoder.getOutputBuffer(outIdx)
+                        if (outBuf != null && info.size > 0) {
+                            outBuf.position(info.offset)
+                            outBuf.limit(info.offset + info.size)
+                            val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                            val frameCount = shortBuf.remaining() / srcChannels
+                            val monoSrc = ShortArray(frameCount)
+                            for (f in 0 until frameCount) {
+                                var sum = 0
+                                for (c in 0 until srcChannels) {
+                                    sum += shortBuf.get().toInt()
+                                }
+                                monoSrc[f] = (sum / srcChannels).toShort()
+                            }
+
+                            // Nearest/linear resample to 44.1kHz
+                            while (phaseAccumulator < frameCount && writtenSamples < maxSamples) {
+                                val idx0 = phaseAccumulator.toInt()
+                                val sample = monoSrc[idx0]
+                                dos.writeShort(java.lang.Short.reverseBytes(sample).toInt())
+                                writtenSamples++
+                                phaseAccumulator += rateStep
+                            }
+                            phaseAccumulator -= frameCount
+                        }
+                        decoder.releaseOutputBuffer(outIdx, false)
+                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            sawOutputEos = true
+                        }
+                    }
+                }
+            }
+            writtenSamples > 0
+        } catch (_: Throwable) {
+            false
+        } finally {
+            runCatching { decoder?.stop(); decoder?.release() }
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun mixAndEncodeAac(
+        voPcmFile: File?,
+        bgmPcmFile: File?,
+        synthBgm: ShortArray?,
+        config: AudioConfig,
+        durationMs: Long,
+        outputAudioMp4: File
+    ): Boolean {
+        val totalSamples = (durationMs * TARGET_SAMPLE_RATE) / 1000L
+        val format = MediaFormat.createAudioFormat(
+            MediaFormat.MIMETYPE_AUDIO_AAC,
+            TARGET_SAMPLE_RATE,
+            TARGET_CHANNELS
+        ).apply {
+            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+            setInteger(MediaFormat.KEY_BIT_RATE, AAC_BITRATE)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+        }
+
+        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        encoder.start()
+
+        val muxer = MediaMuxer(outputAudioMp4.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var muxerTrack = -1
+        var muxerStarted = false
+
+        val voStream = voPcmFile?.let { DataInputStream(BufferedInputStream(FileInputStream(it), 16384)) }
+        var bgmStream = bgmPcmFile?.let { DataInputStream(BufferedInputStream(FileInputStream(it), 16384)) }
+
+        try {
+            val chunkSamples = 1024
+            var sampleCursor = 0L
+            var synthCursor = 0
+            var duckEnvelope = 1.0f
+            val bufInfo = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+
+            while (!outputDone) {
+                if (!inputDone) {
+                    val inIdx = encoder.dequeueInputBuffer(5000)
+                    if (inIdx >= 0) {
+                        val inBuf = encoder.getInputBuffer(inIdx)!!
+                        inBuf.clear()
+                        if (sampleCursor >= totalSamples) {
+                            encoder.queueInputBuffer(
+                                inIdx, 0, 0,
+                                (sampleCursor * 1_000_000L) / TARGET_SAMPLE_RATE,
+                                MediaCodec.BUFFER_FLAG_END_OF_STREAM
+                            )
+                            inputDone = true
+                        } else {
+                            val count = minOf(chunkSamples.toLong(), totalSamples - sampleCursor).toInt()
+                            val byteOrderBuf = inBuf.order(ByteOrder.LITTLE_ENDIAN)
+                            for (i in 0 until count) {
+                                val voRaw: Int = if (voStream != null) {
+                                    readLittleEndianShortOrZero(voStream)
+                                } else {
+                                    0
+                                }
+
+                                val bgmRaw: Int = when {
+                                    bgmStream != null -> {
+                                        val s = readLittleEndianShortOrNull(bgmStream)
+                                        if (s != null) {
+                                            s
+                                        } else {
+                                            bgmStream.close()
+                                            bgmStream = bgmPcmFile?.let {
+                                                DataInputStream(BufferedInputStream(FileInputStream(it), 16384))
+                                            }
+                                            bgmStream?.let { readLittleEndianShortOrZero(it) } ?: 0
+                                        }
+                                    }
+                                    synthBgm != null -> {
+                                        val v = synthBgm[synthCursor % synthBgm.size].toInt()
+                                        synthCursor++
+                                        v
+                                    }
+                                    else -> 0
+                                }
+
+                                // Smooth automatic news ducking when voiceover has signal
+                                val targetDuck = if (config.autoDucking && voStream != null && abs(voRaw) > 380) {
+                                    0.32f
+                                } else {
+                                    1.0f
+                                }
+                                duckEnvelope += (targetDuck - duckEnvelope) * 0.015f
+
+                                val mixed = (voRaw * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope)
+                                    .toInt()
+                                    .coerceIn(-32767, 32767)
+                                    .toShort()
+                                byteOrderBuf.putShort(mixed)
+                            }
+                            val ptsUs = (sampleCursor * 1_000_000L) / TARGET_SAMPLE_RATE
+                            encoder.queueInputBuffer(inIdx, 0, count * 2, ptsUs, 0)
+                            sampleCursor += count
+                        }
+                    }
+                }
+
+                val outIdx = encoder.dequeueOutputBuffer(bufInfo, 5000)
+                when {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        muxerTrack = muxer.addTrack(encoder.outputFormat)
+                        muxer.start()
+                        muxerStarted = true
+                    }
+                    outIdx >= 0 -> {
+                        val outBuf = encoder.getOutputBuffer(outIdx)
+                        if ((bufInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                            bufInfo.size = 0
+                        }
+                        if (bufInfo.size > 0 && muxerStarted && outBuf != null) {
+                            outBuf.position(bufInfo.offset)
+                            outBuf.limit(bufInfo.offset + bufInfo.size)
+                            muxer.writeSampleData(muxerTrack, outBuf, bufInfo)
+                        }
+                        encoder.releaseOutputBuffer(outIdx, false)
+                        if ((bufInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            outputDone = true
+                        }
+                    }
+                }
+            }
+            return true
+        } finally {
+            runCatching { voStream?.close() }
+            runCatching { bgmStream?.close() }
+            runCatching { encoder.stop(); encoder.release() }
+            runCatching { if (muxerStarted) muxer.stop(); muxer.release() }
+        }
+    }
+
+    private fun readLittleEndianShortOrZero(dis: DataInputStream): Int {
+        return readLittleEndianShortOrNull(dis) ?: 0
+    }
+
+    private fun readLittleEndianShortOrNull(dis: DataInputStream): Int? {
+        val b1 = dis.read()
+        if (b1 < 0) return null
+        val b2 = dis.read()
+        if (b2 < 0) return null
+        return ((b2 shl 8) or b1).toShort().toInt()
+    }
+}

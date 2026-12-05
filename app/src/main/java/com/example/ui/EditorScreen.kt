@@ -1,0 +1,675 @@
+package com.example.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.DashboardCustomize
+import androidx.compose.material.icons.filled.FilterVintage
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.StudioSettings
+import com.example.engine.BitmapLoader
+import com.example.engine.NewsFrameRenderer
+import com.example.model.AspectRatioOption
+import com.example.model.MediaClip
+import com.example.model.NewsProject
+import com.example.model.NewsTemplate
+import com.example.ui.theme.BroadcastCyan
+import com.example.ui.theme.BreakingAmber
+import com.example.ui.theme.NewsCrimson
+import com.example.ui.theme.StudioBlack
+import com.example.ui.theme.StudioOutline
+import com.example.ui.theme.StudioSurface
+import com.example.ui.theme.StudioSurfaceElevated
+import com.example.ui.theme.StudioSurfaceHighest
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.viewmodel.EditorToolTab
+import com.example.viewmodel.ExportUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+fun EditorScreen(
+    project: NewsProject,
+    selectedClipId: String?,
+    activeTab: EditorToolTab,
+    isPlaying: Boolean,
+    playheadMs: Long,
+    isRecordingVoiceover: Boolean,
+    recordingSeconds: Int,
+    exportState: ExportUiState,
+    studioSettings: StudioSettings,
+    bitmapLoader: BitmapLoader,
+    frameRenderer: NewsFrameRenderer,
+    onBack: () -> Unit,
+    onSelectTab: (EditorToolTab) -> Unit,
+    onSelectClip: (String) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onPickMedia: () -> Unit,
+    onAddSampleMedia: () -> Unit,
+    onAutoAnimateAll: () -> Unit,
+    onMoveClip: (Int, Int) -> Unit,
+    onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
+    onSplitClip: (String) -> Unit,
+    onDuplicateClip: (String) -> Unit,
+    onDeleteClip: (String) -> Unit,
+    onUploadVoiceover: () -> Unit,
+    onToggleRecordVoiceover: () -> Unit,
+    onClearVoiceover: () -> Unit,
+    onFitClipsToVoiceover: () -> Unit,
+    onUploadBgm: () -> Unit,
+    onSelectBgmPreset: (String?) -> Unit,
+    onUpdateAudioVolumes: (Float, Float, Boolean) -> Unit,
+    onUpdateNewsText: (
+        String, String, String, String, Boolean, Boolean, Boolean, com.example.model.LowerThirdStyle
+    ) -> Unit,
+    onAddOverlay: (String, com.example.model.OverlayStyle) -> Unit,
+    onRemoveOverlay: (String) -> Unit,
+    onApplyTemplate: (NewsTemplate) -> Unit,
+    onChangeAspectRatio: (AspectRatioOption) -> Unit,
+    onToggleLogo: (Boolean) -> Unit,
+    onPickCustomLogoOrGif: () -> Unit,
+    onResetDefaultLogo: () -> Unit,
+    onSetLogoPosition: (com.example.model.LogoPosition) -> Unit,
+    onSetLogoSize: (Float) -> Unit,
+    onSetLogoOpacity: (Float) -> Unit,
+    onToggleLogoPulse: (Boolean) -> Unit,
+    onSaveLogoAsDefault: () -> Unit,
+    onApplyFilterToAll: (com.example.model.NewsFilter) -> Unit,
+    onOpenExportDialog: () -> Unit,
+    onStartExport: (com.example.model.ExportResolution) -> Unit,
+    onCancelExport: () -> Unit,
+    onDismissExport: () -> Unit,
+    onShareVideo: (android.net.Uri?, java.io.File) -> Unit
+) {
+    var showExportDialog by remember { mutableStateOf(false) }
+
+    val selectedIndex = remember(project.clips, selectedClipId) {
+        project.clips.indexOfFirst { it.id == selectedClipId }.takeIf { it >= 0 }
+            ?: if (project.clips.isNotEmpty()) 0 else -1
+    }
+    val selectedClip = project.clips.getOrNull(selectedIndex)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StudioBlack)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+    ) {
+        // 1. Compact InShot-style Top Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(StudioSurface)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                IconButton(onClick = onBack, modifier = Modifier.minimumInteractiveComponentSize()) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Home", tint = TextPrimary)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = project.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${project.aspectRatio.label} • ${project.clips.size} clips • ${formatMs(project.totalDurationMs)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    color = StudioSurfaceElevated,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            val next = when (project.aspectRatio) {
+                                AspectRatioOption.RATIO_16_9 -> AspectRatioOption.RATIO_9_16
+                                AspectRatioOption.RATIO_9_16 -> AspectRatioOption.RATIO_1_1
+                                AspectRatioOption.RATIO_1_1 -> AspectRatioOption.RATIO_16_9
+                            }
+                            onChangeAspectRatio(next)
+                        }
+                ) {
+                    Text(
+                        text = project.aspectRatio.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = BroadcastCyan,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        onOpenExportDialog()
+                        showExportDialog = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("export_button")
+                ) {
+                    Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("EXPORT", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        // 2. Live Broadcast Preview Stage
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.38f)
+                .background(Color(0xFF05070B))
+                .padding(8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val targetRatio = project.aspectRatio.ratio
+            val containerRatio = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 16f / 9f
+            val previewModifier = if (containerRatio > targetRatio) {
+                Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(targetRatio)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(targetRatio)
+            }
+
+            Box(
+                modifier = previewModifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, StudioOutline, RoundedCornerShape(10.dp))
+                    .clickable(onClick = onTogglePlayPause)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width.toInt().coerceAtLeast(2)
+                    val h = size.height.toInt().coerceAtLeast(2)
+                    drawIntoCanvas { canvas ->
+                        frameRenderer.renderFrame(
+                            canvas = canvas.nativeCanvas,
+                            width = w,
+                            height = h,
+                            project = project,
+                            positionMs = playheadMs,
+                            targetBitmapDim = 720
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Transport Playback & Scrubbing Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(StudioSurface)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onTogglePlayPause,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("play_pause_button")
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    tint = Color.White
+                )
+            }
+
+            Text(
+                text = formatMs(playheadMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = BroadcastCyan
+            )
+
+            val maxMs = project.totalDurationMs.coerceAtLeast(1000L).toFloat()
+            Slider(
+                value = playheadMs.toFloat().coerceIn(0f, maxMs),
+                onValueChange = { onSeekTo(it.toLong()) },
+                valueRange = 0f..maxMs,
+                colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp)
+            )
+
+            Text(
+                text = formatMs(project.totalDurationMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+
+            IconButton(
+                onClick = onAutoAnimateAll,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = "Auto-Animate All",
+                    tint = BreakingAmber
+                )
+            }
+        }
+
+        // 4. Mobile-Optimized Drag-and-Drop Timeline Strip
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0D111A))
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val density = LocalDensity.current
+            val cardWidthPx = with(density) { 88.dp.toPx() }
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    // Quick Add Media Button on Timeline
+                    Surface(
+                        color = NewsCrimson,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onPickMedia)
+                            .testTag("timeline_add_media_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Add, contentDescription = "Add photos or videos", tint = Color.White)
+                        }
+                    }
+                }
+
+                itemsIndexed(project.clips, key = { _, c -> c.id }) { idx, clip ->
+                    val isSelected = clip.id == selectedClip?.id
+                    var dragOffsetX by remember(clip.id) { mutableFloatStateOf(0f) }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TimelineClipCard(
+                            clip = clip,
+                            isSelected = isSelected,
+                            bitmapLoader = bitmapLoader,
+                            modifier = Modifier
+                                .pointerInput(idx, project.clips.size) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            onSelectClip(clip.id)
+                                            dragOffsetX = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragOffsetX += dragAmount.x
+                                            if (dragOffsetX > cardWidthPx * 0.65f && idx < project.clips.lastIndex) {
+                                                onMoveClip(idx, idx + 1)
+                                                dragOffsetX = 0f
+                                            } else if (dragOffsetX < -cardWidthPx * 0.65f && idx > 0) {
+                                                onMoveClip(idx, idx - 1)
+                                                dragOffsetX = 0f
+                                            }
+                                        },
+                                        onDragEnd = { dragOffsetX = 0f },
+                                        onDragCancel = { dragOffsetX = 0f }
+                                    )
+                                }
+                                .clickable {
+                                    onSelectClip(clip.id)
+                                    onSelectTab(EditorToolTab.MEDIA)
+                                }
+                        )
+
+                        if (idx < project.clips.lastIndex) {
+                            Spacer(Modifier.width(4.dp))
+                            // Transition chip between clips
+                            Surface(
+                                color = StudioSurfaceHighest,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, StudioOutline),
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        onSelectClip(clip.id)
+                                        onSelectTab(EditorToolTab.MEDIA)
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.SwapHoriz,
+                                        contentDescription = "Transition ${clip.transitionOut.label}",
+                                        tint = BreakingAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact Audio Track Status Bar (tappable to jump to Audio Mixer)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(StudioSurfaceElevated)
+                    .clickable { onSelectTab(EditorToolTab.AUDIO) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = BroadcastCyan, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (project.audio.voiceoverUri != null) "VO: ${project.audio.voiceoverName}" else "Tap to add Voiceover",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (project.audio.voiceoverUri != null) BroadcastCyan else TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = when {
+                            project.audio.bgmUri != null -> project.audio.bgmName
+                            project.audio.bgmPresetId != null -> "News Bed"
+                            else -> "No BGM"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BreakingAmber,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // 5. Active Tool Inspector Panel
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.42f)
+                .background(StudioSurface)
+        ) {
+            when (activeTab) {
+                EditorToolTab.MEDIA -> ClipsToolPanel(
+                    project = project,
+                    selectedClip = selectedClip,
+                    selectedIndex = selectedIndex,
+                    onAddMedia = onPickMedia,
+                    onAddSampleMedia = onAddSampleMedia,
+                    onAutoAnimateAll = onAutoAnimateAll,
+                    onMoveClip = onMoveClip,
+                    onUpdateClip = onUpdateClip,
+                    onSplitClip = onSplitClip,
+                    onDuplicateClip = onDuplicateClip,
+                    onDeleteClip = onDeleteClip
+                )
+                EditorToolTab.AUDIO -> AudioToolPanel(
+                    project = project,
+                    isRecording = isRecordingVoiceover,
+                    recordingSeconds = recordingSeconds,
+                    onUploadVoiceover = onUploadVoiceover,
+                    onToggleRecordVoiceover = onToggleRecordVoiceover,
+                    onClearVoiceover = onClearVoiceover,
+                    onFitClipsToVoiceover = onFitClipsToVoiceover,
+                    onUploadBgm = onUploadBgm,
+                    onSelectBgmPreset = onSelectBgmPreset,
+                    onUpdateVolumes = onUpdateAudioVolumes
+                )
+                EditorToolTab.TEXT -> TextToolPanel(
+                    project = project,
+                    onUpdateNewsText = { h, sub, tick, badge, showB, showL, showT, style ->
+                        onUpdateNewsText(h, sub, tick, badge, showB, showL, showT, style)
+                    },
+                    onAddOverlay = onAddOverlay,
+                    onRemoveOverlay = onRemoveOverlay
+                )
+                EditorToolTab.TEMPLATES -> TemplatesToolPanel(
+                    project = project,
+                    onApplyTemplate = onApplyTemplate,
+                    onChangeAspectRatio = onChangeAspectRatio
+                )
+                EditorToolTab.LOGO -> LogoGifToolPanel(
+                    project = project,
+                    onToggleLogo = onToggleLogo,
+                    onPickCustomLogoOrGif = onPickCustomLogoOrGif,
+                    onResetDefaultLogo = onResetDefaultLogo,
+                    onSetPosition = onSetLogoPosition,
+                    onSetSize = onSetLogoSize,
+                    onSetOpacity = onSetLogoOpacity,
+                    onTogglePulse = onToggleLogoPulse,
+                    onSaveAsDefault = onSaveLogoAsDefault
+                )
+                EditorToolTab.FILTER -> FilterToolPanel(
+                    selectedClip = selectedClip,
+                    onSelectFilterForClip = { filter ->
+                        selectedClip?.let { c -> onUpdateClip(c.id) { it.copy(filter = filter) } }
+                    },
+                    onApplyFilterToAll = onApplyFilterToAll
+                )
+            }
+        }
+
+        // 6. Bottom InShot-style Tool Dock
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(StudioBlack)
+                .border(1.dp, StudioOutline)
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            EditorToolTab.entries.forEach { tab ->
+                val isSelected = activeTab == tab
+                val icon: ImageVector = when (tab) {
+                    EditorToolTab.MEDIA -> Icons.Default.Movie
+                    EditorToolTab.AUDIO -> Icons.Default.MusicNote
+                    EditorToolTab.TEXT -> Icons.Default.TextFields
+                    EditorToolTab.TEMPLATES -> Icons.Default.DashboardCustomize
+                    EditorToolTab.LOGO -> Icons.Default.Verified
+                    EditorToolTab.FILTER -> Icons.Default.FilterVintage
+                }
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onSelectTab(tab) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("tool_tab_${tab.name.lowercase()}"),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = tab.label,
+                        tint = if (isSelected) NewsCrimson else TextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = tab.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isSelected) TextPrimary else TextSecondary
+                    )
+                }
+            }
+        }
+    }
+
+    if (showExportDialog) {
+        ExportModalDialog(
+            exportState = exportState,
+            defaultResolution = studioSettings.defaultResolution,
+            onStartExport = onStartExport,
+            onCancelExport = onCancelExport,
+            onDismiss = {
+                showExportDialog = false
+                onDismissExport()
+            },
+            onShareVideo = onShareVideo
+        )
+    }
+}
+
+@Composable
+private fun TimelineClipCard(
+    clip: MediaClip,
+    isSelected: Boolean,
+    bitmapLoader: BitmapLoader,
+    modifier: Modifier = Modifier
+) {
+    val thumb by produceState<Bitmap?>(initialValue = null, key1 = clip.uri) {
+        value = withContext(Dispatchers.IO) {
+            bitmapLoader.loadBitmap(clip.uri, targetMaxDim = 180)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(width = 86.dp, height = 64.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(StudioSurfaceElevated)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) NewsCrimson else StudioOutline,
+                shape = RoundedCornerShape(10.dp)
+            )
+    ) {
+        thumb?.let { bmp ->
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = clip.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Top-left motion preset tag
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(3.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = clip.motionPreset.shortTag,
+                style = MaterialTheme.typography.labelSmall,
+                color = BroadcastCyan
+            )
+        }
+
+        // Bottom-right duration tag
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(3.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.78f))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = String.format("%.1fs", clip.durationMs / 1000f),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White
+            )
+        }
+    }
+}

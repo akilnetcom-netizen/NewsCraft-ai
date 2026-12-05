@@ -1,0 +1,268 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.model.NewsTemplateCatalog
+import com.example.ui.EditorScreen
+import com.example.ui.HomeScreen
+import com.example.ui.TemplatesScreen
+import com.example.ui.theme.NewsCutTheme
+import com.example.viewmodel.NewsEditorViewModel
+import java.io.File
+
+private const val ROUTE_HOME = "home"
+private const val ROUTE_TEMPLATES = "templates"
+private const val ROUTE_EDITOR = "editor"
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            NewsCutTheme {
+                NewsCutApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
+    val context = LocalContext.current
+    val navController = rememberNavController()
+
+    val savedProjects by vm.savedProjects.collectAsStateWithLifecycle()
+    val settings by vm.studioSettings.collectAsStateWithLifecycle()
+    val currentProject by vm.currentProject.collectAsStateWithLifecycle()
+    val selectedClipId by vm.selectedClipId.collectAsStateWithLifecycle()
+    val activeTab by vm.activeToolTab.collectAsStateWithLifecycle()
+    val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
+    val playheadMs by vm.playheadMs.collectAsStateWithLifecycle()
+    val isRecording by vm.isRecordingVoiceover.collectAsStateWithLifecycle()
+    val recordingSec by vm.recordingSeconds.collectAsStateWithLifecycle()
+    val exportState by vm.exportState.collectAsStateWithLifecycle()
+
+    // Zero-permission Photo & Video Picker (multiple items)
+    val mediaPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            vm.addVisualMediaUris(uris)
+            if (navController.currentDestination?.route != ROUTE_EDITOR) {
+                navController.navigate(ROUTE_EDITOR)
+            }
+        }
+    }
+
+    // Zero-permission SAF pickers for Voiceover, BGM, and Custom Logo/GIF
+    val voiceoverPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { vm.setVoiceoverUri(it) }
+    }
+
+    val bgmPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { vm.setBgmUri(it) }
+    }
+
+    val logoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { vm.setCustomLogoUri(it) }
+    }
+
+    // Optional runtime permission ONLY when user taps Record Mic
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.startVoiceoverRecording()
+        } else {
+            Toast.makeText(
+                context,
+                "Microphone permission needed to record voiceover. You can still upload audio files.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    fun launchMediaPicker() {
+        mediaPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+        )
+    }
+
+    fun shareExportedVideo(galleryUri: Uri?, cacheFile: File) {
+        val shareUri = galleryUri ?: FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            cacheFile
+        )
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, shareUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, "Share News Video"))
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = ROUTE_HOME
+    ) {
+        composable(ROUTE_HOME) {
+            HomeScreen(
+                projects = savedProjects,
+                settings = settings,
+                onCreateNewFromMedia = {
+                    vm.startNewProjectFromTemplate(NewsTemplateCatalog.templates.first(), includeSampleMedia = false)
+                    navController.navigate(ROUTE_EDITOR)
+                    launchMediaPicker()
+                },
+                onQuickSampleProject = {
+                    vm.createQuickSampleNewsProject()
+                    navController.navigate(ROUTE_EDITOR)
+                },
+                onOpenTemplateGallery = {
+                    navController.navigate(ROUTE_TEMPLATES)
+                },
+                onSelectTemplate = { template ->
+                    vm.startNewProjectFromTemplate(template, includeSampleMedia = true)
+                    navController.navigate(ROUTE_EDITOR)
+                },
+                onOpenProject = { project ->
+                    vm.openProject(project)
+                    navController.navigate(ROUTE_EDITOR)
+                },
+                onDeleteProject = { id ->
+                    vm.deleteProject(id)
+                }
+            )
+        }
+
+        composable(ROUTE_TEMPLATES) {
+            TemplatesScreen(
+                onBack = { navController.popBackStack() },
+                onSelectTemplate = { template ->
+                    vm.startNewProjectFromTemplate(template, includeSampleMedia = true)
+                    navController.navigate(ROUTE_EDITOR) {
+                        popUpTo(ROUTE_HOME)
+                    }
+                }
+            )
+        }
+
+        composable(ROUTE_EDITOR) {
+            EditorScreen(
+                project = currentProject,
+                selectedClipId = selectedClipId,
+                activeTab = activeTab,
+                isPlaying = isPlaying,
+                playheadMs = playheadMs,
+                isRecordingVoiceover = isRecording,
+                recordingSeconds = recordingSec,
+                exportState = exportState,
+                studioSettings = settings,
+                bitmapLoader = vm.bitmapLoader,
+                frameRenderer = vm.frameRenderer,
+                onBack = {
+                    vm.pause()
+                    navController.popBackStack()
+                },
+                onSelectTab = vm::setActiveToolTab,
+                onSelectClip = vm::selectClip,
+                onTogglePlayPause = vm::togglePlayPause,
+                onSeekTo = vm::seekTo,
+                onPickMedia = { launchMediaPicker() },
+                onAddSampleMedia = vm::addSamplePhotosToCurrentProject,
+                onAutoAnimateAll = vm::autoAnimateAllClips,
+                onMoveClip = vm::moveClip,
+                onUpdateClip = vm::updateClip,
+                onSplitClip = vm::splitClipAtPlayhead,
+                onDuplicateClip = vm::duplicateClip,
+                onDeleteClip = vm::removeClip,
+                onUploadVoiceover = {
+                    voiceoverPicker.launch(arrayOf("audio/*"))
+                },
+                onToggleRecordVoiceover = {
+                    if (isRecording) {
+                        vm.stopVoiceoverRecording()
+                    } else {
+                        val hasPerm = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasPerm) {
+                            vm.startVoiceoverRecording()
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                },
+                onClearVoiceover = vm::clearVoiceover,
+                onFitClipsToVoiceover = vm::fitClipDurationsToVoiceover,
+                onUploadBgm = {
+                    bgmPicker.launch(arrayOf("audio/*"))
+                },
+                onSelectBgmPreset = vm::selectBgmPreset,
+                onUpdateAudioVolumes = vm::updateAudioVolumes,
+                onUpdateNewsText = { headline, subHeadline, ticker, badgeLabel, showLiveBadge, showLowerThird, showTicker, style ->
+                    vm.updateNewsText(
+                        headline = headline,
+                        subHeadline = subHeadline,
+                        ticker = ticker,
+                        liveBadgeLabel = badgeLabel,
+                        showLiveBadge = showLiveBadge,
+                        showLowerThird = showLowerThird,
+                        showTicker = showTicker,
+                        lowerThirdStyle = style
+                    )
+                },
+                onAddOverlay = vm::addTextOverlay,
+                onRemoveOverlay = vm::removeTextOverlay,
+                onApplyTemplate = vm::applyTemplateToCurrentProject,
+                onChangeAspectRatio = vm::updateAspectRatio,
+                onToggleLogo = { enabled -> vm.updateLogoConfig { it.copy(enabled = enabled) } },
+                onPickCustomLogoOrGif = {
+                    logoPicker.launch(arrayOf("image/*"))
+                },
+                onResetDefaultLogo = {
+                    vm.updateLogoConfig { it.copy(enabled = true, customUri = null) }
+                },
+                onSetLogoPosition = { pos -> vm.updateLogoConfig { it.copy(position = pos) } },
+                onSetLogoSize = { size -> vm.updateLogoConfig { it.copy(sizePercent = size) } },
+                onSetLogoOpacity = { op -> vm.updateLogoConfig { it.copy(opacity = op) } },
+                onToggleLogoPulse = { pulse -> vm.updateLogoConfig { it.copy(animatedPulse = pulse) } },
+                onSaveLogoAsDefault = vm::saveLogoAsDefault,
+                onApplyFilterToAll = vm::applyFilterToAll,
+                onOpenExportDialog = { vm.pause() },
+                onStartExport = vm::startExport,
+                onCancelExport = vm::cancelExport,
+                onDismissExport = vm::dismissExportDialog,
+                onShareVideo = ::shareExportedVideo
+            )
+        }
+    }
+}
