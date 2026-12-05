@@ -3,10 +3,12 @@ package com.example
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,7 +39,10 @@ private const val ROUTE_EDITOR = "editor"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         setContent {
             NewsCutTheme {
                 NewsCutApp()
@@ -58,11 +63,12 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     val activeTab by vm.activeToolTab.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     val playheadMs by vm.playheadMs.collectAsStateWithLifecycle()
+    val canUndo by vm.canUndo.collectAsStateWithLifecycle()
+    val canRedo by vm.canRedo.collectAsStateWithLifecycle()
     val isRecording by vm.isRecordingVoiceover.collectAsStateWithLifecycle()
     val recordingSec by vm.recordingSeconds.collectAsStateWithLifecycle()
     val exportState by vm.exportState.collectAsStateWithLifecycle()
 
-    // Zero-permission Photo & Video Picker (multiple items)
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30)
     ) { uris ->
@@ -74,7 +80,6 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         }
     }
 
-    // Zero-permission SAF pickers for Voiceover, BGM, and Custom Logo/GIF
     val voiceoverPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -93,7 +98,6 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         uri?.let { vm.setCustomLogoUri(it) }
     }
 
-    // Optional runtime permission ONLY when user taps Record Mic
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -114,12 +118,29 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         )
     }
 
-    fun shareExportedVideo(galleryUri: Uri?, cacheFile: File) {
-        val shareUri = galleryUri ?: FileProvider.getUriForFile(
+    fun resolveVideoUri(galleryUri: Uri?, cacheFile: File): Uri {
+        return galleryUri ?: FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
             cacheFile
         )
+    }
+
+    fun playExportedVideo(galleryUri: Uri?, cacheFile: File) {
+        val uri = resolveVideoUri(galleryUri, cacheFile)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "video/mp4")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, "Saved in Gallery: Movies/NewsCut", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareExportedVideo(galleryUri: Uri?, cacheFile: File) {
+        val shareUri = resolveVideoUri(galleryUri, cacheFile)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "video/mp4"
             putExtra(Intent.EXTRA_STREAM, shareUri)
@@ -181,6 +202,8 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 activeTab = activeTab,
                 isPlaying = isPlaying,
                 playheadMs = playheadMs,
+                canUndo = canUndo,
+                canRedo = canRedo,
                 isRecordingVoiceover = isRecording,
                 recordingSeconds = recordingSec,
                 exportState = exportState,
@@ -191,6 +214,8 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     vm.pause()
                     navController.popBackStack()
                 },
+                onUndo = vm::undo,
+                onRedo = vm::redo,
                 onSelectTab = vm::setActiveToolTab,
                 onSelectClip = vm::selectClip,
                 onTogglePlayPause = vm::togglePlayPause,
@@ -199,7 +224,8 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onAddSampleMedia = vm::addSamplePhotosToCurrentProject,
                 onAutoAnimateAll = vm::autoAnimateAllClips,
                 onMoveClip = vm::moveClip,
-                onUpdateClip = vm::updateClip,
+                onUpdateClip = { clipId, transform -> vm.updateClip(clipId, true, transform) },
+                onApplyFitModeAll = vm::applyFitModeToAll,
                 onSplitClip = vm::splitClipAtPlayhead,
                 onDuplicateClip = vm::duplicateClip,
                 onDeleteClip = vm::removeClip,
@@ -223,16 +249,19 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onClearVoiceover = vm::clearVoiceover,
                 onFitClipsToVoiceover = vm::fitClipDurationsToVoiceover,
+                onUpdateScript = vm::updateScriptText,
+                onSendScriptToTicker = vm::sendScriptToTickerAndHeadline,
                 onUploadBgm = {
                     bgmPicker.launch(arrayOf("audio/*"))
                 },
                 onSelectBgmPreset = vm::selectBgmPreset,
-                onUpdateAudioVolumes = vm::updateAudioVolumes,
-                onUpdateNewsText = { headline, subHeadline, ticker, badgeLabel, showLiveBadge, showLowerThird, showTicker, style ->
+                onUpdateAudioOptions = vm::updateAudioOptions,
+                onUpdateNewsText = { headline, subHeadline, ticker, sourceCredit, badgeLabel, showLiveBadge, showLowerThird, showTicker, style ->
                     vm.updateNewsText(
                         headline = headline,
                         subHeadline = subHeadline,
                         ticker = ticker,
+                        sourceCredit = sourceCredit,
                         liveBadgeLabel = badgeLabel,
                         showLiveBadge = showLiveBadge,
                         showLowerThird = showLowerThird,
@@ -251,9 +280,12 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onResetDefaultLogo = {
                     vm.updateLogoConfig { it.copy(enabled = true, customUri = null) }
                 },
+                onSetChannelTag = { tag ->
+                    vm.updateLogoConfig(recordUndo = false) { it.copy(channelTag = tag) }
+                },
                 onSetLogoPosition = { pos -> vm.updateLogoConfig { it.copy(position = pos) } },
-                onSetLogoSize = { size -> vm.updateLogoConfig { it.copy(sizePercent = size) } },
-                onSetLogoOpacity = { op -> vm.updateLogoConfig { it.copy(opacity = op) } },
+                onSetLogoSize = { size -> vm.updateLogoConfig(recordUndo = false) { it.copy(sizePercent = size) } },
+                onSetLogoOpacity = { op -> vm.updateLogoConfig(recordUndo = false) { it.copy(opacity = op) } },
                 onToggleLogoPulse = { pulse -> vm.updateLogoConfig { it.copy(animatedPulse = pulse) } },
                 onSaveLogoAsDefault = vm::saveLogoAsDefault,
                 onApplyFilterToAll = vm::applyFilterToAll,
@@ -261,6 +293,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onStartExport = vm::startExport,
                 onCancelExport = vm::cancelExport,
                 onDismissExport = vm::dismissExportDialog,
+                onPlayVideo = ::playExportedVideo,
                 onShareVideo = ::shareExportedVideo
             )
         }

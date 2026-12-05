@@ -14,6 +14,7 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import com.example.model.AudioConfig
+import com.example.model.NewsProject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -21,11 +22,12 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.tanh
 
 data class BgmPreset(
     val id: String,
@@ -45,7 +47,7 @@ object BgmPresetCatalog {
 }
 
 /**
- * Generates clean looping 44.1kHz 16-bit mono PCM news beds in memory (~350KB for 4 seconds).
+ * Generates clean looping 44.1kHz 16-bit mono PCM news beds & broadcast transition SFX.
  */
 object ProceduralBgmSynth {
     const val SAMPLE_RATE = 44100
@@ -56,10 +58,9 @@ object ProceduralBgmSynth {
         val out = ShortArray(TOTAL_SAMPLES)
         when (presetId) {
             "urgent_pulse" -> {
-                // Minor news chord (Am: 220, 261.63, 329.63) + 120 BPM soft pulse
                 for (i in 0 until TOTAL_SAMPLES) {
                     val t = i.toDouble() / SAMPLE_RATE
-                    val beatPhase = (t * 2.0) % 1.0 // 120 BPM = 2 beats/sec
+                    val beatPhase = (t * 2.0) % 1.0
                     val pulseEnv = if (beatPhase < 0.18) 1.0 - (beatPhase / 0.18) else 0.15
                     val kick = sin(2.0 * PI * 72.0 * t) * (if (beatPhase < 0.12) (1.0 - beatPhase / 0.12) else 0.0) * 0.42
                     val pad = (
@@ -73,7 +74,6 @@ object ProceduralBgmSynth {
                 }
             }
             "morning_synth" -> {
-                // Bright Cmaj7 -> G6 two-bar progression
                 for (i in 0 until TOTAL_SAMPLES) {
                     val t = i.toDouble() / SAMPLE_RATE
                     val bar = if (t < 2.0) 0 else 1
@@ -93,7 +93,6 @@ object ProceduralBgmSynth {
                 }
             }
             else -> {
-                // studio_ambient: deep authoritative D-minor / fifths broadcast drone
                 for (i in 0 until TOTAL_SAMPLES) {
                     val t = i.toDouble() / SAMPLE_RATE
                     val swell = 0.75 + 0.25 * sin(2.0 * PI * 0.5 * t)
@@ -111,6 +110,25 @@ object ProceduralBgmSynth {
         return out
     }
 
+    /**
+     * Generates a crisp 260ms broadcast news whoosh/chime transition SFX buffer.
+     */
+    fun generateTransitionSfxPcm(): ShortArray {
+        val len = (SAMPLE_RATE * 0.26).toInt()
+        val out = ShortArray(len)
+        var noiseSeed = 1337
+        for (i in 0 until len) {
+            val t = i.toDouble() / len
+            noiseSeed = (noiseSeed * 1103515245 + 12345) and 0x7fffffff
+            val white = ((noiseSeed / 1073741824.0) - 1.0)
+            val env = sin(PI * t) * exp(-2.8 * t)
+            val tone = sin(2.0 * PI * (680.0 - 380.0 * t) * (i.toDouble() / SAMPLE_RATE)) * 0.35
+            val swoosh = white * 0.28 + tone
+            out[i] = (swoosh * env * 11000.0).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return out
+    }
+
     private fun edgeEnvelope(idx: Int, total: Int): Double {
         val ramp = 400
         return when {
@@ -121,9 +139,6 @@ object ProceduralBgmSynth {
     }
 }
 
-/**
- * In-app Voiceover Recorder storing M4A/AAC recordings cleanly in app files/voiceovers/.
- */
 class VoiceoverRecorder(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var currentFile: File? = null
@@ -172,9 +187,6 @@ class VoiceoverRecorder(private val context: Context) {
     }
 }
 
-/**
- * Real-time preview audio controller syncing Voiceover + BGM (either user file or built-in synth bed).
- */
 class PreviewAudioController(private val context: Context) {
     private var voicePlayer: MediaPlayer? = null
     private var bgmPlayer: MediaPlayer? = null
@@ -182,17 +194,14 @@ class PreviewAudioController(private val context: Context) {
     private var loadedVoiceUri: String? = null
     private var loadedBgmUri: String? = null
     private var loadedPresetId: String? = null
-    private var isPlaying = false
 
     fun syncAndPlay(config: AudioConfig, positionMs: Long) {
-        isPlaying = true
         val effectiveBgmVol = if (config.autoDucking && !config.voiceoverUri.isNullOrBlank()) {
             (config.bgmVolume * 0.35f).coerceIn(0f, 1f)
         } else {
             config.bgmVolume.coerceIn(0f, 1f)
         }
 
-        // Voiceover MediaPlayer
         if (!config.voiceoverUri.isNullOrBlank()) {
             if (loadedVoiceUri != config.voiceoverUri || voicePlayer == null) {
                 releaseVoice()
@@ -200,7 +209,8 @@ class PreviewAudioController(private val context: Context) {
                 loadedVoiceUri = config.voiceoverUri
             }
             voicePlayer?.let { vp ->
-                vp.setVolume(config.voiceoverVolume, config.voiceoverVolume)
+                val v = config.voiceoverVolume.coerceIn(0f, 1f)
+                vp.setVolume(v, v)
                 if (positionMs < vp.duration.coerceAtLeast(1)) {
                     if (abs(vp.currentPosition - positionMs) > 350) {
                         vp.seekTo(positionMs.toInt())
@@ -214,7 +224,6 @@ class PreviewAudioController(private val context: Context) {
             releaseVoice()
         }
 
-        // BGM: either custom file OR built-in procedural news bed
         if (!config.bgmUri.isNullOrBlank()) {
             stopSynthTrack()
             if (loadedBgmUri != config.bgmUri || bgmPlayer == null) {
@@ -250,14 +259,12 @@ class PreviewAudioController(private val context: Context) {
     }
 
     fun pause() {
-        isPlaying = false
         runCatching { if (voicePlayer?.isPlaying == true) voicePlayer?.pause() }
         runCatching { if (bgmPlayer?.isPlaying == true) bgmPlayer?.pause() }
         runCatching { if (synthTrack?.playState == AudioTrack.PLAYSTATE_PLAYING) synthTrack?.pause() }
     }
 
     fun release() {
-        isPlaying = false
         releaseVoice()
         releaseBgm()
         stopSynthTrack()
@@ -326,32 +333,42 @@ class PreviewAudioController(private val context: Context) {
     }
 }
 
-/**
- * Streaming PCM audio mixer + AAC encoder for MP4 export (low RAM footprint ~128KB).
- */
 object AudioMixEncoder {
 
     private const val TARGET_SAMPLE_RATE = 44100
     private const val TARGET_CHANNELS = 1
     private const val AAC_BITRATE = 128_000
 
-    fun hasAnyAudio(config: AudioConfig): Boolean =
-        !config.voiceoverUri.isNullOrBlank() ||
-            !config.bgmUri.isNullOrBlank() ||
-            !config.bgmPresetId.isNullOrBlank()
+    fun hasAnyAudio(project: NewsProject): Boolean {
+        val cfg = project.audio
+        return !cfg.voiceoverUri.isNullOrBlank() ||
+            !cfg.bgmUri.isNullOrBlank() ||
+            !cfg.bgmPresetId.isNullOrBlank() ||
+            (cfg.sfxOnTransitions && project.clips.size > 1)
+    }
 
-    /**
-     * Decodes Voiceover & BGM, mixes with automatic news ducking, and encodes an AAC .mp4 audio file.
-     * Returns true if audio track was successfully created.
-     */
+    fun computeTransitionSampleIndices(project: NewsProject): List<Long> {
+        if (!project.audio.sfxOnTransitions || project.clips.size <= 1) return emptyList()
+        val points = mutableListOf<Long>()
+        var cursorMs = 0L
+        for (i in 0 until project.clips.lastIndex) {
+            val c = project.clips[i]
+            val dur = (c.durationMs / c.speed.coerceAtLeast(0.25f)).toLong().coerceAtLeast(800L)
+            cursorMs += dur
+            points += (cursorMs * TARGET_SAMPLE_RATE) / 1000L
+        }
+        return points
+    }
+
     fun exportMixedAudioMp4(
         context: Context,
-        config: AudioConfig,
+        project: NewsProject,
         durationMs: Long,
         outputAudioMp4: File,
         workDir: File
     ): Boolean {
-        if (!hasAnyAudio(config) || durationMs <= 0L) return false
+        val config = project.audio
+        if (!hasAnyAudio(project) || durationMs <= 0L) return false
 
         val voPcmFile = File(workDir, "vo_mix.pcm")
         val bgmPcmFile = File(workDir, "bgm_mix.pcm")
@@ -369,7 +386,10 @@ object AudioMixEncoder {
                 null
             }
 
-            if (!hasVo && !hasBgmFile && synthBgm == null) {
+            val transitionSamples = computeTransitionSampleIndices(project)
+            val sfxPcm = if (transitionSamples.isNotEmpty()) ProceduralBgmSynth.generateTransitionSfxPcm() else null
+
+            if (!hasVo && !hasBgmFile && synthBgm == null && sfxPcm == null) {
                 return false
             }
 
@@ -377,6 +397,8 @@ object AudioMixEncoder {
                 voPcmFile = if (hasVo) voPcmFile else null,
                 bgmPcmFile = if (hasBgmFile) bgmPcmFile else null,
                 synthBgm = synthBgm,
+                sfxPcm = sfxPcm,
+                transitionSampleOffsets = transitionSamples,
                 config = config,
                 durationMs = durationMs,
                 outputAudioMp4 = outputAudioMp4
@@ -465,7 +487,6 @@ object AudioMixEncoder {
                                 monoSrc[f] = (sum / srcChannels).toShort()
                             }
 
-                            // Nearest/linear resample to 44.1kHz
                             while (phaseAccumulator < frameCount && writtenSamples < maxSamples) {
                                 val idx0 = phaseAccumulator.toInt()
                                 val sample = monoSrc[idx0]
@@ -495,6 +516,8 @@ object AudioMixEncoder {
         voPcmFile: File?,
         bgmPcmFile: File?,
         synthBgm: ShortArray?,
+        sfxPcm: ShortArray?,
+        transitionSampleOffsets: List<Long>,
         config: AudioConfig,
         durationMs: Long,
         outputAudioMp4: File
@@ -547,10 +570,12 @@ object AudioMixEncoder {
                             val count = minOf(chunkSamples.toLong(), totalSamples - sampleCursor).toInt()
                             val byteOrderBuf = inBuf.order(ByteOrder.LITTLE_ENDIAN)
                             for (i in 0 until count) {
-                                val voRaw: Int = if (voStream != null) {
-                                    readLittleEndianShortOrZero(voStream)
+                                val currentGlobalSample = sampleCursor + i
+                                val voRaw: Int = if (voStream != null) readLittleEndianShortOrZero(voStream) else 0
+                                val voShaped = if (config.voiceBoost && voRaw != 0) {
+                                    (tanh(voRaw / 22000.0 * 1.45) * 28000.0).toInt()
                                 } else {
-                                    0
+                                    voRaw
                                 }
 
                                 val bgmRaw: Int = when {
@@ -574,7 +599,17 @@ object AudioMixEncoder {
                                     else -> 0
                                 }
 
-                                // Smooth automatic news ducking when voiceover has signal
+                                var sfxSample = 0
+                                if (sfxPcm != null) {
+                                    for (tStart in transitionSampleOffsets) {
+                                        val delta = (currentGlobalSample - tStart).toInt()
+                                        if (delta in sfxPcm.indices) {
+                                            sfxSample += sfxPcm[delta].toInt()
+                                            break
+                                        }
+                                    }
+                                }
+
                                 val targetDuck = if (config.autoDucking && voStream != null && abs(voRaw) > 380) {
                                     0.32f
                                 } else {
@@ -582,7 +617,7 @@ object AudioMixEncoder {
                                 }
                                 duckEnvelope += (targetDuck - duckEnvelope) * 0.015f
 
-                                val mixed = (voRaw * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope)
+                                val mixed = (voShaped * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope + sfxSample * 0.65f)
                                     .toInt()
                                     .coerceIn(-32767, 32767)
                                     .toShort()
@@ -628,9 +663,8 @@ object AudioMixEncoder {
         }
     }
 
-    private fun readLittleEndianShortOrZero(dis: DataInputStream): Int {
-        return readLittleEndianShortOrNull(dis) ?: 0
-    }
+    private fun readLittleEndianShortOrZero(dis: DataInputStream): Int =
+        readLittleEndianShortOrNull(dis) ?: 0
 
     private fun readLittleEndianShortOrNull(dis: DataInputStream): Int? {
         val b1 = dis.read()

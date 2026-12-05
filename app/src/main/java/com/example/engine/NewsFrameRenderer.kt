@@ -12,9 +12,13 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.model.ClipType
+import com.example.model.FitMode
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
 import com.example.model.NewsFilter
@@ -28,7 +32,7 @@ import kotlin.math.sin
 
 /**
  * Unified WYSIWYG broadcast frame renderer used by both the live Preview Canvas and
- * the hardware MediaCodec MP4 exporter.
+ * the deterministic MP4 exporter. Supports English + Bengali typography and multi-line wrapping.
  */
 class NewsFrameRenderer(
     context: Context,
@@ -40,40 +44,64 @@ class NewsFrameRenderer(
         ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
     private val monoTypeface: Typeface =
         ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
+    private val bengaliTypeface: Typeface =
+        ResourcesCompat.getFont(context, R.font.hind_siliguri) ?: Typeface.SANS_SERIF
 
     private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val backdropPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
     private val rectF = RectF()
 
-    private val filterMatrices: Map<NewsFilter, ColorMatrixColorFilter?> = mapOf(
-        NewsFilter.NONE to null,
-        NewsFilter.BROADCAST_CRISP to ColorMatrixColorFilter(ColorMatrix().apply {
-            setSaturation(1.16f)
-        }),
-        NewsFilter.CINEMA_DRAMA to ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
-            1.15f, 0f, 0f, 0f, -15f,
-            0f, 1.08f, 0f, 0f, -10f,
-            0f, 0f, 1.02f, 0f, -5f,
-            0f, 0f, 0f, 1f, 0f
-        ))),
-        NewsFilter.COOL_TECH to ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
-            0.92f, 0f, 0f, 0f, 0f,
-            0f, 1.02f, 0f, 0f, 4f,
-            0f, 0f, 1.18f, 0f, 12f,
-            0f, 0f, 0f, 1f, 0f
-        ))),
-        NewsFilter.WARM_ARCHIVE to ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
-            1.15f, 0.08f, 0f, 0f, 8f,
-            0.05f, 1.05f, 0f, 0f, 4f,
-            0f, 0f, 0.84f, 0f, 0f,
-            0f, 0f, 0f, 1f, 0f
-        ))),
-        NewsFilter.NOIR_DOC to ColorMatrixColorFilter(ColorMatrix().apply {
-            setSaturation(0.15f)
-        })
-    )
+    private fun resolveTypeface(text: String, preferred: Typeface): Typeface {
+        val hasBengali = text.any { it in '\u0980'..'\u09FF' }
+        return if (hasBengali) bengaliTypeface else preferred
+    }
+
+    private fun buildColorFilter(clip: MediaClip): ColorMatrixColorFilter? {
+        val hasCustomTone = abs(clip.brightness) > 0.01f || abs(clip.contrast - 1f) > 0.01f
+        if (clip.filter == NewsFilter.NONE && !hasCustomTone) return null
+
+        val cm = ColorMatrix()
+        when (clip.filter) {
+            NewsFilter.NONE -> Unit
+            NewsFilter.BROADCAST_CRISP -> cm.setSaturation(1.16f)
+            NewsFilter.CINEMA_DRAMA -> cm.set(floatArrayOf(
+                1.15f, 0f, 0f, 0f, -15f,
+                0f, 1.08f, 0f, 0f, -10f,
+                0f, 0f, 1.02f, 0f, -5f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            NewsFilter.COOL_TECH -> cm.set(floatArrayOf(
+                0.92f, 0f, 0f, 0f, 0f,
+                0f, 1.02f, 0f, 0f, 4f,
+                0f, 0f, 1.18f, 0f, 12f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            NewsFilter.WARM_ARCHIVE -> cm.set(floatArrayOf(
+                1.15f, 0.08f, 0f, 0f, 8f,
+                0.05f, 1.05f, 0f, 0f, 4f,
+                0f, 0f, 0.84f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            NewsFilter.NOIR_DOC -> cm.setSaturation(0.15f)
+        }
+
+        if (hasCustomTone) {
+            val c = clip.contrast.coerceIn(0.6f, 1.5f)
+            val b = (clip.brightness * 90f).coerceIn(-80f, 80f)
+            val translate = (-0.5f * c + 0.5f) * 255f + b
+            val tone = ColorMatrix(floatArrayOf(
+                c, 0f, 0f, 0f, translate,
+                0f, c, 0f, 0f, translate,
+                0f, 0f, c, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            cm.postConcat(tone)
+        }
+        return ColorMatrixColorFilter(cm)
+    }
 
     fun renderFrame(
         canvas: Canvas,
@@ -92,7 +120,6 @@ class NewsFrameRenderer(
             return
         }
 
-        // Resolve active clip and transition
         var cursorMs = 0L
         var activeIdx = clips.lastIndex
         var clipLocalMs = 0L
@@ -146,10 +173,7 @@ class NewsFrameRenderer(
             )
         }
 
-        // Subtle vignette so news lower-thirds & headlines always pop cleanly
         drawBroadcastVignette(canvas, width, height)
-
-        // Overlays, lower-thirds, ticker, LIVE badge & persistent channel logo/GIF
         drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim)
     }
 
@@ -244,7 +268,6 @@ class NewsFrameRenderer(
                 canvas.clipRect(0f, 0f, wipeX, height.toFloat())
                 drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
                 canvas.restore()
-                // Crisp news accent leading bar
                 solidPaint.color = primaryColor
                 val barW = width * 0.025f
                 canvas.drawRect(wipeX - barW / 2f, 0f, wipeX + barW / 2f, height.toFloat(), solidPaint)
@@ -281,9 +304,7 @@ class NewsFrameRenderer(
                 val baseProg = if (t < 0.5f) outProgress else 0f
                 val baseMs = if (t < 0.5f) outLocalMs else 0L
                 drawClipFrame(canvas, width, height, baseClip, baseProg, baseMs, targetDim, 255)
-                // Horizontal broadcast scanlines + cyan/red offset bars
-                val barCount = 5
-                for (b in 0 until barCount) {
+                for (b in 0 until 5) {
                     val y = height * ((b * 0.19f + t * 0.7f) % 1f)
                     solidPaint.color = if (b % 2 == 0) Color.argb(130, 6, 182, 212) else Color.argb(130, 225, 29, 72)
                     canvas.drawRect(0f, y, width.toFloat(), y + height * 0.025f, solidPaint)
@@ -321,10 +342,21 @@ class NewsFrameRenderer(
         }
         val bmp = bitmapLoader.loadBitmap(clip.uri, targetDim, sampleTime) ?: return
 
-        // Base center-crop scale so media always fills frame cleanly
         val scaleX = width.toFloat() / bmp.width.toFloat()
         val scaleY = height.toFloat() / bmp.height.toFloat()
-        val baseScale = maxOf(scaleX, scaleY)
+
+        // If Blur Fit mode is active, paint blurred darkened backdrop first, then fit whole media inside
+        val baseScale = if (clip.fitMode == FitMode.BLUR_FIT) {
+            val blurBmp = bitmapLoader.loadBlurredBackdrop(clip.uri, bmp)
+            rectF.set(0f, 0f, width.toFloat(), height.toFloat())
+            backdropPaint.alpha = alpha
+            canvas.drawBitmap(blurBmp, null, rectF, backdropPaint)
+            solidPaint.color = Color.argb((alpha * 0.45f).toInt(), 6, 9, 14)
+            canvas.drawRect(rectF, solidPaint)
+            minOf(scaleX, scaleY) * 0.94f
+        } else {
+            maxOf(scaleX, scaleY)
+        }
 
         var motionScale = 1.0f
         var panX = 0f
@@ -335,12 +367,8 @@ class NewsFrameRenderer(
         if (clip.type == ClipType.PHOTO) {
             val e = easeInOut(progress)
             when (clip.motionPreset) {
-                PhotoMotionPreset.ZOOM_IN -> {
-                    motionScale = 1.0f + 0.14f * e
-                }
-                PhotoMotionPreset.ZOOM_OUT -> {
-                    motionScale = 1.15f - 0.14f * e
-                }
+                PhotoMotionPreset.ZOOM_IN -> motionScale = 1.0f + 0.14f * e
+                PhotoMotionPreset.ZOOM_OUT -> motionScale = 1.15f - 0.14f * e
                 PhotoMotionPreset.PAN_LEFT -> {
                     motionScale = 1.14f
                     panX = width * (0.04f - 0.08f * e)
@@ -372,9 +400,7 @@ class NewsFrameRenderer(
                     val punch = if (progress < 0.2f) (progress / 0.2f) else 1f
                     motionScale = 1.0f + 0.10f * easeInOut(punch)
                 }
-                PhotoMotionPreset.STATIC -> {
-                    motionScale = 1.0f
-                }
+                PhotoMotionPreset.STATIC -> motionScale = 1.0f
             }
         }
 
@@ -388,7 +414,7 @@ class NewsFrameRenderer(
         matrix.postTranslate(width / 2f + panX, height / 2f + panY)
 
         bitmapPaint.alpha = alpha
-        bitmapPaint.colorFilter = filterMatrices[clip.filter]
+        bitmapPaint.colorFilter = buildColorFilter(clip)
         canvas.drawBitmap(bmp, matrix, bitmapPaint)
         bitmapPaint.colorFilter = null
         bitmapPaint.alpha = 255
@@ -432,21 +458,20 @@ class NewsFrameRenderer(
         // 2. Top-Left LIVE / BREAKING Badge
         if (project.showLiveBadge && project.liveBadgeLabel.isNotBlank()) {
             val padX = w * 0.032f
-            val padY = h * 0.045f
-            textPaint.typeface = headlineTypeface
-            textPaint.textSize = (minDim * 0.042f).coerceAtLeast(16f)
-            textPaint.textAlign = Paint.Align.LEFT
+            val padY = h * 0.042f
             val label = project.liveBadgeLabel.uppercase()
+            textPaint.typeface = resolveTypeface(label, headlineTypeface)
+            textPaint.textSize = (minDim * 0.040f).coerceAtLeast(15f)
+            textPaint.textAlign = Paint.Align.LEFT
             val textW = textPaint.measureText(label)
             val dotSpace = minDim * 0.045f
-            val boxW = textW + dotSpace + minDim * 0.05f
+            val boxW = textW + dotSpace + minDim * 0.055f
             val boxH = minDim * 0.072f
 
             rectF.set(padX, padY, padX + boxW, padY + boxH)
             solidPaint.color = primary
             canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, solidPaint)
 
-            // Pulsing live dot
             val pulseAlpha = (140 + 115 * abs(sin(positionMs / 350.0))).toInt()
             solidPaint.color = Color.argb(pulseAlpha, 255, 255, 255)
             canvas.drawCircle(
@@ -461,13 +486,30 @@ class NewsFrameRenderer(
             canvas.drawText(label, padX + dotSpace + minDim * 0.01f, textY, textPaint)
         }
 
-        // 3. Persistent Channel Logo / Animated GIF Watermark
+        // 3. Persistent Channel Logo / Animated GIF + Optional Channel Tag
         if (project.logo.enabled) {
             drawChannelLogo(canvas, w, h, project, positionMs, targetBitmapDim)
         }
 
         // 4. Lower-Third Headline Deck & Scrolling News Ticker
-        val tickerH = if (project.showTicker && project.tickerText.isNotBlank()) minDim * 0.075f else 0f
+        val tickerH = if (project.showTicker && project.tickerText.isNotBlank()) minDim * 0.078f else 0f
+
+        // Optional Source Credit Pill right above lower-third
+        if (project.sourceCredit.isNotBlank()) {
+            val credit = project.sourceCredit.trim()
+            textPaint.typeface = resolveTypeface(credit, bodyTypeface)
+            textPaint.textSize = (minDim * 0.026f).coerceAtLeast(11f)
+            textPaint.textAlign = Paint.Align.RIGHT
+            val creditW = textPaint.measureText(credit) + minDim * 0.04f
+            val creditH = minDim * 0.045f
+            val baseBottom = h - tickerH - (if (project.showLowerThird) minDim * 0.22f else h * 0.03f)
+            rectF.set(w - w * 0.035f - creditW, baseBottom - creditH, w - w * 0.035f, baseBottom)
+            solidPaint.color = Color.argb(165, 10, 14, 22)
+            canvas.drawRoundRect(rectF, creditH * 0.3f, creditH * 0.3f, solidPaint)
+            textPaint.color = Color.argb(230, 226, 232, 240)
+            canvas.drawText(credit, w - w * 0.035f - minDim * 0.02f, baseBottom - creditH * 0.28f, textPaint)
+        }
+
         if (project.showLowerThird && project.headlineText.isNotBlank()) {
             drawLowerThird(canvas, w, h, project, primary, accent, tickerH)
         }
@@ -490,7 +532,7 @@ class NewsFrameRenderer(
         val cx = w * logoCfg.position.xNorm
         val cy = h * logoCfg.position.yNorm
         val left = (cx - logoSize / 2f).coerceIn(w * 0.025f, w - logoSize - w * 0.025f)
-        val top = (cy - logoSize / 2f).coerceIn(h * 0.03f, h - logoSize - h * 0.16f)
+        val top = (cy - logoSize / 2f).coerceIn(h * 0.03f, h - logoSize - h * 0.20f)
 
         val pulseScale = if (logoCfg.animatedPulse) {
             1.0f + 0.025f * sin(positionMs / 500.0).toFloat()
@@ -512,7 +554,6 @@ class NewsFrameRenderer(
             )
             if (bmp != null) {
                 rectF.set(left, top, left + logoSize, top + logoSize)
-                // Soft broadcast badge border
                 solidPaint.color = Color.argb((alphaInt * 0.5f).toInt(), 255, 255, 255)
                 val corner = logoSize * 0.16f
                 canvas.drawRoundRect(
@@ -535,6 +576,15 @@ class NewsFrameRenderer(
                 bitmapPaint.alpha = 255
             }
         }
+
+        if (logoCfg.channelTag.isNotBlank()) {
+            val tag = logoCfg.channelTag.trim()
+            textPaint.typeface = resolveTypeface(tag, headlineTypeface)
+            textPaint.textSize = (minDim * 0.026f).coerceAtLeast(10f)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.color = Color.argb(alphaInt, 255, 255, 255)
+            canvas.drawText(tag, left + logoSize / 2f, top + logoSize + minDim * 0.032f, textPaint)
+        }
         canvas.restore()
     }
 
@@ -549,8 +599,34 @@ class NewsFrameRenderer(
     ) {
         val minDim = minOf(w, h).toFloat()
         val marginX = w * 0.035f
-        val bottomY = h - tickerHeight - h * 0.025f
-        val cardH = minDim * 0.165f
+        val bottomY = h - tickerHeight - h * 0.022f
+
+        val headlineRaw = project.headlineText.trim()
+        val headlineDisplay = if (headlineRaw.any { it in '\u0980'..'\u09FF' }) headlineRaw else headlineRaw.uppercase()
+        val availTextW = (w - marginX * 2f - minDim * 0.09f).toInt().coerceAtLeast(80)
+
+        textPaint.typeface = resolveTypeface(headlineDisplay, headlineTypeface)
+        textPaint.textSize = (minDim * 0.050f).coerceIn(14f, 54f)
+        textPaint.textAlign = Paint.Align.LEFT
+
+        val layout = StaticLayout.Builder
+            .obtain(headlineDisplay, 0, headlineDisplay.length, textPaint, availTextW)
+            .setAlignment(
+                if (project.lowerThirdStyle == LowerThirdStyle.BOLD_BANNER) {
+                    Layout.Alignment.ALIGN_CENTER
+                } else {
+                    Layout.Alignment.ALIGN_NORMAL
+                }
+            )
+            .setMaxLines(2)
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+            .build()
+
+        val hasSub = project.subHeadlineText.isNotBlank() &&
+            (project.lowerThirdStyle == LowerThirdStyle.BREAKING_BAR || project.lowerThirdStyle == LowerThirdStyle.DUAL_DECK)
+        val subH = if (hasSub) minDim * 0.048f else 0f
+        val padV = minDim * 0.024f
+        val cardH = subH + layout.height + padV * 2f
         val topY = bottomY - cardH
 
         when (project.lowerThirdStyle) {
@@ -559,18 +635,15 @@ class NewsFrameRenderer(
                 solidPaint.color = Color.argb(232, 13, 18, 28)
                 canvas.drawRoundRect(rectF, minDim * 0.015f, minDim * 0.015f, solidPaint)
 
-                // Accent vertical strip on left
                 solidPaint.color = primary
                 canvas.drawRect(marginX, topY, marginX + minDim * 0.018f, bottomY, solidPaint)
 
-                // Top sub-banner
-                if (project.subHeadlineText.isNotBlank()) {
-                    val subH = cardH * 0.34f
+                if (hasSub) {
                     solidPaint.color = accent
                     canvas.drawRect(marginX + minDim * 0.018f, topY, w - marginX, topY + subH, solidPaint)
-                    textPaint.typeface = bodyTypeface
+                    textPaint.typeface = resolveTypeface(project.subHeadlineText, bodyTypeface)
                     textPaint.color = Color.rgb(12, 15, 22)
-                    textPaint.textSize = (subH * 0.62f).coerceAtLeast(11f)
+                    textPaint.textSize = (subH * 0.60f).coerceAtLeast(10f)
                     textPaint.textAlign = Paint.Align.LEFT
                     canvas.drawText(
                         project.subHeadlineText.uppercase(),
@@ -580,72 +653,63 @@ class NewsFrameRenderer(
                     )
                 }
 
-                // Main headline
-                textPaint.typeface = headlineTypeface
+                // Restore headline paint for StaticLayout draw
+                textPaint.typeface = resolveTypeface(headlineDisplay, headlineTypeface)
+                textPaint.textSize = (minDim * 0.050f).coerceIn(14f, 54f)
                 textPaint.color = Color.WHITE
-                textPaint.textSize = (cardH * 0.42f).coerceAtLeast(16f)
-                textPaint.textAlign = Paint.Align.LEFT
-                val fitted = ellipsize(project.headlineText.uppercase(), textPaint, w - marginX * 2f - minDim * 0.07f)
-                canvas.drawText(
-                    fitted,
-                    marginX + minDim * 0.036f,
-                    bottomY - cardH * 0.18f,
-                    textPaint
-                )
+                canvas.save()
+                canvas.translate(marginX + minDim * 0.040f, topY + subH + padV)
+                layout.draw(canvas)
+                canvas.restore()
             }
             LowerThirdStyle.MINIMAL_GLASS -> {
-                rectF.set(marginX, topY + cardH * 0.12f, w - marginX, bottomY)
-                solidPaint.color = Color.argb(195, 16, 23, 36)
+                rectF.set(marginX, topY, w - marginX, bottomY)
+                solidPaint.color = Color.argb(198, 16, 23, 36)
                 canvas.drawRoundRect(rectF, minDim * 0.025f, minDim * 0.025f, solidPaint)
 
                 solidPaint.color = accent
                 canvas.drawRect(marginX, bottomY - 4f, w - marginX, bottomY, solidPaint)
 
-                textPaint.typeface = headlineTypeface
                 textPaint.color = Color.WHITE
-                textPaint.textSize = (cardH * 0.40f).coerceAtLeast(15f)
-                textPaint.textAlign = Paint.Align.LEFT
-                val fitted = ellipsize(project.headlineText, textPaint, w - marginX * 2.5f)
-                canvas.drawText(fitted, marginX + minDim * 0.03f, bottomY - cardH * 0.25f, textPaint)
+                canvas.save()
+                canvas.translate(marginX + minDim * 0.035f, topY + padV)
+                layout.draw(canvas)
+                canvas.restore()
             }
             LowerThirdStyle.BOLD_BANNER -> {
                 rectF.set(marginX, topY, w - marginX, bottomY)
                 solidPaint.color = primary
                 canvas.drawRoundRect(rectF, minDim * 0.018f, minDim * 0.018f, solidPaint)
 
-                textPaint.typeface = headlineTypeface
                 textPaint.color = Color.WHITE
-                textPaint.textSize = (cardH * 0.46f).coerceAtLeast(16f)
-                textPaint.textAlign = Paint.Align.CENTER
-                val fitted = ellipsize(project.headlineText.uppercase(), textPaint, w - marginX * 2.4f)
-                canvas.drawText(fitted, w / 2f, topY + cardH * 0.65f, textPaint)
+                canvas.save()
+                canvas.translate(marginX + minDim * 0.045f, topY + padV)
+                layout.draw(canvas)
+                canvas.restore()
             }
             LowerThirdStyle.DOCUMENTARY_SLATE -> {
-                rectF.set(marginX, topY + cardH * 0.15f, w - marginX, bottomY)
+                rectF.set(marginX, topY, w - marginX, bottomY)
                 solidPaint.color = Color.argb(215, 20, 20, 24)
                 canvas.drawRect(rectF, solidPaint)
                 solidPaint.color = accent
-                canvas.drawRect(marginX, topY + cardH * 0.15f, marginX + minDim * 0.012f, bottomY, solidPaint)
+                canvas.drawRect(marginX, topY, marginX + minDim * 0.012f, bottomY, solidPaint)
 
-                textPaint.typeface = bodyTypeface
                 textPaint.color = Color.WHITE
-                textPaint.textSize = (cardH * 0.36f).coerceAtLeast(14f)
-                textPaint.textAlign = Paint.Align.LEFT
-                val fitted = ellipsize(project.headlineText, textPaint, w - marginX * 2.6f)
-                canvas.drawText(fitted, marginX + minDim * 0.03f, bottomY - cardH * 0.26f, textPaint)
+                canvas.save()
+                canvas.translate(marginX + minDim * 0.035f, topY + padV)
+                layout.draw(canvas)
+                canvas.restore()
             }
             LowerThirdStyle.TICKER_ONLY -> {
-                // Only shows compact headline pill when ticker is active
-                val compactH = cardH * 0.55f
-                rectF.set(marginX, bottomY - compactH, w - marginX, bottomY)
+                rectF.set(marginX, topY, w - marginX, bottomY)
                 solidPaint.color = Color.argb(220, 10, 14, 22)
                 canvas.drawRoundRect(rectF, minDim * 0.015f, minDim * 0.015f, solidPaint)
-                textPaint.typeface = headlineTypeface
+
                 textPaint.color = Color.WHITE
-                textPaint.textSize = (compactH * 0.58f).coerceAtLeast(14f)
-                textPaint.textAlign = Paint.Align.LEFT
-                val fitted = ellipsize(project.headlineText.uppercase(), textPaint, w - marginX * 2.4f)
-                canvas.drawText(fitted, marginX + minDim * 0.025f, bottomY - compactH * 0.28f, textPaint)
+                canvas.save()
+                canvas.translate(marginX + minDim * 0.035f, topY + padV)
+                layout.draw(canvas)
+                canvas.restore()
             }
         }
     }
@@ -664,30 +728,29 @@ class NewsFrameRenderer(
         solidPaint.color = Color.rgb(10, 13, 20)
         canvas.drawRect(0f, top, w.toFloat(), h.toFloat(), solidPaint)
 
-        // Top hairline divider
         solidPaint.color = primary
         canvas.drawRect(0f, top, w.toFloat(), top + 3f, solidPaint)
 
-        // Left "NEWS" tag
-        val tagW = w * 0.15f
+        val badgeLabel = "LIVE"
+        textPaint.typeface = monoTypeface
+        textPaint.textSize = (tickerHeight * 0.45f).coerceAtLeast(10f)
+        textPaint.textAlign = Paint.Align.CENTER
+        val tagW = maxOf(w * 0.17f, textPaint.measureText(badgeLabel) + w * 0.05f)
+
         solidPaint.color = accent
         canvas.drawRect(0f, top, tagW, h.toFloat(), solidPaint)
 
-        textPaint.typeface = monoTypeface
         textPaint.color = Color.rgb(10, 13, 20)
-        textPaint.textSize = (tickerHeight * 0.48f).coerceAtLeast(11f)
-        textPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("LIVE", tagW / 2f, top + tickerHeight * 0.67f, textPaint)
+        canvas.drawText(badgeLabel, tagW / 2f, top + tickerHeight * 0.67f, textPaint)
 
-        // Scrolling ticker text
         val tickerStr = project.tickerText.ifBlank { "NEWS DESK LIVE COVERAGE • " }
-        textPaint.typeface = bodyTypeface
+        textPaint.typeface = resolveTypeface(tickerStr, bodyTypeface)
         textPaint.color = Color.WHITE
-        textPaint.textSize = (tickerHeight * 0.48f).coerceAtLeast(11f)
+        textPaint.textSize = (tickerHeight * 0.46f).coerceAtLeast(11f)
         textPaint.textAlign = Paint.Align.LEFT
 
         val unitW = textPaint.measureText(tickerStr).coerceAtLeast(100f)
-        val scrollPx = ((positionMs / 1000f) * (w * 0.16f)) % unitW
+        val scrollPx = ((positionMs / 1000f) * (w * 0.18f)) % unitW
 
         canvas.save()
         canvas.clipRect(tagW, top, w.toFloat(), h.toFloat())
@@ -708,8 +771,8 @@ class NewsFrameRenderer(
         accent: Int
     ) {
         val minDim = minOf(w, h).toFloat()
-        textPaint.typeface = headlineTypeface
-        textPaint.textSize = (minDim * 0.055f * item.scale).coerceIn(14f, 90f)
+        textPaint.typeface = resolveTypeface(item.text, headlineTypeface)
+        textPaint.textSize = (minDim * 0.052f * item.scale).coerceIn(14f, 84f)
         textPaint.textAlign = Paint.Align.CENTER
 
         val textW = textPaint.measureText(item.text)
@@ -735,7 +798,6 @@ class NewsFrameRenderer(
                 canvas.drawRoundRect(rectF, boxH * 0.2f, boxH * 0.2f, solidPaint)
             }
             OverlayStyle.CLEAN_SHADOW -> {
-                // No box, crisp drop shadow
                 textPaint.color = Color.argb(180, 0, 0, 0)
                 canvas.drawText(item.text, cx + 2f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
             }
@@ -743,15 +805,6 @@ class NewsFrameRenderer(
 
         textPaint.color = if (item.style == OverlayStyle.AMBER_TAG) Color.rgb(12, 15, 22) else item.textColorArgb.toInt()
         canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
-    }
-
-    private fun ellipsize(text: String, paint: Paint, maxWidth: Float): String {
-        if (paint.measureText(text) <= maxWidth) return text
-        var end = text.length
-        while (end > 3 && paint.measureText(text.substring(0, end) + "…") > maxWidth) {
-            end--
-        }
-        return text.substring(0, end.coerceAtLeast(1)) + "…"
     }
 
     private fun easeInOut(t: Float): Float {

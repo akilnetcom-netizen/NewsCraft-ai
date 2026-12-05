@@ -28,11 +28,20 @@ class BitmapLoader(private val context: Context) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    private val blurCache = object : LruCache<String, Bitmap>(10) {}
     private val gifMovieCache = object : LruCache<String, Movie>(4) {}
 
+    private var cachedRetrieverUri: String? = null
+    private var cachedRetriever: MediaMetadataRetriever? = null
+
+    @Synchronized
     fun clearCache() {
         bitmapCache.evictAll()
+        blurCache.evictAll()
         gifMovieCache.evictAll()
+        runCatching { cachedRetriever?.release() }
+        cachedRetriever = null
+        cachedRetrieverUri = null
     }
 
     fun loadLogoMovieIfGif(uriStr: String?): Movie? {
@@ -62,7 +71,7 @@ class BitmapLoader(private val context: Context) {
         targetMaxDim: Int = 720,
         videoTimeMs: Long = 0L
     ): Bitmap? {
-        val cacheKey = "$uriStr@$targetMaxDim@${videoTimeMs / 250L}"
+        val cacheKey = "$uriStr@$targetMaxDim@${videoTimeMs / 66L}"
         bitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
 
         val bmp = when {
@@ -75,6 +84,15 @@ class BitmapLoader(private val context: Context) {
             bitmapCache.put(cacheKey, bmp)
         }
         return bmp
+    }
+
+    fun loadBlurredBackdrop(uriStr: String, sourceBitmap: Bitmap): Bitmap {
+        blurCache.get(uriStr)?.let { if (!it.isRecycled) return it }
+        val tinyW = 28
+        val tinyH = ((28f * sourceBitmap.height) / sourceBitmap.width.coerceAtLeast(1)).toInt().coerceIn(16, 48)
+        val tiny = Bitmap.createScaledBitmap(sourceBitmap, tinyW, tinyH, true)
+        blurCache.put(uriStr, tiny)
+        return tiny
     }
 
     fun loadDefaultLogoBitmap(customUri: String?, targetSize: Int = 256): Bitmap? {
@@ -139,10 +157,17 @@ class BitmapLoader(private val context: Context) {
         }.getOrNull()
     }
 
+    @Synchronized
     private fun decodeVideoFrame(uriStr: String, targetMaxDim: Int, timeMs: Long): Bitmap? {
-        val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, Uri.parse(uriStr))
+            if (cachedRetrieverUri != uriStr || cachedRetriever == null) {
+                runCatching { cachedRetriever?.release() }
+                cachedRetriever = MediaMetadataRetriever().apply {
+                    setDataSource(context, Uri.parse(uriStr))
+                }
+                cachedRetrieverUri = uriStr
+            }
+            val retriever = cachedRetriever ?: return null
             val raw = retriever.getFrameAtTime(
                 timeMs.coerceAtLeast(0L) * 1000L,
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC
@@ -150,8 +175,6 @@ class BitmapLoader(private val context: Context) {
             raw?.let { scaleDownIfNeeded(it, targetMaxDim) }
         } catch (_: Throwable) {
             null
-        } finally {
-            runCatching { retriever.release() }
         }
     }
 
@@ -208,8 +231,9 @@ class BitmapLoader(private val context: Context) {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
-            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 0L
+            dur
         } catch (_: Throwable) {
             0L
         } finally {

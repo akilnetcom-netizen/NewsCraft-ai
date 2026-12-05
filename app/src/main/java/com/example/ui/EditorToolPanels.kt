@@ -1,12 +1,16 @@
 package com.example.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,6 +37,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
@@ -71,6 +76,7 @@ import com.example.engine.BgmPresetCatalog
 import com.example.model.AspectRatioOption
 import com.example.model.ClipType
 import com.example.model.ExportResolution
+import com.example.model.FitMode
 import com.example.model.LogoPosition
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
@@ -103,6 +109,7 @@ fun ClipsToolPanel(
     onAutoAnimateAll: () -> Unit,
     onMoveClip: (Int, Int) -> Unit,
     onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
+    onApplyFitModeAll: (FitMode) -> Unit,
     onSplitClip: (String) -> Unit,
     onDuplicateClip: (String) -> Unit,
     onDeleteClip: (String) -> Unit
@@ -160,7 +167,6 @@ fun ClipsToolPanel(
         }
 
         if (selectedClip != null) {
-            // Quick mobile clip actions bar (Move Left/Right, Split, Duplicate, Delete)
             Surface(
                 color = StudioSurfaceElevated,
                 shape = RoundedCornerShape(12.dp),
@@ -197,6 +203,25 @@ fun ClipsToolPanel(
                 }
             }
 
+            // Frame Fit Mode: Fill Frame vs Blur Backdrop (great for screenshots in 9:16 or 16:9!)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FitMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = selectedClip.fitMode == mode,
+                        onClick = { onUpdateClip(selectedClip.id) { it.copy(fitMode = mode) } },
+                        label = { Text(mode.label) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                TextButton(onClick = { onApplyFitModeAll(selectedClip.fitMode) }) {
+                    Text("All", color = BroadcastCyan)
+                }
+            }
+
             // Duration slider
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -219,7 +244,6 @@ fun ClipsToolPanel(
                 colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson)
             )
 
-            // 10 Auto Photo Animations
             if (selectedClip.type == ClipType.PHOTO) {
                 Text("Auto Photo Animation (10 Presets)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,7 +272,6 @@ fun ClipsToolPanel(
                 }
             }
 
-            // 10 Broadcast Transitions
             Text("Transition to Next Clip (10 Presets)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(NewsTransition.entries) { trans ->
@@ -276,9 +299,11 @@ fun AudioToolPanel(
     onToggleRecordVoiceover: () -> Unit,
     onClearVoiceover: () -> Unit,
     onFitClipsToVoiceover: () -> Unit,
+    onUpdateScript: (String) -> Unit,
+    onSendScriptToTicker: () -> Unit,
     onUploadBgm: () -> Unit,
     onSelectBgmPreset: (String?) -> Unit,
-    onUpdateVolumes: (Float, Float, Boolean) -> Unit
+    onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -287,6 +312,54 @@ fun AudioToolPanel(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Teleprompter & Newspaper Script Card
+        Surface(
+            color = StudioSurfaceElevated,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, StudioOutline)
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("News Script & Teleprompter", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                OutlinedTextField(
+                    value = project.scriptText,
+                    onValueChange = onUpdateScript,
+                    label = { Text("Paste newspaper script here to read while recording...") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isRecording && project.scriptText.isNotBlank()) {
+                    val inf = rememberInfiniteTransition(label = "teleprompter")
+                    val pulse by inf.animateFloat(
+                        initialValue = 0.7f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(600, easing = LinearEasing)),
+                        label = "rec_pulse"
+                    )
+                    Surface(
+                        color = StudioBlack,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, NewsCrimson.copy(alpha = pulse))
+                    ) {
+                        Text(
+                            text = project.scriptText,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = BreakingAmber,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                if (project.scriptText.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onSendScriptToTicker,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Copy Script to Headline & Ticker", color = BroadcastCyan)
+                    }
+                }
+            }
+        }
+
         // Voiceover Section
         Surface(
             color = StudioSurfaceElevated,
@@ -372,14 +445,36 @@ fun AudioToolPanel(
                 Text("Voiceover Volume: ${(project.audio.voiceoverVolume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 Slider(
                     value = project.audio.voiceoverVolume,
-                    onValueChange = { onUpdateVolumes(it, project.audio.bgmVolume, project.audio.autoDucking) },
+                    onValueChange = {
+                        onUpdateAudioOptions(
+                            it, project.audio.bgmVolume, project.audio.autoDucking,
+                            project.audio.voiceBoost, project.audio.sfxOnTransitions
+                        )
+                    },
                     valueRange = 0f..1.5f,
                     colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Voice Clarity Boost (Broadcast EQ)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    Switch(
+                        checked = project.audio.voiceBoost,
+                        onCheckedChange = {
+                            onUpdateAudioOptions(
+                                project.audio.voiceoverVolume, project.audio.bgmVolume, project.audio.autoDucking,
+                                it, project.audio.sfxOnTransitions
+                            )
+                        }
+                    )
+                }
             }
         }
 
-        // Background Music Section
+        // Background Music & Transition SFX Section
         Surface(
             color = StudioSurfaceElevated,
             shape = RoundedCornerShape(14.dp),
@@ -389,7 +484,7 @@ fun AudioToolPanel(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.MusicNote, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Background Music (BGM)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    Text("Background Music & SFX", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                 }
 
                 Button(
@@ -434,7 +529,12 @@ fun AudioToolPanel(
                 Text("BGM Volume: ${(project.audio.bgmVolume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 Slider(
                     value = project.audio.bgmVolume,
-                    onValueChange = { onUpdateVolumes(project.audio.voiceoverVolume, it, project.audio.autoDucking) },
+                    onValueChange = {
+                        onUpdateAudioOptions(
+                            project.audio.voiceoverVolume, it, project.audio.autoDucking,
+                            project.audio.voiceBoost, project.audio.sfxOnTransitions
+                        )
+                    },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(thumbColor = BreakingAmber, activeTrackColor = BreakingAmber)
                 )
@@ -446,11 +546,36 @@ fun AudioToolPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Auto-Duck BGM on Voiceover", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                        Text("Lowers music automatically so news narration stays clear", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text("Lowers music while anchor speaks", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                     Switch(
                         checked = project.audio.autoDucking,
-                        onCheckedChange = { onUpdateVolumes(project.audio.voiceoverVolume, project.audio.bgmVolume, it) }
+                        onCheckedChange = {
+                            onUpdateAudioOptions(
+                                project.audio.voiceoverVolume, project.audio.bgmVolume, it,
+                                project.audio.voiceBoost, project.audio.sfxOnTransitions
+                            )
+                        }
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("News Swoosh SFX on Transitions", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text("Adds crisp broadcast whoosh at clip cuts", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    }
+                    Switch(
+                        checked = project.audio.sfxOnTransitions,
+                        onCheckedChange = {
+                            onUpdateAudioOptions(
+                                project.audio.voiceoverVolume, project.audio.bgmVolume, project.audio.autoDucking,
+                                project.audio.voiceBoost, it
+                            )
+                        }
                     )
                 }
             }
@@ -465,6 +590,7 @@ fun TextToolPanel(
         headline: String,
         subHeadline: String,
         ticker: String,
+        sourceCredit: String,
         badgeLabel: String,
         showLiveBadge: Boolean,
         showLowerThird: Boolean,
@@ -487,12 +613,13 @@ fun TextToolPanel(
             value = project.headlineText,
             onValueChange = {
                 onUpdateNewsText(
-                    it, project.subHeadlineText, project.tickerText, project.liveBadgeLabel,
-                    project.showLiveBadge, project.showLowerThird, project.showTicker, project.lowerThirdStyle
+                    it, project.subHeadlineText, project.tickerText, project.sourceCredit,
+                    project.liveBadgeLabel, project.showLiveBadge, project.showLowerThird,
+                    project.showTicker, project.lowerThirdStyle
                 )
             },
-            label = { Text("Main News Headline") },
-            singleLine = true,
+            label = { Text("Main News Headline (English / বাংলা)") },
+            maxLines = 2,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("headline_input")
@@ -502,8 +629,9 @@ fun TextToolPanel(
             value = project.subHeadlineText,
             onValueChange = {
                 onUpdateNewsText(
-                    project.headlineText, it, project.tickerText, project.liveBadgeLabel,
-                    project.showLiveBadge, project.showLowerThird, project.showTicker, project.lowerThirdStyle
+                    project.headlineText, it, project.tickerText, project.sourceCredit,
+                    project.liveBadgeLabel, project.showLiveBadge, project.showLowerThird,
+                    project.showTicker, project.lowerThirdStyle
                 )
             },
             label = { Text("Sub-Headline / Reporter Desk") },
@@ -515,14 +643,45 @@ fun TextToolPanel(
             value = project.tickerText,
             onValueChange = {
                 onUpdateNewsText(
-                    project.headlineText, project.subHeadlineText, it, project.liveBadgeLabel,
-                    project.showLiveBadge, project.showLowerThird, project.showTicker, project.lowerThirdStyle
+                    project.headlineText, project.subHeadlineText, it, project.sourceCredit,
+                    project.liveBadgeLabel, project.showLiveBadge, project.showLowerThird,
+                    project.showTicker, project.lowerThirdStyle
                 )
             },
             label = { Text("Scrolling Bottom Ticker") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+
+        OutlinedTextField(
+            value = project.sourceCredit,
+            onValueChange = {
+                onUpdateNewsText(
+                    project.headlineText, project.subHeadlineText, project.tickerText, it,
+                    project.liveBadgeLabel, project.showLiveBadge, project.showLowerThird,
+                    project.showTicker, project.lowerThirdStyle
+                )
+            },
+            label = { Text("Photo/Video Source Credit (e.g. সূত্র: সংবাদ ডেস্ক)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Text("Live Badge Tag", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("BREAKING", "LIVE", "EXCLUSIVE", "NEWS REEL", "সরাসরি")) { tag ->
+                FilterChip(
+                    selected = project.liveBadgeLabel == tag,
+                    onClick = {
+                        onUpdateNewsText(
+                            project.headlineText, project.subHeadlineText, project.tickerText, project.sourceCredit,
+                            tag, true, project.showLowerThird, project.showTicker, project.lowerThirdStyle
+                        )
+                    },
+                    label = { Text(tag) }
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -534,8 +693,8 @@ fun TextToolPanel(
                 checked = project.showLowerThird,
                 onCheckedChange = {
                     onUpdateNewsText(
-                        project.headlineText, project.subHeadlineText, project.tickerText, project.liveBadgeLabel,
-                        project.showLiveBadge, it, project.showTicker, project.lowerThirdStyle
+                        project.headlineText, project.subHeadlineText, project.tickerText, project.sourceCredit,
+                        project.liveBadgeLabel, project.showLiveBadge, it, project.showTicker, project.lowerThirdStyle
                     )
                 }
             )
@@ -551,8 +710,8 @@ fun TextToolPanel(
                 checked = project.showTicker && project.showLiveBadge,
                 onCheckedChange = {
                     onUpdateNewsText(
-                        project.headlineText, project.subHeadlineText, project.tickerText, project.liveBadgeLabel,
-                        it, project.showLowerThird, it, project.lowerThirdStyle
+                        project.headlineText, project.subHeadlineText, project.tickerText, project.sourceCredit,
+                        project.liveBadgeLabel, it, project.showLowerThird, it, project.lowerThirdStyle
                     )
                 }
             )
@@ -565,8 +724,8 @@ fun TextToolPanel(
                     selected = project.lowerThirdStyle == style,
                     onClick = {
                         onUpdateNewsText(
-                            project.headlineText, project.subHeadlineText, project.tickerText, project.liveBadgeLabel,
-                            project.showLiveBadge, project.showLowerThird, project.showTicker, style
+                            project.headlineText, project.subHeadlineText, project.tickerText, project.sourceCredit,
+                            project.liveBadgeLabel, project.showLiveBadge, project.showLowerThird, project.showTicker, style
                         )
                     },
                     label = { Text(style.label) }
@@ -623,7 +782,7 @@ fun TextToolPanel(
                     OutlinedTextField(
                         value = overlayText,
                         onValueChange = { overlayText = it },
-                        label = { Text("Overlay Caption (e.g. Dhaka Bureau)") },
+                        label = { Text("Overlay Caption (e.g. Dhaka Bureau / ঢাকা)") },
                         singleLine = true
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -699,6 +858,7 @@ fun LogoGifToolPanel(
     onToggleLogo: (Boolean) -> Unit,
     onPickCustomLogoOrGif: () -> Unit,
     onResetDefaultLogo: () -> Unit,
+    onSetChannelTag: (String) -> Unit,
     onSetPosition: (LogoPosition) -> Unit,
     onSetSize: (Float) -> Unit,
     onSetOpacity: (Float) -> Unit,
@@ -746,6 +906,14 @@ fun LogoGifToolPanel(
                 Text("Use Default Logo", maxLines = 1)
             }
         }
+
+        OutlinedTextField(
+            value = logo.channelTag,
+            onValueChange = onSetChannelTag,
+            label = { Text("Channel Name Tag (Optional, e.g. 24 NEWS)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Text("Corner Position", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -801,6 +969,7 @@ fun LogoGifToolPanel(
 fun FilterToolPanel(
     selectedClip: MediaClip?,
     onSelectFilterForClip: (NewsFilter) -> Unit,
+    onUpdateTone: (brightness: Float, contrast: Float) -> Unit,
     onApplyFilterToAll: (NewsFilter) -> Unit
 ) {
     Column(
@@ -825,6 +994,18 @@ fun FilterToolPanel(
             }
         }
         if (selectedClip != null) {
+            Text("Brightness: ${(selectedClip.brightness * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Slider(
+                value = selectedClip.brightness,
+                onValueChange = { onUpdateTone(it, selectedClip.contrast) },
+                valueRange = -0.5f..0.5f
+            )
+            Text("Contrast: ${(selectedClip.contrast * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Slider(
+                value = selectedClip.contrast,
+                onValueChange = { onUpdateTone(selectedClip.brightness, it) },
+                valueRange = 0.7f..1.4f
+            )
             OutlinedButton(
                 onClick = { onApplyFilterToAll(selectedClip.filter) },
                 modifier = Modifier.fillMaxWidth(),
@@ -843,6 +1024,7 @@ fun ExportModalDialog(
     onStartExport: (ExportResolution) -> Unit,
     onCancelExport: () -> Unit,
     onDismiss: () -> Unit,
+    onPlayVideo: (android.net.Uri?, java.io.File) -> Unit,
     onShareVideo: (android.net.Uri?, java.io.File) -> Unit
 ) {
     var chosenResolution by remember(defaultResolution) { mutableStateOf(defaultResolution) }
@@ -925,7 +1107,7 @@ fun ExportModalDialog(
                     }
                 }
                 is ExportUiState.Success -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldReady)
                             Spacer(Modifier.width(8.dp))
@@ -940,6 +1122,15 @@ fun ExportModalDialog(
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
+                        OutlinedButton(
+                            onClick = { onPlayVideo(exportState.result.galleryUri, exportState.result.cacheFile) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Play Exported Video")
+                        }
                     }
                 }
                 is ExportUiState.Error -> {

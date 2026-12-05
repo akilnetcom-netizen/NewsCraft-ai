@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.ClipType
+import com.example.model.FitMode
 import com.example.model.LogoConfig
 import com.example.model.LogoPosition
 import com.example.model.LowerThirdStyle
@@ -114,6 +115,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             put("headlineText", p.headlineText)
             put("subHeadlineText", p.subHeadlineText)
             put("tickerText", p.tickerText)
+            put("sourceCredit", p.sourceCredit)
+            put("scriptText", p.scriptText)
             put("showLowerThird", p.showLowerThird)
             put("showTicker", p.showTicker)
             put("updatedAtMs", p.updatedAtMs)
@@ -129,9 +132,12 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("sourceDurationMs", c.sourceDurationMs)
                         put("trimStartMs", c.trimStartMs)
                         put("trimEndMs", c.trimEndMs)
+                        put("fitMode", c.fitMode.name)
                         put("motionPreset", c.motionPreset.name)
                         put("transitionOut", c.transitionOut.name)
                         put("filter", c.filter.name)
+                        put("brightness", c.brightness.toDouble())
+                        put("contrast", c.contrast.toDouble())
                         put("volume", c.volume.toDouble())
                         put("speed", c.speed.toDouble())
                     })
@@ -159,16 +165,19 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                 put("voiceoverName", p.audio.voiceoverName)
                 put("voiceoverVolume", p.audio.voiceoverVolume.toDouble())
                 put("voiceoverDurationMs", p.audio.voiceoverDurationMs)
+                put("voiceBoost", p.audio.voiceBoost)
                 put("bgmUri", p.audio.bgmUri ?: "")
                 put("bgmName", p.audio.bgmName)
                 put("bgmPresetId", p.audio.bgmPresetId ?: "")
                 put("bgmVolume", p.audio.bgmVolume.toDouble())
                 put("autoDucking", p.audio.autoDucking)
+                put("sfxOnTransitions", p.audio.sfxOnTransitions)
             })
 
             put("logo", JSONObject().apply {
                 put("enabled", p.logo.enabled)
                 put("customUri", p.logo.customUri ?: "")
+                put("channelTag", p.logo.channelTag)
                 put("position", p.logo.position.name)
                 put("sizePercent", p.logo.sizePercent.toDouble())
                 put("opacity", p.logo.opacity.toDouble())
@@ -194,9 +203,12 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         sourceDurationMs = o.optLong("sourceDurationMs", 4000L),
                         trimStartMs = o.optLong("trimStartMs", 0L),
                         trimEndMs = o.optLong("trimEndMs", 4000L),
+                        fitMode = enumOrDefault(o.optString("fitMode"), FitMode.CROP_FILL),
                         motionPreset = enumOrDefault(o.optString("motionPreset"), PhotoMotionPreset.ZOOM_IN),
                         transitionOut = enumOrDefault(o.optString("transitionOut"), NewsTransition.FLASH_WHITE),
                         filter = enumOrDefault(o.optString("filter"), NewsFilter.BROADCAST_CRISP),
+                        brightness = o.optDouble("brightness", 0.0).toFloat(),
+                        contrast = o.optDouble("contrast", 1.0).toFloat(),
                         volume = o.optDouble("volume", 0.4).toFloat(),
                         speed = o.optDouble("speed", 1.0).toFloat()
                     )
@@ -230,17 +242,20 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             voiceoverName = audioObj.optString("voiceoverName", ""),
             voiceoverVolume = audioObj.optDouble("voiceoverVolume", 1.0).toFloat(),
             voiceoverDurationMs = audioObj.optLong("voiceoverDurationMs", 0L),
+            voiceBoost = audioObj.optBoolean("voiceBoost", true),
             bgmUri = audioObj.optString("bgmUri").ifBlank { null },
             bgmName = audioObj.optString("bgmName", ""),
             bgmPresetId = audioObj.optString("bgmPresetId").ifBlank { null },
             bgmVolume = audioObj.optDouble("bgmVolume", 0.28).toFloat(),
-            autoDucking = audioObj.optBoolean("autoDucking", true)
+            autoDucking = audioObj.optBoolean("autoDucking", true),
+            sfxOnTransitions = audioObj.optBoolean("sfxOnTransitions", true)
         )
 
         val logoObj = root.optJSONObject("logo") ?: JSONObject()
         val logo = LogoConfig(
             enabled = logoObj.optBoolean("enabled", true),
             customUri = logoObj.optString("customUri").ifBlank { null },
+            channelTag = logoObj.optString("channelTag", ""),
             position = enumOrDefault(logoObj.optString("position"), LogoPosition.TOP_RIGHT),
             sizePercent = logoObj.optDouble("sizePercent", 0.13).toFloat(),
             opacity = logoObj.optDouble("opacity", 0.92).toFloat(),
@@ -260,6 +275,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             headlineText = root.optString("headlineText", "BREAKING NEWS"),
             subHeadlineText = root.optString("subHeadlineText", ""),
             tickerText = root.optString("tickerText", ""),
+            sourceCredit = root.optString("sourceCredit", ""),
+            scriptText = root.optString("scriptText", ""),
             showLowerThird = root.optBoolean("showLowerThird", true),
             showTicker = root.optBoolean("showTicker", true),
             clips = clips,

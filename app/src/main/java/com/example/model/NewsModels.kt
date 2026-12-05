@@ -28,6 +28,11 @@ enum class ClipType {
     VIDEO
 }
 
+enum class FitMode(val label: String) {
+    CROP_FILL("Fill Frame"),
+    BLUR_FIT("Blur Backdrop")
+}
+
 /**
  * 10 automatic photo motion animations designed to keep news viewers engaged.
  */
@@ -101,9 +106,12 @@ data class MediaClip(
     val sourceDurationMs: Long = 4000L,
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = 4000L,
+    val fitMode: FitMode = FitMode.CROP_FILL,
     val motionPreset: PhotoMotionPreset = PhotoMotionPreset.ZOOM_IN,
     val transitionOut: NewsTransition = NewsTransition.FLASH_WHITE,
     val filter: NewsFilter = NewsFilter.BROADCAST_CRISP,
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
     val volume: Float = 0.4f,
     val speed: Float = 1.0f
 )
@@ -123,6 +131,7 @@ data class TextOverlayItem(
 data class LogoConfig(
     val enabled: Boolean = true,
     val customUri: String? = null,
+    val channelTag: String = "",
     val position: LogoPosition = LogoPosition.TOP_RIGHT,
     val sizePercent: Float = 0.13f,
     val opacity: Float = 0.92f,
@@ -134,11 +143,13 @@ data class AudioConfig(
     val voiceoverName: String = "",
     val voiceoverVolume: Float = 1.0f,
     val voiceoverDurationMs: Long = 0L,
+    val voiceBoost: Boolean = true,
     val bgmUri: String? = null,
     val bgmName: String = "",
-    val bgmPresetId: String? = null, // Optional built-in news bed
+    val bgmPresetId: String? = null,
     val bgmVolume: Float = 0.28f,
-    val autoDucking: Boolean = true
+    val autoDucking: Boolean = true,
+    val sfxOnTransitions: Boolean = true
 )
 
 data class NewsTemplate(
@@ -173,6 +184,8 @@ data class NewsProject(
     val headlineText: String = "BREAKING NEWS: MAJOR DEVELOPMENT REPORTED LIVE",
     val subHeadlineText: String = "Exclusive visual report • Field Desk",
     val tickerText: String = "STAY TUNED FOR FULL COVERAGE • REPORT COMPILED BY NEWS DESK • SUBSCRIBE FOR LIVE UPDATES • ",
+    val sourceCredit: String = "",
+    val scriptText: String = "",
     val showLowerThird: Boolean = true,
     val showTicker: Boolean = true,
     val clips: List<MediaClip> = emptyList(),

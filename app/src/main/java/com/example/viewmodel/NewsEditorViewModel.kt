@@ -21,6 +21,7 @@ import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.ClipType
 import com.example.model.ExportResolution
+import com.example.model.FitMode
 import com.example.model.LogoConfig
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
@@ -102,6 +103,14 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private val _exportState = MutableStateFlow<ExportUiState>(ExportUiState.Idle)
     val exportState: StateFlow<ExportUiState> = _exportState.asStateFlow()
 
+    // Undo / Redo Stacks (bounded to 20 snapshots for 1GB-2GB RAM safety)
+    private val undoStack = ArrayDeque<NewsProject>()
+    private val redoStack = ArrayDeque<NewsProject>()
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    private val _canRedo = MutableStateFlow(false)
+    val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
+
     private var playbackJob: Job? = null
     private var recordingTimerJob: Job? = null
     private var exportJob: Job? = null
@@ -126,6 +135,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startNewProjectFromTemplate(template: NewsTemplate, includeSampleMedia: Boolean = false) {
         pause()
+        clearHistory()
         val base = createDefaultProject(template)
         val clips = if (includeSampleMedia) buildSampleClips(template) else emptyList()
         val updated = base.copy(clips = clips)
@@ -143,6 +153,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun openProject(project: NewsProject) {
         pause()
+        clearHistory()
         _currentProject.value = project
         _selectedClipId.value = project.clips.firstOrNull()?.id
         _playheadMs.value = 0L
@@ -160,6 +171,35 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun selectClip(clipId: String?) {
         _selectedClipId.value = clipId
+    }
+
+    fun undo() {
+        if (undoStack.isEmpty()) return
+        val prev = undoStack.removeLast()
+        redoStack.addLast(_currentProject.value)
+        _currentProject.value = prev
+        syncHistoryFlags()
+        scheduleAutoSave(prev)
+    }
+
+    fun redo() {
+        if (redoStack.isEmpty()) return
+        val next = redoStack.removeLast()
+        undoStack.addLast(_currentProject.value)
+        _currentProject.value = next
+        syncHistoryFlags()
+        scheduleAutoSave(next)
+    }
+
+    private fun clearHistory() {
+        undoStack.clear()
+        redoStack.clear()
+        syncHistoryFlags()
+    }
+
+    private fun syncHistoryFlags() {
+        _canUndo.value = undoStack.isNotEmpty()
+        _canRedo.value = redoStack.isNotEmpty()
     }
 
     private fun buildSampleClips(template: NewsTemplate): List<MediaClip> {
@@ -247,9 +287,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         updateProject(_currentProject.value.copy(clips = list))
     }
 
-    fun updateClip(clipId: String, transform: (MediaClip) -> MediaClip) {
+    fun updateClip(clipId: String, recordUndo: Boolean = true, transform: (MediaClip) -> MediaClip) {
         val updated = _currentProject.value.clips.map { if (it.id == clipId) transform(it) else it }
-        updateProject(_currentProject.value.copy(clips = updated))
+        updateProject(_currentProject.value.copy(clips = updated), recordUndo = recordUndo)
     }
 
     fun duplicateClip(clipId: String) {
@@ -301,6 +341,11 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 transitionOut = transitions[idx % transitions.size]
             )
         }
+        updateProject(_currentProject.value.copy(clips = updated))
+    }
+
+    fun applyFitModeToAll(mode: FitMode) {
+        val updated = _currentProject.value.clips.map { it.copy(fitMode = mode) }
         updateProject(_currentProject.value.copy(clips = updated))
     }
 
@@ -360,6 +405,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         headline: String = _currentProject.value.headlineText,
         subHeadline: String = _currentProject.value.subHeadlineText,
         ticker: String = _currentProject.value.tickerText,
+        sourceCredit: String = _currentProject.value.sourceCredit,
         liveBadgeLabel: String = _currentProject.value.liveBadgeLabel,
         showLiveBadge: Boolean = _currentProject.value.showLiveBadge,
         showLowerThird: Boolean = _currentProject.value.showLowerThird,
@@ -372,11 +418,32 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 headlineText = headline,
                 subHeadlineText = subHeadline,
                 tickerText = ticker,
+                sourceCredit = sourceCredit,
                 liveBadgeLabel = liveBadgeLabel,
                 showLiveBadge = showLiveBadge,
                 showLowerThird = showLowerThird,
                 showTicker = showTicker,
                 lowerThirdStyle = lowerThirdStyle
+            ),
+            recordUndo = false
+        )
+    }
+
+    fun updateScriptText(script: String) {
+        updateProject(_currentProject.value.copy(scriptText = script), recordUndo = false)
+    }
+
+    fun sendScriptToTickerAndHeadline() {
+        val raw = _currentProject.value.scriptText.trim()
+        if (raw.isBlank()) return
+        val firstSentence = raw.split(Regex("[.।!?\\n]")).firstOrNull { it.isNotBlank() }?.trim() ?: raw
+        val tickerStr = raw.replace('\n', ' ').trim() + " • "
+        updateProject(
+            _currentProject.value.copy(
+                headlineText = firstSentence.take(90),
+                tickerText = tickerStr,
+                showLowerThird = true,
+                showTicker = true
             )
         )
     }
@@ -459,10 +526,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    fun updateAudioVolumes(
+    fun updateAudioOptions(
         voiceoverVolume: Float = _currentProject.value.audio.voiceoverVolume,
         bgmVolume: Float = _currentProject.value.audio.bgmVolume,
-        autoDucking: Boolean = _currentProject.value.audio.autoDucking
+        autoDucking: Boolean = _currentProject.value.audio.autoDucking,
+        voiceBoost: Boolean = _currentProject.value.audio.voiceBoost,
+        sfxOnTransitions: Boolean = _currentProject.value.audio.sfxOnTransitions
     ) {
         val p = _currentProject.value
         updateProject(
@@ -470,9 +539,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 audio = p.audio.copy(
                     voiceoverVolume = voiceoverVolume,
                     bgmVolume = bgmVolume,
-                    autoDucking = autoDucking
+                    autoDucking = autoDucking,
+                    voiceBoost = voiceBoost,
+                    sfxOnTransitions = sfxOnTransitions
                 )
-            )
+            ),
+            recordUndo = false
         )
     }
 
@@ -510,9 +582,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    fun updateLogoConfig(transform: (LogoConfig) -> LogoConfig) {
+    fun updateLogoConfig(recordUndo: Boolean = true, transform: (LogoConfig) -> LogoConfig) {
         val updatedLogo = transform(_currentProject.value.logo)
-        updateProject(_currentProject.value.copy(logo = updatedLogo))
+        updateProject(_currentProject.value.copy(logo = updatedLogo), recordUndo = recordUndo)
     }
 
     fun setCustomLogoUri(uri: Uri) {
@@ -605,7 +677,13 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         _exportState.value = ExportUiState.Idle
     }
 
-    private fun updateProject(updated: NewsProject) {
+    private fun updateProject(updated: NewsProject, recordUndo: Boolean = true) {
+        if (recordUndo && updated != _currentProject.value) {
+            undoStack.addLast(_currentProject.value)
+            if (undoStack.size > 20) undoStack.removeFirst()
+            redoStack.clear()
+            syncHistoryFlags()
+        }
         _currentProject.value = updated
         scheduleAutoSave(updated)
     }

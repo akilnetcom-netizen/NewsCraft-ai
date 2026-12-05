@@ -33,9 +33,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.GraphicEq
@@ -82,6 +83,7 @@ import com.example.data.StudioSettings
 import com.example.engine.BitmapLoader
 import com.example.engine.NewsFrameRenderer
 import com.example.model.AspectRatioOption
+import com.example.model.FitMode
 import com.example.model.MediaClip
 import com.example.model.NewsProject
 import com.example.model.NewsTemplate
@@ -107,6 +109,8 @@ fun EditorScreen(
     activeTab: EditorToolTab,
     isPlaying: Boolean,
     playheadMs: Long,
+    canUndo: Boolean,
+    canRedo: Boolean,
     isRecordingVoiceover: Boolean,
     recordingSeconds: Int,
     exportState: ExportUiState,
@@ -114,6 +118,8 @@ fun EditorScreen(
     bitmapLoader: BitmapLoader,
     frameRenderer: NewsFrameRenderer,
     onBack: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onSelectTab: (EditorToolTab) -> Unit,
     onSelectClip: (String) -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -123,6 +129,7 @@ fun EditorScreen(
     onAutoAnimateAll: () -> Unit,
     onMoveClip: (Int, Int) -> Unit,
     onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
+    onApplyFitModeAll: (FitMode) -> Unit,
     onSplitClip: (String) -> Unit,
     onDuplicateClip: (String) -> Unit,
     onDeleteClip: (String) -> Unit,
@@ -130,11 +137,13 @@ fun EditorScreen(
     onToggleRecordVoiceover: () -> Unit,
     onClearVoiceover: () -> Unit,
     onFitClipsToVoiceover: () -> Unit,
+    onUpdateScript: (String) -> Unit,
+    onSendScriptToTicker: () -> Unit,
     onUploadBgm: () -> Unit,
     onSelectBgmPreset: (String?) -> Unit,
-    onUpdateAudioVolumes: (Float, Float, Boolean) -> Unit,
+    onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit,
     onUpdateNewsText: (
-        String, String, String, String, Boolean, Boolean, Boolean, com.example.model.LowerThirdStyle
+        String, String, String, String, String, Boolean, Boolean, Boolean, com.example.model.LowerThirdStyle
     ) -> Unit,
     onAddOverlay: (String, com.example.model.OverlayStyle) -> Unit,
     onRemoveOverlay: (String) -> Unit,
@@ -143,6 +152,7 @@ fun EditorScreen(
     onToggleLogo: (Boolean) -> Unit,
     onPickCustomLogoOrGif: () -> Unit,
     onResetDefaultLogo: () -> Unit,
+    onSetChannelTag: (String) -> Unit,
     onSetLogoPosition: (com.example.model.LogoPosition) -> Unit,
     onSetLogoSize: (Float) -> Unit,
     onSetLogoOpacity: (Float) -> Unit,
@@ -153,6 +163,7 @@ fun EditorScreen(
     onStartExport: (com.example.model.ExportResolution) -> Unit,
     onCancelExport: () -> Unit,
     onDismissExport: () -> Unit,
+    onPlayVideo: (android.net.Uri?, java.io.File) -> Unit,
     onShareVideo: (android.net.Uri?, java.io.File) -> Unit
 ) {
     var showExportDialog by remember { mutableStateOf(false) }
@@ -170,12 +181,12 @@ fun EditorScreen(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
-        // 1. Compact InShot-style Top Header
+        // 1. Compact InShot-style Top Header with Undo / Redo & Export
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(StudioSurface)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -199,26 +210,19 @@ fun EditorScreen(
                 }
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Surface(
-                    color = StudioSurfaceElevated,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            val next = when (project.aspectRatio) {
-                                AspectRatioOption.RATIO_16_9 -> AspectRatioOption.RATIO_9_16
-                                AspectRatioOption.RATIO_9_16 -> AspectRatioOption.RATIO_1_1
-                                AspectRatioOption.RATIO_1_1 -> AspectRatioOption.RATIO_16_9
-                            }
-                            onChangeAspectRatio(next)
-                        }
-                ) {
-                    Text(
-                        text = project.aspectRatio.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = BroadcastCyan,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                IconButton(onClick = onUndo, enabled = canUndo) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Undo,
+                        contentDescription = "Undo",
+                        tint = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.35f)
+                    )
+                }
+                IconButton(onClick = onRedo, enabled = canRedo) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Redo,
+                        contentDescription = "Redo",
+                        tint = if (canRedo) TextPrimary else TextSecondary.copy(alpha = 0.35f)
                     )
                 }
 
@@ -229,13 +233,13 @@ fun EditorScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("export_button")
                 ) {
                     Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text("EXPORT", style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -358,7 +362,6 @@ fun EditorScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 item {
-                    // Quick Add Media Button on Timeline
                     Surface(
                         color = NewsCrimson,
                         shape = RoundedCornerShape(10.dp),
@@ -413,7 +416,6 @@ fun EditorScreen(
 
                         if (idx < project.clips.lastIndex) {
                             Spacer(Modifier.width(4.dp))
-                            // Transition chip between clips
                             Surface(
                                 color = StudioSurfaceHighest,
                                 shape = CircleShape,
@@ -440,7 +442,6 @@ fun EditorScreen(
                 }
             }
 
-            // Compact Audio Track Status Bar (tappable to jump to Audio Mixer)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -456,7 +457,7 @@ fun EditorScreen(
                     Icon(Icons.Default.GraphicEq, contentDescription = null, tint = BroadcastCyan, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = if (project.audio.voiceoverUri != null) "VO: ${project.audio.voiceoverName}" else "Tap to add Voiceover",
+                        text = if (project.audio.voiceoverUri != null) "VO: ${project.audio.voiceoverName}" else "Tap for Voiceover & Teleprompter",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (project.audio.voiceoverUri != null) BroadcastCyan else TextSecondary,
                         maxLines = 1,
@@ -498,6 +499,7 @@ fun EditorScreen(
                     onAutoAnimateAll = onAutoAnimateAll,
                     onMoveClip = onMoveClip,
                     onUpdateClip = onUpdateClip,
+                    onApplyFitModeAll = onApplyFitModeAll,
                     onSplitClip = onSplitClip,
                     onDuplicateClip = onDuplicateClip,
                     onDeleteClip = onDeleteClip
@@ -510,14 +512,16 @@ fun EditorScreen(
                     onToggleRecordVoiceover = onToggleRecordVoiceover,
                     onClearVoiceover = onClearVoiceover,
                     onFitClipsToVoiceover = onFitClipsToVoiceover,
+                    onUpdateScript = onUpdateScript,
+                    onSendScriptToTicker = onSendScriptToTicker,
                     onUploadBgm = onUploadBgm,
                     onSelectBgmPreset = onSelectBgmPreset,
-                    onUpdateVolumes = onUpdateAudioVolumes
+                    onUpdateAudioOptions = onUpdateAudioOptions
                 )
                 EditorToolTab.TEXT -> TextToolPanel(
                     project = project,
-                    onUpdateNewsText = { h, sub, tick, badge, showB, showL, showT, style ->
-                        onUpdateNewsText(h, sub, tick, badge, showB, showL, showT, style)
+                    onUpdateNewsText = { h, sub, tick, src, badge, showB, showL, showT, style ->
+                        onUpdateNewsText(h, sub, tick, src, badge, showB, showL, showT, style)
                     },
                     onAddOverlay = onAddOverlay,
                     onRemoveOverlay = onRemoveOverlay
@@ -532,6 +536,7 @@ fun EditorScreen(
                     onToggleLogo = onToggleLogo,
                     onPickCustomLogoOrGif = onPickCustomLogoOrGif,
                     onResetDefaultLogo = onResetDefaultLogo,
+                    onSetChannelTag = onSetChannelTag,
                     onSetPosition = onSetLogoPosition,
                     onSetSize = onSetLogoSize,
                     onSetOpacity = onSetLogoOpacity,
@@ -542,6 +547,9 @@ fun EditorScreen(
                     selectedClip = selectedClip,
                     onSelectFilterForClip = { filter ->
                         selectedClip?.let { c -> onUpdateClip(c.id) { it.copy(filter = filter) } }
+                    },
+                    onUpdateTone = { bright, cont ->
+                        selectedClip?.let { c -> onUpdateClip(c.id) { it.copy(brightness = bright, contrast = cont) } }
                     },
                     onApplyFilterToAll = onApplyFilterToAll
                 )
@@ -602,6 +610,7 @@ fun EditorScreen(
                 showExportDialog = false
                 onDismissExport()
             },
+            onPlayVideo = onPlayVideo,
             onShareVideo = onShareVideo
         )
     }
@@ -640,7 +649,6 @@ private fun TimelineClipCard(
             )
         }
 
-        // Top-left motion preset tag
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -656,7 +664,6 @@ private fun TimelineClipCard(
             )
         }
 
-        // Bottom-right duration tag
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
