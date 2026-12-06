@@ -39,19 +39,24 @@ import com.example.model.PhotoMotionPreset
 import com.example.model.StickerBadgeStyle
 import com.example.model.StickerCatalogEntry
 import com.example.model.StickerCategory
+import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleCue
 import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
 import com.example.model.TextOverlayItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 sealed interface ExportUiState {
@@ -127,6 +132,20 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private var recordingTimerJob: Job? = null
     private var exportJob: Job? = null
     private var autoSaveJob: Job? = null
+    private var hasUserEdited = false
+
+    init {
+        viewModelScope.launch {
+            val saved = prefs.settings.first()
+            if (!hasUserEdited && _currentProject.value.clips.isEmpty()) {
+                val tpl = NewsTemplateCatalog.getById(_currentProject.value.templateId)
+                _currentProject.value = _currentProject.value.copy(
+                    logo = saved.toLogoConfig(),
+                    audio = saved.toAudioConfig(tpl.defaultBgmPresetId)
+                )
+            }
+        }
+    }
 
     private fun createDefaultProject(template: NewsTemplate): NewsProject {
         val settings = studioSettings.value
@@ -140,7 +159,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             liveBadgeLabel = template.defaultBadgeLabel,
             headlineText = template.sampleHeadline,
             tickerText = template.sampleTicker,
-            audio = AudioConfig(bgmPresetId = template.defaultBgmPresetId, bgmName = "Preset Bed"),
+            audio = settings.toAudioConfig(template.defaultBgmPresetId),
             logo = settings.toLogoConfig()
         )
     }
@@ -706,7 +725,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
         val generated = OfflineStoryboardEngine.generateStoryboard(
             cues = cues,
-            transitionCycle = template.defaultTransitionCycle
+            transitionCycle = template.defaultTransitionCycle,
+            documentaryMode = false
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -730,6 +750,61 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 subtitles = updatedSubtitles
+            )
+        )
+        _selectedClipId.value = finalClips.firstOrNull()?.id
+        seekTo(300L)
+        return generated.stickers.size
+    }
+
+    fun generateAutoDocumentaryReel(replaceClips: Boolean = true): Int {
+        val project = _currentProject.value
+        val template = NewsTemplateCatalog.getById(project.templateId)
+
+        val workingProject = if (project.subtitles.cues.isEmpty() && project.scriptText.isBlank()) {
+            val docScript = """
+                00:00 - 00:03 বান্দরবানের সীমান্তে সশস্ত্র গোষ্ঠীর সঙ্গে গোলাগুলি ও ম্যাপ রুট বিশ্লেষণ
+                00:03 - 00:06 হেলিকপ্টারে মরদেহ গ্রামে পৌঁছানোর পর স্বজনদের আহাজারি ও শোক
+                00:06 - 00:09 সীমান্ত সড়ক নির্মাণ প্রকল্পে অতর্কিত হামলা পূর্বপরিকল্পিত ছিল
+                00:09 - 00:12 হামলাকারীর পরিচয় এখনো জানা যায়নি তবে সেনাবাহিনী ও বিজিবি টহল চলছে
+                00:12 - 00:15 দেশের সার্বভৌমত্ব ও ন্যায়বিচারের দাবিতে রাষ্ট্রীয় মর্যাদায় শ্রদ্ধাঞ্জলি
+            """.trimIndent()
+            project.copy(scriptText = docScript)
+        } else {
+            project
+        }
+
+        val cues = OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        if (cues.isEmpty()) return 0
+
+        val generated = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = template.defaultTransitionCycle,
+            documentaryMode = true
+        )
+
+        val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
+            generated.sceneClips
+        } else {
+            workingProject.clips
+        }
+
+        val docSub = workingProject.subtitles.copy(
+            enabled = true,
+            fileName = workingProject.subtitles.fileName.ifBlank { "Auto_Doc_Captions" },
+            preset = SubtitlePresetStyle.DOC_WORD_BOX,
+            animation = SubtitleAnimation.WORD_HIGHLIGHT,
+            textColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultTextArgb,
+            highlightColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultHighlightArgb,
+            strokeColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultStrokeArgb,
+            cues = if (workingProject.subtitles.cues.isEmpty()) generated.cues else workingProject.subtitles.cues
+        )
+
+        updateProject(
+            workingProject.copy(
+                clips = finalClips,
+                animatedStickers = generated.stickers,
+                subtitles = docSub
             )
         )
         _selectedClipId.value = finalClips.firstOrNull()?.id
@@ -850,6 +925,37 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
+    fun saveBgmAsDefault() {
+        viewModelScope.launch {
+            val audio = _currentProject.value.audio
+            val persistedUri = audio.bgmUri?.let { raw ->
+                if (raw.startsWith("content://")) {
+                    persistAssetToDefaults(Uri.parse(raw), "default_bgm", "mp3") ?: raw
+                } else {
+                    raw
+                }
+            }
+            val savedAudio = audio.copy(bgmUri = persistedUri)
+            if (persistedUri != audio.bgmUri) {
+                updateProject(_currentProject.value.copy(audio = savedAudio), recordUndo = false)
+            }
+            prefs.saveDefaultBgm(savedAudio, enabled = true)
+        }
+    }
+
+    fun toggleDefaultBgmEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setDefaultBgmEnabled(enabled)
+        }
+    }
+
+    fun clearDefaultBgm() {
+        viewModelScope.launch {
+            deleteDefaultFilesWithPrefix("default_bgm")
+            prefs.clearDefaultBgm()
+        }
+    }
+
     fun updateLogoConfig(recordUndo: Boolean = true, transform: (LogoConfig) -> LogoConfig) {
         val updatedLogo = transform(_currentProject.value.logo)
         updateProject(_currentProject.value.copy(logo = updatedLogo), recordUndo = recordUndo)
@@ -864,7 +970,69 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun saveLogoAsDefault() {
         viewModelScope.launch {
-            prefs.saveDefaultLogo(_currentProject.value.logo)
+            val logo = _currentProject.value.logo
+            val persistedUri = logo.customUri?.let { raw ->
+                if (raw.startsWith("content://")) {
+                    val mime = context.contentResolver.getType(Uri.parse(raw)) ?: ""
+                    val ext = if (mime.contains("gif", ignoreCase = true)) "gif" else "png"
+                    persistAssetToDefaults(Uri.parse(raw), "default_logo", ext) ?: raw
+                } else {
+                    raw
+                }
+            }
+            val finalLogo = logo.copy(customUri = persistedUri)
+            if (persistedUri != logo.customUri) {
+                updateProject(_currentProject.value.copy(logo = finalLogo), recordUndo = false)
+            }
+            prefs.saveDefaultLogo(finalLogo)
+        }
+    }
+
+    fun clearDefaultLogo() {
+        viewModelScope.launch {
+            deleteDefaultFilesWithPrefix("default_logo")
+            prefs.clearDefaultLogo()
+            updateLogoConfig {
+                it.copy(
+                    enabled = true,
+                    customUri = null,
+                    channelTag = "",
+                    position = com.example.model.LogoPosition.TOP_RIGHT,
+                    sizePercent = 0.13f,
+                    opacity = 0.92f,
+                    animatedPulse = true
+                )
+            }
+        }
+    }
+
+    private suspend fun persistAssetToDefaults(uri: Uri, prefix: String, fallbackExt: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(context.filesDir, "defaults").apply { mkdirs() }
+                deleteDefaultFilesWithPrefix(prefix)
+                val dispName = queryDisplayName(uri) ?: ""
+                val ext = dispName.substringAfterLast('.', "").lowercase()
+                    .takeIf { it.length in 2..5 && it.all { ch -> ch.isLetterOrDigit() } }
+                    ?: fallbackExt
+                val dest = File(dir, "${prefix}_${System.currentTimeMillis()}.$ext")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    dest.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 16 * 1024)
+                    }
+                } ?: return@withContext null
+                Uri.fromFile(dest).toString()
+            }.getOrNull()
+        }
+
+    private fun deleteDefaultFilesWithPrefix(prefix: String) {
+        val dir = File(context.filesDir, "defaults")
+        if (dir.exists()) {
+            dir.listFiles()?.forEach { f ->
+                if (f.name.startsWith(prefix)) {
+                    f.delete()
+                }
+            }
         }
     }
 
@@ -916,7 +1084,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         val maxDur = _currentProject.value.totalDurationMs.coerceAtLeast(1000L)
         _playheadMs.value = ms.coerceIn(0L, maxDur)
         if (_isPlaying.value) {
-            previewAudio.syncAndPlay(_currentProject.value.audio, _playheadMs.value)
+            previewAudio.syncAndPlay(_currentProject.value.audio, _playheadMs.value, forceSync = true)
         }
     }
 
@@ -946,6 +1114,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun updateProject(updated: NewsProject, recordUndo: Boolean = true) {
+        hasUserEdited = true
         if (recordUndo && updated != _currentProject.value) {
             undoStack.addLast(_currentProject.value)
             if (undoStack.size > 20) undoStack.removeFirst()
@@ -959,7 +1128,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private fun scheduleAutoSave(project: NewsProject) {
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
-            delay(450L)
+            delay(650L)
             repository.saveProject(project)
         }
     }

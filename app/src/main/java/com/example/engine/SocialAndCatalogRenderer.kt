@@ -34,6 +34,14 @@ object SocialAndCatalogRenderer {
     }
     private val path = Path()
     private val rectF = RectF()
+    private val shaderCache = HashMap<String, LinearGradient>(48)
+
+    private fun cachedGradient(key: String, x0: Float, y0: Float, x1: Float, y1: Float, c0: Int, c1: Int): LinearGradient {
+        return shaderCache[key] ?: LinearGradient(x0, y0, x1, y1, c0, c1, Shader.TileMode.CLAMP).also {
+            if (shaderCache.size >= 48) shaderCache.clear()
+            shaderCache[key] = it
+        }
+    }
 
     fun drawRichSceneBackdrop(
         canvas: Canvas,
@@ -90,15 +98,18 @@ object SocialAndCatalogRenderer {
             "BG_COMIC_BURST" -> Color.rgb(66, 24, 14) to Color.rgb(20, 12, 24)
             "BG_STUDIO_DESK" -> Color.rgb(14, 34, 76) to Color.rgb(8, 14, 30)
             "BG_ML_NEURAL" -> Color.rgb(16, 24, 68) to Color.rgb(6, 12, 28)
+            "BG_MAP_TACTICAL" -> Color.rgb(12, 34, 48) to Color.rgb(6, 14, 24)
+            "BG_MOUNTAIN_NIGHT" -> Color.rgb(10, 32, 36) to Color.rgb(5, 12, 18)
+            "BG_HIGHWAY_CONVOY" -> Color.rgb(22, 28, 48) to Color.rgb(8, 12, 22)
+            "BG_JUSTICE_SCALE" -> Color.rgb(32, 28, 18) to Color.rgb(10, 12, 18)
+            "BG_PATRIOT_SUMMIT" -> Color.rgb(8, 46, 32) to Color.rgb(6, 16, 16)
+            "BG_AMBUSH_FOREST" -> Color.rgb(44, 14, 18) to Color.rgb(10, 10, 14)
             else -> Color.rgb(20, 24, 48) to Color.rgb(8, 12, 22)
         }
 
-        fillPaint.shader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            applyAlpha(topColor, alpha),
-            applyAlpha(botColor, alpha),
-            Shader.TileMode.CLAMP
-        )
+        val tc = applyAlpha(topColor, alpha)
+        val bc = applyAlpha(botColor, alpha)
+        fillPaint.shader = cachedGradient("bg_${h}_${tc}_${bc}", 0f, 0f, 0f, h.toFloat(), tc, bc)
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
         fillPaint.shader = null
 
@@ -278,6 +289,62 @@ object SocialAndCatalogRenderer {
                     canvas.drawCircle(ox, oy, minDim * 0.12f, fillPaint)
                 }
             }
+            "BG_MAP_TACTICAL" -> {
+                // Tactical GPS route contour lines + pulsing coordinate crosshairs
+                strokePaint.color = Color.argb((alpha * 0.26f).toInt(), 6, 182, 212)
+                strokePaint.strokeWidth = 2f
+                for (ring in 1..3) {
+                    val rad = minDim * (0.16f * ring)
+                    canvas.drawCircle(w * 0.5f, h * 0.42f, rad, strokePaint)
+                }
+                strokePaint.color = Color.argb((alpha * 0.55f).toInt(), 250, 204, 21)
+                strokePaint.strokeWidth = 3f
+                path.reset()
+                path.moveTo(w * 0.16f, h * 0.58f)
+                path.quadTo(w * 0.48f, h * 0.26f, w * 0.84f, h * 0.36f)
+                canvas.drawPath(path, strokePaint)
+            }
+            "BG_MOUNTAIN_NIGHT", "BG_AMBUSH_FOREST" -> {
+                val rTint = if (themeId == "BG_AMBUSH_FOREST") 239 else 56
+                val gTint = if (themeId == "BG_AMBUSH_FOREST") 68 else 189
+                val bTint = if (themeId == "BG_AMBUSH_FOREST") 68 else 248
+                for (layer in 0..2) {
+                    val baseY = h * (0.48f + layer * 0.11f)
+                    path.reset()
+                    path.moveTo(0f, h.toFloat())
+                    path.lineTo(0f, baseY)
+                    for (i in 0..5) {
+                        val px = (w * i) / 5f
+                        val py = baseY - abs(sin(i * 1.4f + layer * 0.9f)) * (h * 0.10f)
+                        path.lineTo(px, py)
+                    }
+                    path.lineTo(w.toFloat(), h.toFloat())
+                    path.close()
+                    fillPaint.color = Color.argb((alpha * (0.20f + layer * 0.12f)).toInt(), rTint, gTint, bTint)
+                    canvas.drawPath(path, fillPaint)
+                }
+            }
+            "BG_HIGHWAY_CONVOY" -> {
+                fillPaint.color = Color.argb((alpha * 0.24f).toInt(), 250, 204, 21)
+                val dashShift = ((t * 60f) % (w * 0.25f))
+                var dx = -w * 0.25f + dashShift
+                while (dx < w * 1.1f) {
+                    canvas.drawRect(dx, h * 0.62f, dx + w * 0.12f, h * 0.635f, fillPaint)
+                    dx += w * 0.25f
+                }
+            }
+            "BG_JUSTICE_SCALE" -> {
+                strokePaint.color = Color.argb((alpha * 0.24f).toInt(), 250, 204, 21)
+                strokePaint.strokeWidth = 2.5f
+                canvas.drawLine(w * 0.18f, h * 0.30f, w * 0.82f, h * 0.30f, strokePaint)
+                canvas.drawLine(w * 0.50f, h * 0.18f, w * 0.50f, h * 0.68f, strokePaint)
+            }
+            "BG_PATRIOT_SUMMIT" -> {
+                fillPaint.color = Color.argb((alpha * 0.18f).toInt(), 225, 29, 72)
+                canvas.drawCircle(w * 0.5f, h * 0.40f, minDim * 0.26f, fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 16, 185, 129)
+                canvas.drawRect(0f, h * 0.64f, w.toFloat(), h * 0.72f, fillPaint)
+            }
             else -> {
                 val pulse = 0.10f + 0.05f * sin(progress * PI).toFloat()
                 fillPaint.color = Color.argb((alpha * pulse).toInt(), 255, 255, 255)
@@ -362,15 +429,10 @@ object SocialAndCatalogRenderer {
         alpha: Int,
         typeface: Typeface?
     ) {
-        val pColor = entry.primaryArgb.toInt()
-        val aColor = entry.accentArgb.toInt()
+        val pColor = applyAlpha(entry.primaryArgb.toInt(), alpha)
+        val aColor = applyAlpha(entry.accentArgb.toInt(), alpha)
         rectF.set(-r * 0.94f, -r * 0.72f, r * 0.94f, r * 0.72f)
-        fillPaint.shader = LinearGradient(
-            -r, -r * 0.7f, r, r * 0.7f,
-            applyAlpha(pColor, alpha),
-            applyAlpha(aColor, alpha),
-            Shader.TileMode.CLAMP
-        )
+        fillPaint.shader = cachedGradient("tile_${r.toInt()}_${pColor}_${aColor}", -r, -r * 0.7f, r, r * 0.7f, pColor, aColor)
         c.drawRoundRect(rectF, r * 0.22f, r * 0.22f, fillPaint)
         fillPaint.shader = null
 
@@ -405,12 +467,9 @@ object SocialAndCatalogRenderer {
         // Rounded brand plate
         rectF.set(-r * 0.78f, -r * 0.78f, r * 0.78f, r * 0.78f)
         if (entry.id == "brand_instagram") {
-            fillPaint.shader = LinearGradient(
-                -r * 0.7f, r * 0.7f, r * 0.7f, -r * 0.7f,
-                Color.argb(alpha, 245, 133, 41),
-                Color.argb(alpha, 129, 52, 175),
-                Shader.TileMode.CLAMP
-            )
+            val c0 = Color.argb(alpha, 245, 133, 41)
+            val c1 = Color.argb(alpha, 129, 52, 175)
+            fillPaint.shader = cachedGradient("ig_${r.toInt()}_${alpha}", -r * 0.7f, r * 0.7f, r * 0.7f, -r * 0.7f, c0, c1)
             c.drawRoundRect(rectF, r * 0.34f, r * 0.34f, fillPaint)
             fillPaint.shader = null
         } else {
@@ -480,7 +539,8 @@ object SocialAndCatalogRenderer {
                 strokePaint.color = Color.argb(alpha, 255, 255, 255)
                 strokePaint.strokeWidth = r * 0.09f
                 c.drawCircle(0f, -r * 0.04f, r * 0.42f, strokePaint)
-                c.drawArc(RectF(-r * 0.22f, -r * 0.24f, r * 0.22f, r * 0.20f), 20f, 150f, false, strokePaint)
+                rectF.set(-r * 0.22f, -r * 0.24f, r * 0.22f, r * 0.20f)
+                c.drawArc(rectF, 20f, 150f, false, strokePaint)
             }
             "brand_messenger" -> {
                 fillPaint.color = Color.argb(alpha, 255, 255, 255)
@@ -498,7 +558,8 @@ object SocialAndCatalogRenderer {
             }
             "brand_bell" -> {
                 fillPaint.color = Color.argb(alpha, 255, 255, 255)
-                c.drawArc(RectF(-r * 0.34f, -r * 0.38f, r * 0.34f, r * 0.32f), 180f, 180f, true, fillPaint)
+                rectF.set(-r * 0.34f, -r * 0.38f, r * 0.34f, r * 0.32f)
+                c.drawArc(rectF, 180f, 180f, true, fillPaint)
                 c.drawRect(-r * 0.42f, r * 0.16f, r * 0.42f, r * 0.30f, fillPaint)
                 c.drawCircle(0f, r * 0.40f, r * 0.10f, fillPaint)
             }

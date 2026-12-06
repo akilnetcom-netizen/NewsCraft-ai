@@ -30,6 +30,20 @@ object AnimatedStickerCanvasRenderer {
     }
     private val path = Path()
     private val rectF = RectF()
+    private val backdropShaderCache = HashMap<Long, LinearGradient>(32)
+
+    private fun getBackdropGradient(h: Int, topCol: Int, botCol: Int): LinearGradient {
+        val key = (h.toLong() shl 44) xor (topCol.toLong() shl 22) xor botCol.toLong()
+        return backdropShaderCache[key] ?: LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            topCol,
+            botCol,
+            Shader.TileMode.CLAMP
+        ).also {
+            if (backdropShaderCache.size >= 48) backdropShaderCache.clear()
+            backdropShaderCache[key] = it
+        }
+    }
 
     fun drawAnimatedSceneBackdrop(
         canvas: Canvas,
@@ -72,11 +86,10 @@ object AnimatedStickerCanvasRenderer {
                 Color.rgb(24, 18, 48) to Color.rgb(10, 12, 24)
         }
 
-        fillPaint.shader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            applyAlpha(topColor, alpha),
-            applyAlpha(botColor, alpha),
-            Shader.TileMode.CLAMP
+        fillPaint.shader = getBackdropGradient(
+            h = h,
+            topCol = applyAlpha(topColor, alpha),
+            botCol = applyAlpha(botColor, alpha)
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
         fillPaint.shader = null
@@ -467,7 +480,8 @@ object AnimatedStickerCanvasRenderer {
         strokePaint.color = Color.argb(alpha, 250, 204, 21)
         strokePaint.strokeWidth = r * 0.07f
         val pulse = 0.6f + 0.4f * abs(sin(t * 5f))
-        c.drawArc(RectF(-r * 0.4f, r * 0.2f, r * 0.4f, r * 0.85f * pulse), 25f, 130f, false, strokePaint)
+        rectF.set(-r * 0.4f, r * 0.2f, r * 0.4f, r * 0.85f * pulse)
+        c.drawArc(rectF, 25f, 130f, false, strokePaint)
     }
 
     private fun drawLaunchFerry(c: Canvas, r: Float, t: Float, alpha: Int) {
@@ -597,7 +611,8 @@ object AnimatedStickerCanvasRenderer {
         c.drawLine(r * 0.44f, -r * 0.62f, r * 0.44f, r * 0.64f, strokePaint)
         strokePaint.strokeWidth = r * 0.07f
         strokePaint.color = Color.argb(alpha, 6, 182, 212)
-        c.drawArc(RectF(-r * 0.44f, -r * 0.45f, r * 0.44f, r * 0.20f), 0f, 180f, false, strokePaint)
+        rectF.set(-r * 0.44f, -r * 0.45f, r * 0.44f, r * 0.20f)
+        c.drawArc(rectF, 0f, 180f, false, strokePaint)
     }
 
     private fun drawModernHouse(c: Canvas, r: Float, alpha: Int) {
@@ -713,7 +728,8 @@ object AnimatedStickerCanvasRenderer {
         c.drawRoundRect(rectF, r * 0.22f, r * 0.22f, fillPaint)
         strokePaint.color = Color.argb(alpha, 6, 182, 212)
         strokePaint.strokeWidth = r * 0.10f
-        c.drawArc(RectF(-r * 0.42f, -r * 0.30f, r * 0.42f, r * 0.34f), 0f, 180f, false, strokePaint)
+        rectF.set(-r * 0.42f, -r * 0.30f, r * 0.42f, r * 0.34f)
+        c.drawArc(rectF, 0f, 180f, false, strokePaint)
         c.drawLine(0f, r * 0.34f, 0f, r * 0.74f, strokePaint)
         c.drawLine(-r * 0.32f, r * 0.74f, r * 0.32f, r * 0.74f, strokePaint)
         // Voice wave pulse

@@ -62,7 +62,6 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     val selectedClipId by vm.selectedClipId.collectAsStateWithLifecycle()
     val activeTab by vm.activeToolTab.collectAsStateWithLifecycle()
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
-    val playheadMs by vm.playheadMs.collectAsStateWithLifecycle()
     val canUndo by vm.canUndo.collectAsStateWithLifecycle()
     val canRedo by vm.canRedo.collectAsStateWithLifecycle()
     val isRecording by vm.isRecordingVoiceover.collectAsStateWithLifecycle()
@@ -187,6 +186,12 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     vm.createQuickSampleNewsProject()
                     navController.navigate(ROUTE_EDITOR)
                 },
+                onAutoDocumentaryProject = {
+                    vm.startNewProjectFromTemplate(NewsTemplateCatalog.getById("breaking_24"), includeSampleMedia = false)
+                    val count = vm.generateAutoDocumentaryReel(replaceClips = true)
+                    Toast.makeText(context, "$count documentary visuals generated offline!", Toast.LENGTH_SHORT).show()
+                    navController.navigate(ROUTE_EDITOR)
+                },
                 onOpenTemplateGallery = {
                     navController.navigate(ROUTE_TEMPLATES)
                 },
@@ -222,7 +227,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 selectedClipId = selectedClipId,
                 activeTab = activeTab,
                 isPlaying = isPlaying,
-                playheadMs = playheadMs,
+                playheadFlow = vm.playheadMs,
                 canUndo = canUndo,
                 canRedo = canRedo,
                 isRecordingVoiceover = isRecording,
@@ -243,6 +248,10 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onSeekTo = vm::seekTo,
                 onPickMedia = { launchMediaPicker() },
                 onAddSampleMedia = vm::addSamplePhotosToCurrentProject,
+                onAutoDocumentaryReel = {
+                    val count = vm.generateAutoDocumentaryReel(replaceClips = true)
+                    Toast.makeText(context, "$count documentary animated visuals ready!", Toast.LENGTH_SHORT).show()
+                },
                 onAutoAnimateAll = vm::autoAnimateAllClips,
                 onMoveClip = vm::moveClip,
                 onUpdateClip = { clipId, transform -> vm.updateClip(clipId, true, transform) },
@@ -277,6 +286,9 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onSelectBgmPreset = vm::selectBgmPreset,
                 onUpdateAudioOptions = vm::updateAudioOptions,
+                onSaveBgmAsDefault = vm::saveBgmAsDefault,
+                onToggleDefaultBgmEnabled = vm::toggleDefaultBgmEnabled,
+                onClearDefaultBgm = vm::clearDefaultBgm,
                 onUpdateNewsText = { headline, subHeadline, ticker, sourceCredit, badgeLabel, showLiveBadge, showLowerThird, showTicker, style ->
                     vm.updateNewsText(
                         headline = headline,
@@ -332,6 +344,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onSetLogoOpacity = { op -> vm.updateLogoConfig(recordUndo = false) { it.copy(opacity = op) } },
                 onToggleLogoPulse = { pulse -> vm.updateLogoConfig { it.copy(animatedPulse = pulse) } },
                 onSaveLogoAsDefault = vm::saveLogoAsDefault,
+                onClearDefaultLogo = vm::clearDefaultLogo,
                 onApplyFilterToAll = vm::applyFilterToAll,
                 onOpenExportDialog = { vm.pause() },
                 onStartExport = vm::startExport,

@@ -202,7 +202,8 @@ object AnimatedStickerWorldShapes {
         c.drawOval(rectF, strokePaint)
         c.drawLine(-r * 0.70f, 0f, r * 0.70f, 0f, strokePaint)
         strokePaint.color = Color.argb(alpha, 250, 204, 21)
-        c.drawArc(RectF(-r * 0.90f, -r * 0.46f, r * 0.90f, r * 0.46f), 200f, 140f, false, strokePaint)
+        rectF.set(-r * 0.90f, -r * 0.46f, r * 0.90f, r * 0.46f)
+        c.drawArc(rectF, 200f, 140f, false, strokePaint)
     }
 
     private fun drawDeliveryParcel(c: Canvas, r: Float, t: Float, alpha: Int) {
@@ -289,7 +290,8 @@ object AnimatedStickerWorldShapes {
         for (ring in 0..2) {
             strokePaint.color = if (ring <= step) Color.argb(alpha, 6, 182, 212) else Color.argb((alpha * 0.35f).toInt(), 148, 163, 184)
             val rad = r * (0.34f + ring * 0.24f)
-            c.drawArc(RectF(-rad, -rad + r * 0.25f, rad, rad + r * 0.25f), 220f, 100f, false, strokePaint)
+            rectF.set(-rad, -rad + r * 0.25f, rad, rad + r * 0.25f)
+            c.drawArc(rectF, 220f, 100f, false, strokePaint)
         }
         fillPaint.color = Color.argb(alpha, 250, 204, 21)
         c.drawCircle(0f, r * 0.42f, r * 0.14f, fillPaint)
@@ -308,7 +310,8 @@ object AnimatedStickerWorldShapes {
         c.drawCircle(-r * 0.16f, r * 0.08f, r * 0.14f, fillPaint)
         strokePaint.color = Color.argb((alpha * 0.6f).toInt(), 56, 189, 248)
         strokePaint.strokeWidth = r * 0.06f
-        c.drawOval(RectF(-r * 0.76f, r * 0.56f, r * 0.76f, r * 0.80f), strokePaint)
+        rectF.set(-r * 0.76f, r * 0.56f, r * 0.76f, r * 0.80f)
+        c.drawOval(rectF, strokePaint)
     }
 
     private fun drawFloodSubmerge(c: Canvas, r: Float, t: Float, alpha: Int) {
@@ -374,7 +377,8 @@ object AnimatedStickerWorldShapes {
         bands.forEachIndexed { idx, col ->
             strokePaint.color = Color.argb(alpha, Color.red(col), Color.green(col), Color.blue(col))
             val rad = (r * 0.78f - idx * r * 0.14f) * pulse
-            c.drawArc(RectF(-rad, -rad + r * 0.26f, rad, rad + r * 0.26f), 180f, 180f, false, strokePaint)
+            rectF.set(-rad, -rad + r * 0.26f, rad, rad + r * 0.26f)
+            c.drawArc(rectF, 180f, 180f, false, strokePaint)
         }
     }
 
@@ -439,7 +443,8 @@ object AnimatedStickerWorldShapes {
         c.drawCircle(0f, -r * 0.26f + bob, r * 0.28f, fillPaint)
         // Bright yellow safety helmet
         fillPaint.color = Color.argb(alpha, 250, 204, 21)
-        c.drawArc(RectF(-r * 0.38f, -r * 0.66f + bob, r * 0.38f, -r * 0.14f + bob), 180f, 180f, true, fillPaint)
+        rectF.set(-r * 0.38f, -r * 0.66f + bob, r * 0.38f, -r * 0.14f + bob)
+        c.drawArc(rectF, 180f, 180f, true, fillPaint)
         c.drawRect(-r * 0.44f, -r * 0.42f + bob, r * 0.44f, -r * 0.32f + bob, fillPaint)
         // Safety vest
         fillPaint.color = Color.argb(alpha, 249, 115, 22)
@@ -491,9 +496,11 @@ object AnimatedStickerWorldShapes {
 
     private fun drawFoodPlate(c: Canvas, r: Float, t: Float, alpha: Int) {
         fillPaint.color = Color.argb(alpha, 245, 158, 11)
-        c.drawArc(RectF(-r * 0.74f, -r * 0.04f, r * 0.74f, r * 0.74f), 0f, 180f, true, fillPaint)
+        rectF.set(-r * 0.74f, -r * 0.04f, r * 0.74f, r * 0.74f)
+        c.drawArc(rectF, 0f, 180f, true, fillPaint)
         fillPaint.color = Color.argb(alpha, 248, 250, 252)
-        c.drawArc(RectF(-r * 0.58f, -r * 0.34f, r * 0.58f, r * 0.34f), 180f, 180f, true, fillPaint)
+        rectF.set(-r * 0.58f, -r * 0.34f, r * 0.58f, r * 0.34f)
+        c.drawArc(rectF, 180f, 180f, true, fillPaint)
         // Rising steam
         strokePaint.color = Color.argb((alpha * 0.8f).toInt(), 203, 213, 225)
         strokePaint.strokeWidth = r * 0.08f

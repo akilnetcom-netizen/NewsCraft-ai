@@ -193,8 +193,19 @@ class PreviewAudioController(private val context: Context) {
     private var loadedVoiceUri: String? = null
     private var loadedBgmUri: String? = null
     private var loadedPresetId: String? = null
+    private var cachedVoiceDurMs: Int = 1
+    private var cachedBgmDurMs: Int = 1
+    private var lastSyncCheckWallMs: Long = 0L
+    private var lastAppliedVoiceVol: Float = -1f
+    private var lastAppliedBgmVol: Float = -1f
 
-    fun syncAndPlay(config: AudioConfig, positionMs: Long) {
+    fun syncAndPlay(config: AudioConfig, positionMs: Long, forceSync: Boolean = false) {
+        val nowWall = System.currentTimeMillis()
+        val shouldCheckPosition = forceSync || (nowWall - lastSyncCheckWallMs) >= 250L
+        if (shouldCheckPosition) {
+            lastSyncCheckWallMs = nowWall
+        }
+
         val effectiveBgmVol = if (config.autoDucking && !config.voiceoverUri.isNullOrBlank()) {
             (config.bgmVolume * 0.35f).coerceIn(0f, 1f)
         } else {
@@ -202,21 +213,29 @@ class PreviewAudioController(private val context: Context) {
         }
 
         if (!config.voiceoverUri.isNullOrBlank()) {
-            if (loadedVoiceUri != config.voiceoverUri || voicePlayer == null) {
+            val newlyCreated = loadedVoiceUri != config.voiceoverUri || voicePlayer == null
+            if (newlyCreated) {
                 releaseVoice()
                 voicePlayer = createMediaPlayer(config.voiceoverUri)
+                cachedVoiceDurMs = voicePlayer?.duration?.coerceAtLeast(1) ?: 1
                 loadedVoiceUri = config.voiceoverUri
+                lastAppliedVoiceVol = -1f
             }
             voicePlayer?.let { vp ->
                 val v = config.voiceoverVolume.coerceIn(0f, 1f)
-                vp.setVolume(v, v)
-                if (positionMs < vp.duration.coerceAtLeast(1)) {
-                    if (abs(vp.currentPosition - positionMs) > 350) {
-                        vp.seekTo(positionMs.toInt())
+                if (kotlin.math.abs(v - lastAppliedVoiceVol) > 0.01f) {
+                    vp.setVolume(v, v)
+                    lastAppliedVoiceVol = v
+                }
+                if (newlyCreated || shouldCheckPosition) {
+                    if (positionMs < cachedVoiceDurMs) {
+                        if (abs(vp.currentPosition - positionMs) > 350) {
+                            vp.seekTo(positionMs.toInt())
+                        }
+                        if (!vp.isPlaying) vp.start()
+                    } else if (vp.isPlaying) {
+                        vp.pause()
                     }
-                    if (!vp.isPlaying) vp.start()
-                } else if (vp.isPlaying) {
-                    vp.pause()
                 }
             }
         } else {
@@ -225,19 +244,26 @@ class PreviewAudioController(private val context: Context) {
 
         if (!config.bgmUri.isNullOrBlank()) {
             stopSynthTrack()
-            if (loadedBgmUri != config.bgmUri || bgmPlayer == null) {
+            val newlyCreated = loadedBgmUri != config.bgmUri || bgmPlayer == null
+            if (newlyCreated) {
                 releaseBgm()
                 bgmPlayer = createMediaPlayer(config.bgmUri)?.apply { isLooping = true }
+                cachedBgmDurMs = bgmPlayer?.duration?.coerceAtLeast(1) ?: 1
                 loadedBgmUri = config.bgmUri
+                lastAppliedBgmVol = -1f
             }
             bgmPlayer?.let { bp ->
-                bp.setVolume(effectiveBgmVol, effectiveBgmVol)
-                val dur = bp.duration.coerceAtLeast(1)
-                val target = (positionMs % dur).toInt()
-                if (abs(bp.currentPosition - target) > 450) {
-                    bp.seekTo(target)
+                if (kotlin.math.abs(effectiveBgmVol - lastAppliedBgmVol) > 0.01f) {
+                    bp.setVolume(effectiveBgmVol, effectiveBgmVol)
+                    lastAppliedBgmVol = effectiveBgmVol
                 }
-                if (!bp.isPlaying) bp.start()
+                if (newlyCreated || shouldCheckPosition) {
+                    val target = (positionMs % cachedBgmDurMs).toInt()
+                    if (abs(bp.currentPosition - target) > 450) {
+                        bp.seekTo(target)
+                    }
+                    if (!bp.isPlaying) bp.start()
+                }
             }
         } else if (!config.bgmPresetId.isNullOrBlank()) {
             releaseBgm()
@@ -245,9 +271,13 @@ class PreviewAudioController(private val context: Context) {
                 stopSynthTrack()
                 startSynthTrack(config.bgmPresetId, effectiveBgmVol)
                 loadedPresetId = config.bgmPresetId
+                lastAppliedBgmVol = effectiveBgmVol
             } else {
-                synthTrack?.setVolume(effectiveBgmVol)
-                if (synthTrack?.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                if (kotlin.math.abs(effectiveBgmVol - lastAppliedBgmVol) > 0.01f) {
+                    synthTrack?.setVolume(effectiveBgmVol)
+                    lastAppliedBgmVol = effectiveBgmVol
+                }
+                if (shouldCheckPosition && synthTrack?.playState != AudioTrack.PLAYSTATE_PLAYING) {
                     synthTrack?.play()
                 }
             }
@@ -258,6 +288,7 @@ class PreviewAudioController(private val context: Context) {
     }
 
     fun pause() {
+        lastSyncCheckWallMs = 0L
         runCatching { if (voicePlayer?.isPlaying == true) voicePlayer?.pause() }
         runCatching { if (bgmPlayer?.isPlaying == true) bgmPlayer?.pause() }
         runCatching { if (synthTrack?.playState == AudioTrack.PLAYSTATE_PLAYING) synthTrack?.pause() }

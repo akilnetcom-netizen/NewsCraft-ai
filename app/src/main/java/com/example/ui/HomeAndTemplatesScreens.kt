@@ -92,6 +92,7 @@ fun HomeScreen(
     settings: StudioSettings,
     onCreateNewFromMedia: () -> Unit,
     onQuickSampleProject: () -> Unit,
+    onAutoDocumentaryProject: () -> Unit,
     onOpenTemplateGallery: () -> Unit,
     onSelectTemplate: (NewsTemplate) -> Unit,
     onOpenProject: (NewsProject) -> Unit,
@@ -209,31 +210,51 @@ fun HomeScreen(
                                 )
                         )
 
-                        // Persistent default channel logo preview badge
-                        if (settings.defaultLogoEnabled) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.65f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.img_default_news_logo),
-                                    contentDescription = "Default Channel Logo",
+                        // Persistent default channel logo / BGM preview badges
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (settings.defaultLogoEnabled) {
+                                Row(
                                     modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    contentScale = ContentScale.Crop
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Auto Logo ON",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White
-                                )
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_default_news_logo),
+                                        contentDescription = "Default Channel Logo",
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(RoundedCornerShape(4.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (settings.defaultLogoChannelTag.isNotBlank()) "Logo: ${settings.defaultLogoChannelTag}" else "Auto Logo ON",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                            if (settings.defaultBgmEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "Auto BGM ON",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BreakingAmber
+                                    )
+                                }
                             }
                         }
 
@@ -250,16 +271,16 @@ fun HomeScreen(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Auto-animations, 10 broadcast transitions, lower-thirds & fast MP4 export",
+                                text = "Auto-animations, no-footage documentary reels & fast MP4 export",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
                                     onClick = onCreateNewFromMedia,
@@ -270,9 +291,33 @@ fun HomeScreen(
                                         .minimumInteractiveComponentSize()
                                         .testTag("new_news_video_button")
                                 ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("New Video", style = MaterialTheme.typography.labelLarge)
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("New Video", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                                }
+
+                                OutlinedButton(
+                                    onClick = onAutoDocumentaryProject,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.8f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("home_doc_reel_button")
+                                ) {
+                                    Icon(
+                                        Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = BreakingAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "Doc Reel",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BreakingAmber,
+                                        maxLines = 1
+                                    )
                                 }
 
                                 OutlinedButton(
@@ -284,17 +329,11 @@ fun HomeScreen(
                                         .minimumInteractiveComponentSize()
                                         .testTag("quick_sample_button")
                                 ) {
-                                    Icon(
-                                        Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = BroadcastCyan,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        "Sample Reel",
+                                        "Sample",
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = BroadcastCyan
+                                        color = BroadcastCyan,
+                                        maxLines = 1
                                     )
                                 }
                             }

@@ -57,6 +57,36 @@ object OfflineStoryboardEngine {
 
     private fun normalizeToken(token: String): String = StickerCatalogRegistry.normalizeForIndex(token)
 
+    private val negationTokens = setOf(
+        "না", "নয়", "নয়", "নেই", "যায়নি", "যায়নি", "হয়নি", "হয়নি", "মেলেনি",
+        "বন্ধ", "নাকচ", "বাতিল", "অজ্ঞাত", "নিখোঁজ",
+        "not", "no", "never", "deny", "denied", "cannot", "can't", "failed", "unknown"
+    )
+    private val negationPhrases = listOf(
+        "জানা যায়নি", "জানা যায়নি", "পাওয়া যায়নি", "পাওয়া যায়নি",
+        "খুঁজে পাওয়া যায়নি", "গ্রেপ্তার হয়নি", "শনাক্ত হয়নি", "পরিচয় মেলেনি"
+    )
+
+    fun detectNegation(text: String): Boolean {
+        val lower = text.lowercase()
+        if (negationPhrases.any { lower.contains(it) }) return true
+        val tokens = lower.split(Regex("""[\s,।.!?;:'"()\[\]{}\-–—/]+"""))
+        return tokens.any { it in negationTokens }
+    }
+
+    fun extractCalloutBadge(text: String, fallback: String): String {
+        val words = text.trim()
+            .split(Regex("""[\s,।.!?;:'"()\[\]{}\-–—/]+"""))
+            .map { it.trim() }
+            .filter { w ->
+                val l = w.lowercase()
+                w.length >= 2 && l !in stopWords && !l.all { it.isDigit() }
+            }
+        if (words.isEmpty()) return fallback.take(22)
+        val picked = words.take(3).joinToString(" ")
+        return if (picked.length > 24) words.take(2).joinToString(" ").take(24) else picked
+    }
+
     /**
      * Public helper kept for direct sentence queries & tests.
      */
@@ -334,7 +364,8 @@ object OfflineStoryboardEngine {
 
     fun generateStoryboard(
         cues: List<SubtitleCue>,
-        transitionCycle: List<NewsTransition>
+        transitionCycle: List<NewsTransition>,
+        documentaryMode: Boolean = false
     ): GeneratedStoryboardResult {
         if (cues.isEmpty()) {
             return GeneratedStoryboardResult(emptyList(), emptyList(), emptyList())
@@ -351,7 +382,24 @@ object OfflineStoryboardEngine {
             PhotoMotionPreset.ZOOM_OUT,
             PhotoMotionPreset.PAN_RIGHT
         )
-        val bgRotationPool = listOf(
+        val documentaryBgPool = listOf(
+            "BG_MAP_TACTICAL",
+            "BG_MOUNTAIN_NIGHT",
+            "BG_HIGHWAY_CONVOY",
+            "BG_JUSTICE_SCALE",
+            "BG_PATRIOT_SUMMIT",
+            "BG_AMBUSH_FOREST",
+            "BG_MILITARY_GRID",
+            "BG_HILLS_MIST",
+            "BG_BORDER_RADAR",
+            "BG_MEMORIAL_GOLD",
+            "BG_STUDIO_DESK",
+            "BG_TIME_VORTEX",
+            "BG_CRIME_SIREN",
+            "BG_BUSINESS_TOWER",
+            "BG_TECH_CIRCUIT"
+        )
+        val standardBgPool = listOf(
             "BG_BREAKING_RED",
             "BG_BUSINESS_TOWER",
             "BG_TECH_CIRCUIT",
@@ -381,8 +429,15 @@ object OfflineStoryboardEngine {
             "BG_ARMY_NAVY",
             "BG_COMIC_BURST",
             "BG_STUDIO_DESK",
-            "BG_ML_NEURAL"
+            "BG_ML_NEURAL",
+            "BG_MAP_TACTICAL",
+            "BG_MOUNTAIN_NIGHT",
+            "BG_HIGHWAY_CONVOY",
+            "BG_JUSTICE_SCALE",
+            "BG_PATRIOT_SUMMIT",
+            "BG_AMBUSH_FOREST"
         )
+        val bgRotationPool = if (documentaryMode) documentaryBgPool else standardBgPool
 
         val recentCatalogIds = ArrayDeque<String>()
         val recentKinds = ArrayDeque<AnimatedStickerKind>()
@@ -447,6 +502,7 @@ object OfflineStoryboardEngine {
             )
             timelineCursorMs += clipDur
 
+            val beatNegated = detectNegation(beat.text)
             if (matchedEntries.isNotEmpty()) {
                 matchedEntries.forEachIndexed { sIdx, entry ->
                     val xPos = when {
@@ -463,11 +519,18 @@ object OfflineStoryboardEngine {
                         sIdx == 0 -> 0.34f
                         else -> 0.43f
                     }
+                    val badge = if (documentaryMode && sIdx == 0) {
+                        extractCalloutBadge(beat.text, entry.bnTitle)
+                    } else {
+                        ""
+                    }
                     stickers.add(
                         AnimatedStickerItem(
                             kind = entry.baseKind,
                             catalogId = entry.id,
                             label = entry.bnTitle,
+                            calloutBadge = badge,
+                            isNegated = beatNegated && sIdx == 0,
                             startMs = beat.startMs,
                             endMs = beat.endMs,
                             xNorm = xPos,
@@ -484,11 +547,14 @@ object OfflineStoryboardEngine {
                 lastCategory = primaryEntry?.category
             } else {
                 val focus = extractFocusKeyword(beat.text).ifBlank { "BREAKING" }
+                val badge = if (documentaryMode) extractCalloutBadge(beat.text, focus) else ""
                 stickers.add(
                     AnimatedStickerItem(
                         kind = AnimatedStickerKind.DYNAMIC_KEYWORD_CARD,
                         catalogId = "ui_dynamic_keyword",
                         label = focus,
+                        calloutBadge = badge,
+                        isNegated = beatNegated,
                         startMs = beat.startMs,
                         endMs = beat.endMs,
                         xNorm = 0.50f,

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AudioConfig
 import com.example.model.ExportResolution
 import com.example.model.LogoConfig
 import com.example.model.LogoPosition
@@ -20,20 +21,54 @@ private val Context.studioDataStore: DataStore<Preferences> by preferencesDataSt
 data class StudioSettings(
     val defaultLogoEnabled: Boolean = true,
     val defaultLogoUri: String? = null,
+    val defaultLogoChannelTag: String = "",
     val defaultLogoPosition: LogoPosition = LogoPosition.TOP_RIGHT,
     val defaultLogoSize: Float = 0.13f,
     val defaultLogoOpacity: Float = 0.92f,
+    val defaultLogoPulse: Boolean = true,
+    val defaultBgmEnabled: Boolean = false,
+    val defaultBgmUri: String? = null,
+    val defaultBgmName: String = "",
+    val defaultBgmPresetId: String? = null,
+    val defaultBgmVolume: Float = 0.28f,
     val defaultResolution: ExportResolution = ExportResolution.HD_720P,
     val lowRamMode: Boolean = false
 ) {
     fun toLogoConfig(): LogoConfig = LogoConfig(
         enabled = defaultLogoEnabled,
         customUri = defaultLogoUri,
+        channelTag = defaultLogoChannelTag,
         position = defaultLogoPosition,
         sizePercent = defaultLogoSize,
         opacity = defaultLogoOpacity,
-        animatedPulse = true
+        animatedPulse = defaultLogoPulse
     )
+
+    fun toAudioConfig(templateDefaultPresetId: String): AudioConfig {
+        return if (defaultBgmEnabled) {
+            when {
+                !defaultBgmUri.isNullOrBlank() -> AudioConfig(
+                    bgmUri = defaultBgmUri,
+                    bgmName = defaultBgmName.ifBlank { "Saved Default BGM" },
+                    bgmPresetId = null,
+                    bgmVolume = defaultBgmVolume
+                )
+                defaultBgmPresetId != null -> AudioConfig(
+                    bgmUri = null,
+                    bgmName = defaultBgmName.ifBlank { "Preset Bed" },
+                    bgmPresetId = defaultBgmPresetId,
+                    bgmVolume = defaultBgmVolume
+                )
+                else -> AudioConfig(
+                    bgmPresetId = templateDefaultPresetId,
+                    bgmName = "Preset Bed",
+                    bgmVolume = defaultBgmVolume
+                )
+            }
+        } else {
+            AudioConfig(bgmPresetId = templateDefaultPresetId, bgmName = "Preset Bed")
+        }
+    }
 }
 
 class StudioPreferences(private val context: Context) {
@@ -41,9 +76,16 @@ class StudioPreferences(private val context: Context) {
     private object Keys {
         val LOGO_ENABLED = booleanPreferencesKey("default_logo_enabled")
         val LOGO_URI = stringPreferencesKey("default_logo_uri")
+        val LOGO_TAG = stringPreferencesKey("default_logo_tag")
         val LOGO_POSITION = stringPreferencesKey("default_logo_position")
         val LOGO_SIZE = floatPreferencesKey("default_logo_size")
         val LOGO_OPACITY = floatPreferencesKey("default_logo_opacity")
+        val LOGO_PULSE = booleanPreferencesKey("default_logo_pulse")
+        val BGM_ENABLED = booleanPreferencesKey("default_bgm_enabled")
+        val BGM_URI = stringPreferencesKey("default_bgm_uri")
+        val BGM_NAME = stringPreferencesKey("default_bgm_name")
+        val BGM_PRESET_ID = stringPreferencesKey("default_bgm_preset_id")
+        val BGM_VOLUME = floatPreferencesKey("default_bgm_volume")
         val EXPORT_RES = stringPreferencesKey("default_export_res")
     }
 
@@ -63,10 +105,17 @@ class StudioPreferences(private val context: Context) {
         StudioSettings(
             defaultLogoEnabled = prefs[Keys.LOGO_ENABLED] ?: true,
             defaultLogoUri = prefs[Keys.LOGO_URI]?.ifBlank { null },
+            defaultLogoChannelTag = prefs[Keys.LOGO_TAG] ?: "",
             defaultLogoPosition = posName?.let { runCatching { LogoPosition.valueOf(it) }.getOrNull() }
                 ?: LogoPosition.TOP_RIGHT,
             defaultLogoSize = prefs[Keys.LOGO_SIZE] ?: 0.13f,
             defaultLogoOpacity = prefs[Keys.LOGO_OPACITY] ?: 0.92f,
+            defaultLogoPulse = prefs[Keys.LOGO_PULSE] ?: true,
+            defaultBgmEnabled = prefs[Keys.BGM_ENABLED] ?: false,
+            defaultBgmUri = prefs[Keys.BGM_URI]?.ifBlank { null },
+            defaultBgmName = prefs[Keys.BGM_NAME] ?: "",
+            defaultBgmPresetId = prefs[Keys.BGM_PRESET_ID]?.ifBlank { null },
+            defaultBgmVolume = prefs[Keys.BGM_VOLUME] ?: 0.28f,
             defaultResolution = resName?.let { runCatching { ExportResolution.valueOf(it) }.getOrNull() }
                 ?: defaultRes,
             lowRamMode = isDeviceLowRam
@@ -77,9 +126,49 @@ class StudioPreferences(private val context: Context) {
         context.studioDataStore.edit { prefs ->
             prefs[Keys.LOGO_ENABLED] = config.enabled
             prefs[Keys.LOGO_URI] = config.customUri ?: ""
+            prefs[Keys.LOGO_TAG] = config.channelTag
             prefs[Keys.LOGO_POSITION] = config.position.name
             prefs[Keys.LOGO_SIZE] = config.sizePercent
             prefs[Keys.LOGO_OPACITY] = config.opacity
+            prefs[Keys.LOGO_PULSE] = config.animatedPulse
+        }
+    }
+
+    suspend fun clearDefaultLogo() {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.LOGO_ENABLED] = true
+            prefs[Keys.LOGO_URI] = ""
+            prefs[Keys.LOGO_TAG] = ""
+            prefs[Keys.LOGO_POSITION] = LogoPosition.TOP_RIGHT.name
+            prefs[Keys.LOGO_SIZE] = 0.13f
+            prefs[Keys.LOGO_OPACITY] = 0.92f
+            prefs[Keys.LOGO_PULSE] = true
+        }
+    }
+
+    suspend fun saveDefaultBgm(audio: AudioConfig, enabled: Boolean) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.BGM_ENABLED] = enabled
+            prefs[Keys.BGM_URI] = audio.bgmUri ?: ""
+            prefs[Keys.BGM_NAME] = audio.bgmName
+            prefs[Keys.BGM_PRESET_ID] = audio.bgmPresetId ?: ""
+            prefs[Keys.BGM_VOLUME] = audio.bgmVolume
+        }
+    }
+
+    suspend fun setDefaultBgmEnabled(enabled: Boolean) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.BGM_ENABLED] = enabled
+        }
+    }
+
+    suspend fun clearDefaultBgm() {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.BGM_ENABLED] = false
+            prefs[Keys.BGM_URI] = ""
+            prefs[Keys.BGM_NAME] = ""
+            prefs[Keys.BGM_PRESET_ID] = ""
+            prefs[Keys.BGM_VOLUME] = 0.28f
         }
     }
 

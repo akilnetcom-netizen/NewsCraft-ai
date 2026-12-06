@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Search
@@ -47,7 +49,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +86,7 @@ fun StickerToolPanel(
     onAddCatalogSticker: (StickerCatalogEntry) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
+    onAutoDocumentaryReel: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
     onUpdateSticker: (String, Boolean, (AnimatedStickerItem) -> AnimatedStickerItem) -> Unit,
     onRemoveSticker: (String) -> Unit,
@@ -94,39 +98,39 @@ fun StickerToolPanel(
     var selectedStickerId by remember(project.animatedStickers.size) {
         mutableStateOf(project.animatedStickers.lastOrNull()?.id)
     }
+    val listState = rememberLazyListState()
 
-    // Shared frame clock for live animated previews of visible cards only (safe for 610+ items on 1-2GB RAM)
+    // Throttled ~15fps preview clock that pauses while scrolling for butter-smooth mobile performance
     var previewClockMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(listState) {
         val start = System.currentTimeMillis()
-        while (true) {
-            withFrameMillis {
+        while (isActive) {
+            if (!listState.isScrollInProgress) {
                 previewClockMs = System.currentTimeMillis() - start
             }
+            delay(65L)
         }
     }
 
     val allCatalog = remember { StickerCatalogRegistry.allEntries }
+    val searchBlobs = remember { StickerCatalogRegistry.searchBlobById }
     val filteredEntries = remember(selectedCategory, searchQuery, allCatalog) {
         val q = searchQuery.trim().lowercase()
         allCatalog.filter { entry ->
             val catOk = selectedCategory == StickerCategory.ALL || entry.category == selectedCategory
-            val qOk = q.isEmpty() ||
-                entry.title.lowercase().contains(q) ||
-                entry.bnTitle.lowercase().contains(q) ||
-                entry.emblem.lowercase().contains(q) ||
-                entry.keywords.any { it.lowercase().contains(q) }
+            val qOk = q.isEmpty() || (searchBlobs[entry.id]?.contains(q) == true)
             catOk && qOk
         }
     }
     val entryPairs = remember(filteredEntries) { filteredEntries.chunked(2) }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Offline Auto-Storyboard Hero Card
+        // 1. Offline Auto-Storyboard & Documentary Explainer Hero Card
         item(key = "hero_storyboard") {
             Surface(
                 color = StudioSurfaceElevated,
@@ -152,7 +156,7 @@ fun StickerToolPanel(
                         )
                     }
                     Text(
-                        text = "অডিও বা SRT-এর সাথে প্রতি ~২ সেকেন্ডে অটোমেটিক নতুন সিন ও স্টিকার চলে আসে। Arrow, Doodle, Glitch, Cartoon, ভুত, সেনাবাহিনী, নৌবাহিনী, চোর, হুজুর, টাইম মেশিন সহ ${allCatalog.size}+ অফলাইন এলিমেন্ট।",
+                        text = "ভিডিও ফুটেজ না থাকলেও অডিও/SRT থেকে ডকুমেন্টারি অ্যানিমেটেড রিল তৈরি হবে (${allCatalog.size}+ অফলাইন ভেক্টর এলিমেন্ট, ম্যাপ, ব্যাজ ও রেড X)।",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -161,27 +165,39 @@ fun StickerToolPanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = onAutoGenerateScenes,
+                            onClick = onAutoDocumentaryReel,
                             colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("auto_generate_scenes_button")
+                                .testTag("auto_doc_reel_button")
                         ) {
-                            Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Auto Scenes", maxLines = 1)
+                            Text("Doc Reel", maxLines = 1)
                         }
                         OutlinedButton(
-                            onClick = onAutoMatchStickersOnly,
+                            onClick = onAutoGenerateScenes,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("auto_match_stickers_button")
+                                .testTag("auto_generate_scenes_button")
                         ) {
-                            Text("Auto Stickers", color = BroadcastCyan, maxLines = 1)
+                            Icon(Icons.Default.MovieCreation, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Auto Scenes", color = BreakingAmber, maxLines = 1)
                         }
+                    }
+                    OutlinedButton(
+                        onClick = onAutoMatchStickersOnly,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auto_match_stickers_button")
+                    ) {
+                        Text("Match Stickers Only (Keep Current Clips)", color = BroadcastCyan, maxLines = 1)
                     }
                 }
             }
@@ -266,6 +282,35 @@ fun StickerToolPanel(
                                             label = { Text("Keyword Card Text") },
                                             singleLine = true,
                                             modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = selectedSticker.calloutBadge,
+                                            onValueChange = { txt ->
+                                                onUpdateSticker(selectedSticker.id, false) { it.copy(calloutBadge = txt.take(26)) }
+                                            },
+                                            label = { Text("Floating Pill Badge") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        FilterChip(
+                                            selected = selectedSticker.isNegated,
+                                            onClick = {
+                                                onUpdateSticker(selectedSticker.id, true) { it.copy(isNegated = !it.isNegated) }
+                                            },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Block, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            },
+                                            label = { Text("Red ✕") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = NewsCrimson,
+                                                selectedLabelColor = Color.White
+                                            )
                                         )
                                     }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

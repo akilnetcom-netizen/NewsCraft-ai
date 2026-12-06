@@ -30,6 +30,7 @@ class BitmapLoader(private val context: Context) {
 
     private val blurCache = object : LruCache<String, Bitmap>(10) {}
     private val gifMovieCache = object : LruCache<String, Movie>(4) {}
+    private val videoUriCache = HashMap<String, Boolean>(32)
 
     private var cachedRetrieverUri: String? = null
     private var cachedRetriever: MediaMetadataRetriever? = null
@@ -39,6 +40,7 @@ class BitmapLoader(private val context: Context) {
         bitmapCache.evictAll()
         blurCache.evictAll()
         gifMovieCache.evictAll()
+        videoUriCache.clear()
         runCatching { cachedRetriever?.release() }
         cachedRetriever = null
         cachedRetrieverUri = null
@@ -179,12 +181,16 @@ class BitmapLoader(private val context: Context) {
     }
 
     private fun isVideoUri(uriStr: String): Boolean {
-        if (uriStr.startsWith("drawable://")) return false
-        val mime = runCatching { context.contentResolver.getType(Uri.parse(uriStr)) }.getOrNull()
-        return mime?.startsWith("video/") == true ||
-            uriStr.endsWith(".mp4", ignoreCase = true) ||
+        if (uriStr.startsWith("drawable://") || uriStr.startsWith("scene://")) return false
+        videoUriCache[uriStr]?.let { return it }
+        val result = uriStr.endsWith(".mp4", ignoreCase = true) ||
             uriStr.endsWith(".mov", ignoreCase = true) ||
-            uriStr.endsWith(".mkv", ignoreCase = true)
+            uriStr.endsWith(".mkv", ignoreCase = true) ||
+            (runCatching { context.contentResolver.getType(Uri.parse(uriStr)) }.getOrNull()?.startsWith("video/") == true)
+        if (videoUriCache.size < 64) {
+            videoUriCache[uriStr] = result
+        }
+        return result
     }
 
     private fun openStream(uri: Uri): InputStream? =

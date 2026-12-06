@@ -587,6 +587,27 @@ private fun SubtitlePresetCard(
                             )
                         }
                     }
+                    SubtitlePresetStyle.DOC_WORD_BOX -> {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF0C101A))
+                                .border(1.dp, BroadcastCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Pick", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFFFACC15))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text("style", color = Color(0xFF0A0D14), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -64,7 +64,7 @@ object AnimatedStickerCreativeShapes {
             AnimatedStickerKind.CALENDAR_YEAR -> drawCalendarYear(c, r, t, alpha)
             AnimatedStickerKind.TIME_MACHINE -> drawTimeMachine(c, r, t, alpha)
             AnimatedStickerKind.ML_NEURAL_NET -> drawMlNeuralNet(c, r, t, alpha)
-            else -> Unit
+            else -> AnimatedStickerDocShapes.drawDoc(c, kind, r, t, alpha)
         }
     }
 
@@ -100,7 +100,8 @@ object AnimatedStickerCreativeShapes {
         c.drawPath(path, strokePaint)
         strokePaint.color = Color.argb(alpha, 6, 182, 212)
         strokePaint.strokeWidth = r * 0.08f
-        c.drawOval(RectF(-r * 0.62f, -r * 0.54f, r * 0.62f, r * 0.54f), strokePaint)
+        rectF.set(-r * 0.62f, -r * 0.54f, r * 0.62f, r * 0.54f)
+        c.drawOval(rectF, strokePaint)
     }
 
     private fun drawCensoredBar(c: Canvas, r: Float, t: Float, alpha: Int) {
@@ -129,7 +130,8 @@ object AnimatedStickerCreativeShapes {
         c.drawCircle(r * 0.26f, -r * 0.18f, r * 0.11f, fillPaint)
         // Shocked/wow mouth
         fillPaint.color = Color.argb(alpha, 225, 29, 72)
-        c.drawOval(RectF(-r * 0.18f, r * 0.08f, r * 0.18f, r * 0.44f), fillPaint)
+        rectF.set(-r * 0.18f, r * 0.08f, r * 0.18f, r * 0.44f)
+        c.drawOval(rectF, fillPaint)
         c.restore()
     }
 
@@ -154,7 +156,8 @@ object AnimatedStickerCreativeShapes {
         c.drawCircle(0f, 0f, r * 0.68f, fillPaint)
         val sweep = ((t * 1.4f) % 1f) * 360f
         strokePaint.color = Color.argb(alpha, 225, 29, 72)
-        c.drawArc(RectF(-r * 0.78f, -r * 0.78f, r * 0.78f, r * 0.78f), -90f, sweep, false, strokePaint)
+        rectF.set(-r * 0.78f, -r * 0.78f, r * 0.78f, r * 0.78f)
+        c.drawArc(rectF, -90f, sweep, false, strokePaint)
         val num = 3 - ((t.toInt()) % 3)
         textPaint.color = Color.argb(alpha, 250, 204, 21)
         textPaint.textSize = r * 0.85f
@@ -220,9 +223,11 @@ object AnimatedStickerCreativeShapes {
         strokePaint.color = Color.argb(alpha, 250, 204, 21)
         strokePaint.strokeWidth = r * 0.09f
         val pulse = 0.8f + 0.3f * abs(sin(t * 11f))
-        c.drawArc(RectF(r * 0.04f, -r * 0.44f * pulse, r * 0.52f, r * 0.44f * pulse), -55f, 110f, false, strokePaint)
+        rectF.set(r * 0.04f, -r * 0.44f * pulse, r * 0.52f, r * 0.44f * pulse)
+        c.drawArc(rectF, -55f, 110f, false, strokePaint)
         strokePaint.color = Color.argb(alpha, 6, 182, 212)
-        c.drawArc(RectF(r * 0.16f, -r * 0.68f * pulse, r * 0.82f, r * 0.68f * pulse), -55f, 110f, false, strokePaint)
+        rectF.set(r * 0.16f, -r * 0.68f * pulse, r * 0.82f, r * 0.68f * pulse)
+        c.drawArc(rectF, -55f, 110f, false, strokePaint)
     }
 
     private fun drawComicPopText(c: Canvas, r: Float, t: Float, alpha: Int) {
@@ -255,7 +260,8 @@ object AnimatedStickerCreativeShapes {
         c.translate(0f, hover)
         fillPaint.color = Color.argb(alpha, 241, 245, 249)
         path.reset()
-        path.arcTo(RectF(-r * 0.56f, -r * 0.72f, r * 0.56f, r * 0.30f), 180f, 180f, false)
+        rectF.set(-r * 0.56f, -r * 0.72f, r * 0.56f, r * 0.30f)
+        path.arcTo(rectF, 180f, 180f, false)
         path.lineTo(r * 0.56f, r * 0.62f)
         path.lineTo(r * 0.28f, r * 0.40f)
         path.lineTo(0f, r * 0.64f)
@@ -283,7 +289,8 @@ object AnimatedStickerCreativeShapes {
         c.drawCircle(r * 0.28f, -r * 0.10f - bounce, r * 0.08f, fillPaint)
         strokePaint.color = Color.argb(alpha, 255, 255, 255)
         strokePaint.strokeWidth = r * 0.09f
-        c.drawArc(RectF(-r * 0.30f, -bounce, r * 0.30f, r * 0.42f - bounce), 15f, 150f, false, strokePaint)
+        rectF.set(-r * 0.30f, -bounce, r * 0.30f, r * 0.42f - bounce)
+        c.drawArc(rectF, 15f, 150f, false, strokePaint)
     }
 
     private fun drawNursingCap(c: Canvas, r: Float, t: Float, alpha: Int) {
@@ -321,12 +328,14 @@ object AnimatedStickerCreativeShapes {
         val bob = sin(t * 3f) * r * 0.03f
         // White Tupi cap
         fillPaint.color = Color.argb(alpha, 248, 250, 252)
-        c.drawArc(RectF(-r * 0.32f, -r * 0.74f + bob, r * 0.32f, -r * 0.28f + bob), 180f, 180f, true, fillPaint)
+        rectF.set(-r * 0.32f, -r * 0.74f + bob, r * 0.32f, -r * 0.28f + bob)
+        c.drawArc(rectF, 180f, 180f, true, fillPaint)
         // Face & beard
         fillPaint.color = Color.argb(alpha, 253, 186, 116)
         c.drawCircle(0f, -r * 0.30f + bob, r * 0.26f, fillPaint)
         fillPaint.color = Color.argb(alpha, 241, 245, 249)
-        c.drawArc(RectF(-r * 0.22f, -r * 0.26f + bob, r * 0.22f, r * 0.04f + bob), 0f, 180f, true, fillPaint)
+        rectF.set(-r * 0.22f, -r * 0.26f + bob, r * 0.22f, r * 0.04f + bob)
+        c.drawArc(rectF, 0f, 180f, true, fillPaint)
         // Panjabi robe
         fillPaint.color = Color.argb(alpha, 16, 185, 129)
         rectF.set(-r * 0.52f, r * 0.02f, r * 0.52f, r * 0.72f)
@@ -467,7 +476,8 @@ object AnimatedStickerCreativeShapes {
         val wave = 0.7f + 0.3f * abs(sin(t * 8f))
         strokePaint.color = Color.argb(alpha, 225, 29, 72)
         strokePaint.strokeWidth = r * 0.09f
-        c.drawArc(RectF(r * 0.24f, -r * 0.46f * wave, r * 0.76f, r * 0.32f * wave), -50f, 100f, false, strokePaint)
+        rectF.set(r * 0.24f, -r * 0.46f * wave, r * 0.76f, r * 0.32f * wave)
+        c.drawArc(rectF, -50f, 100f, false, strokePaint)
     }
 
     private fun drawOccupationFlag(c: Canvas, r: Float, t: Float, alpha: Int) {

@@ -116,7 +116,24 @@ object StickerCatalogRegistry {
             StickerCatalogPart7.entries +
             StickerCatalogPart8.entries +
             StickerCatalogPart9.entries +
-            StickerCatalogPart10.entries
+            StickerCatalogPart10.entries +
+            StickerCatalogPart11.entries
+    }
+
+    val searchBlobById: Map<String, String> by lazy {
+        allEntries.associate { e ->
+            e.id to buildString(96) {
+                append(e.title.lowercase())
+                append(' ')
+                append(e.bnTitle.lowercase())
+                append(' ')
+                append(e.emblem.lowercase())
+                e.keywords.forEach { k ->
+                    append(' ')
+                    append(k.lowercase())
+                }
+            }
+        }
     }
 
     private val byIdMap: Map<String, StickerCatalogEntry> by lazy {

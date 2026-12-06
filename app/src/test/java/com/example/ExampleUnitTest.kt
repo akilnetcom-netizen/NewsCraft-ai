@@ -15,7 +15,10 @@ import com.example.model.NewsTransition
 import com.example.model.PhotoMotionPreset
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
+import com.example.model.SubtitleCue
+import com.example.model.SubtitlePresetStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -284,5 +287,49 @@ class ExampleUnitTest {
             val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
             assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
         }
+    }
+
+    @Test
+    fun documentary_mode_has_2330_plus_catalog_negation_callout_and_doc_subtitle() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 2300+ stickers, got ${all.size}", all.size >= 2300)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val docChecks = listOf(
+            "বান্দরবান রুমা সীমান্ত ম্যাপ ও মানচিত্র রুট" to AnimatedStickerKind.MAP_PIN_ROUTE,
+            "দীর্ঘ সময় অপেক্ষা বালিঘড়ি" to AnimatedStickerKind.HOURGLASS_SAND,
+            "সুষ্ঠু তদন্ত ও ন্যায়বিচার দাবি" to AnimatedStickerKind.JUSTICE_SCALE,
+            "নাকচ ও বাতিল ঘোষণা" to AnimatedStickerKind.STAMP_REJECT_X,
+            "সীমান্ত সড়ক নির্মাণ প্রকল্পের কাজ" to AnimatedStickerKind.ROAD_EXCAVATOR,
+            "রাষ্ট্রীয় মর্যাদায় পতাকা সালাম" to AnimatedStickerKind.SUMMIT_FLAG,
+            "সশস্ত্র টহল ও কমান্ডো অভিযান" to AnimatedStickerKind.SOLDIER_PATROL,
+            "অতর্কিত হামলা ছিল পূর্বপরিকল্পিত" to AnimatedStickerKind.AMBUSH_RADAR,
+            "শহীদদের আত্মত্যাগ স্মরণে শ্রদ্ধা" to AnimatedStickerKind.MEMORIAL_STARS,
+            "জনমত ও দর্শক মন্তব্য" to AnimatedStickerKind.COMMENT_ENGAGE
+        )
+        docChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        assertTrue(OfflineStoryboardEngine.detectNegation("হামলাকারীর পরিচয় এখনো জানা যায়নি"))
+        assertFalse(OfflineStoryboardEngine.detectNegation("সীমান্তে সেনাবাহিনী ও বিজিবি টহল জোরদার করেছে"))
+
+        val docCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3000L, text = "হামলাকারীর পরিচয় এখনো জানা যায়নি"),
+            SubtitleCue(index = 2, startMs = 3000L, endMs = 6000L, text = "বান্দরবান সীমান্তে সশস্ত্র টহল ও ম্যাপ রুট বিশ্লেষণ")
+        )
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = docCues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT),
+            documentaryMode = true
+        )
+        assertTrue(board.stickers.isNotEmpty())
+        assertTrue(board.stickers.any { it.isNegated })
+        assertTrue(board.stickers.any { it.calloutBadge.isNotBlank() })
+
+        val docStyle = SubtitlePresetStyle.DOC_WORD_BOX
+        assertEquals(0xFFFACC15L, docStyle.defaultHighlightArgb)
+        assertEquals(0xFF0A0D14L, docStyle.defaultStrokeArgb)
     }
 }

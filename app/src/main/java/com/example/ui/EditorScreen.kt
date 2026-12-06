@@ -109,7 +109,9 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.EditorToolTab
 import com.example.viewmodel.ExportUiState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -118,7 +120,7 @@ fun EditorScreen(
     selectedClipId: String?,
     activeTab: EditorToolTab,
     isPlaying: Boolean,
-    playheadMs: Long,
+    playheadFlow: StateFlow<Long>,
     canUndo: Boolean,
     canRedo: Boolean,
     isRecordingVoiceover: Boolean,
@@ -136,6 +138,7 @@ fun EditorScreen(
     onSeekTo: (Long) -> Unit,
     onPickMedia: () -> Unit,
     onAddSampleMedia: () -> Unit,
+    onAutoDocumentaryReel: () -> Unit,
     onAutoAnimateAll: () -> Unit,
     onMoveClip: (Int, Int) -> Unit,
     onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
@@ -152,6 +155,9 @@ fun EditorScreen(
     onUploadBgm: () -> Unit,
     onSelectBgmPreset: (String?) -> Unit,
     onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit,
+    onSaveBgmAsDefault: () -> Unit,
+    onToggleDefaultBgmEnabled: (Boolean) -> Unit,
+    onClearDefaultBgm: () -> Unit,
     onUpdateNewsText: (
         String, String, String, String, String, Boolean, Boolean, Boolean, com.example.model.LowerThirdStyle
     ) -> Unit,
@@ -181,6 +187,7 @@ fun EditorScreen(
     onSetLogoOpacity: (Float) -> Unit,
     onToggleLogoPulse: (Boolean) -> Unit,
     onSaveLogoAsDefault: () -> Unit,
+    onClearDefaultLogo: () -> Unit,
     onApplyFilterToAll: (com.example.model.NewsFilter) -> Unit,
     onOpenExportDialog: () -> Unit,
     onStartExport: (com.example.model.ExportResolution) -> Unit,
@@ -268,105 +275,20 @@ fun EditorScreen(
             }
         }
 
-        // 2. Live Broadcast Preview Stage
-        BoxWithConstraints(
-            modifier = Modifier
+        // 2 & 3. Isolated Live Broadcast Preview Stage & Transport Bar (avoids full-tree recomposition at 30fps)
+        PlaybackStageAndScrubber(
+            project = project,
+            isPlaying = isPlaying,
+            playheadFlow = playheadFlow,
+            lowRamMode = studioSettings.lowRamMode,
+            frameRenderer = frameRenderer,
+            onTogglePlayPause = onTogglePlayPause,
+            onSeekTo = onSeekTo,
+            onAutoAnimateAll = onAutoAnimateAll,
+            stageModifier = Modifier
                 .fillMaxWidth()
                 .weight(0.38f)
-                .background(Color(0xFF05070B))
-                .padding(8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            val targetRatio = project.aspectRatio.ratio
-            val containerRatio = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 16f / 9f
-            val previewModifier = if (containerRatio > targetRatio) {
-                Modifier
-                    .fillMaxHeight()
-                    .aspectRatio(targetRatio)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(targetRatio)
-            }
-
-            Box(
-                modifier = previewModifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, StudioOutline, RoundedCornerShape(10.dp))
-                    .clickable(onClick = onTogglePlayPause)
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width.toInt().coerceAtLeast(2)
-                    val h = size.height.toInt().coerceAtLeast(2)
-                    drawIntoCanvas { canvas ->
-                        frameRenderer.renderFrame(
-                            canvas = canvas.nativeCanvas,
-                            width = w,
-                            height = h,
-                            project = project,
-                            positionMs = playheadMs,
-                            targetBitmapDim = 720
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Transport Playback & Scrubbing Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(StudioSurface)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onTogglePlayPause,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("play_pause_button")
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                    tint = Color.White
-                )
-            }
-
-            Text(
-                text = formatMs(playheadMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = BroadcastCyan
-            )
-
-            val maxMs = project.totalDurationMs.coerceAtLeast(1000L).toFloat()
-            Slider(
-                value = playheadMs.toFloat().coerceIn(0f, maxMs),
-                onValueChange = { onSeekTo(it.toLong()) },
-                valueRange = 0f..maxMs,
-                colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
-            )
-
-            Text(
-                text = formatMs(project.totalDurationMs),
-                style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary
-            )
-
-            IconButton(
-                onClick = onAutoAnimateAll,
-                modifier = Modifier.minimumInteractiveComponentSize()
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = "Auto-Animate All",
-                    tint = BreakingAmber
-                )
-            }
-        }
+        )
 
         // 4. Mobile-Optimized Drag-and-Drop Timeline Strip
         Column(
@@ -520,6 +442,7 @@ fun EditorScreen(
                     selectedIndex = selectedIndex,
                     onAddMedia = onPickMedia,
                     onAddSampleMedia = onAddSampleMedia,
+                    onAutoDocumentaryReel = onAutoDocumentaryReel,
                     onAutoAnimateAll = onAutoAnimateAll,
                     onMoveClip = onMoveClip,
                     onUpdateClip = onUpdateClip,
@@ -530,6 +453,7 @@ fun EditorScreen(
                 )
                 EditorToolTab.AUDIO -> AudioToolPanel(
                     project = project,
+                    studioSettings = studioSettings,
                     isRecording = isRecordingVoiceover,
                     recordingSeconds = recordingSeconds,
                     onUploadVoiceover = onUploadVoiceover,
@@ -540,7 +464,10 @@ fun EditorScreen(
                     onSendScriptToTicker = onSendScriptToTicker,
                     onUploadBgm = onUploadBgm,
                     onSelectBgmPreset = onSelectBgmPreset,
-                    onUpdateAudioOptions = onUpdateAudioOptions
+                    onUpdateAudioOptions = onUpdateAudioOptions,
+                    onSaveBgmAsDefault = onSaveBgmAsDefault,
+                    onToggleDefaultBgmEnabled = onToggleDefaultBgmEnabled,
+                    onClearDefaultBgm = onClearDefaultBgm
                 )
                 EditorToolTab.SUBTITLES -> SubtitleToolPanel(
                     subtitles = project.subtitles,
@@ -557,6 +484,7 @@ fun EditorScreen(
                     onAddCatalogSticker = onAddCatalogSticker,
                     onImportCustomGifSticker = onImportCustomGifSticker,
                     onAutoGenerateScenes = onAutoGenerateScenes,
+                    onAutoDocumentaryReel = onAutoDocumentaryReel,
                     onAutoMatchStickersOnly = onAutoMatchStickersOnly,
                     onUpdateSticker = onUpdateSticker,
                     onRemoveSticker = onRemoveSticker,
@@ -578,6 +506,7 @@ fun EditorScreen(
                 )
                 EditorToolTab.LOGO -> LogoGifToolPanel(
                     project = project,
+                    studioSettings = studioSettings,
                     onToggleLogo = onToggleLogo,
                     onPickCustomLogoOrGif = onPickCustomLogoOrGif,
                     onResetDefaultLogo = onResetDefaultLogo,
@@ -586,7 +515,8 @@ fun EditorScreen(
                     onSetSize = onSetLogoSize,
                     onSetOpacity = onSetLogoOpacity,
                     onTogglePulse = onToggleLogoPulse,
-                    onSaveAsDefault = onSaveLogoAsDefault
+                    onSaveAsDefault = onSaveLogoAsDefault,
+                    onClearDefaultLogo = onClearDefaultLogo
                 )
                 EditorToolTab.FILTER -> FilterToolPanel(
                     selectedClip = selectedClip,
@@ -663,6 +593,118 @@ fun EditorScreen(
             onPlayVideo = onPlayVideo,
             onShareVideo = onShareVideo
         )
+    }
+}
+
+@Composable
+private fun PlaybackStageAndScrubber(
+    project: NewsProject,
+    isPlaying: Boolean,
+    playheadFlow: StateFlow<Long>,
+    lowRamMode: Boolean,
+    frameRenderer: NewsFrameRenderer,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onAutoAnimateAll: () -> Unit,
+    stageModifier: Modifier = Modifier
+) {
+    val playheadMs by playheadFlow.collectAsStateWithLifecycle()
+    val targetBitmapDim = if (lowRamMode) 480 else 640
+
+    BoxWithConstraints(
+        modifier = stageModifier
+            .background(Color(0xFF05070B))
+            .padding(8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val targetRatio = project.aspectRatio.ratio
+        val containerRatio = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 16f / 9f
+        val previewModifier = if (containerRatio > targetRatio) {
+            Modifier
+                .fillMaxHeight()
+                .aspectRatio(targetRatio)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(targetRatio)
+        }
+
+        Box(
+            modifier = previewModifier
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.dp, StudioOutline, RoundedCornerShape(10.dp))
+                .clickable(onClick = onTogglePlayPause)
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width.toInt().coerceAtLeast(2)
+                val h = size.height.toInt().coerceAtLeast(2)
+                drawIntoCanvas { canvas ->
+                    frameRenderer.renderFrame(
+                        canvas = canvas.nativeCanvas,
+                        width = w,
+                        height = h,
+                        project = project,
+                        positionMs = playheadMs,
+                        targetBitmapDim = targetBitmapDim
+                    )
+                }
+            }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(StudioSurface)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onTogglePlayPause,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("play_pause_button")
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = Color.White
+            )
+        }
+
+        Text(
+            text = formatMs(playheadMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = BroadcastCyan
+        )
+
+        val maxMs = project.totalDurationMs.coerceAtLeast(1000L).toFloat()
+        Slider(
+            value = playheadMs.toFloat().coerceIn(0f, maxMs),
+            onValueChange = { onSeekTo(it.toLong()) },
+            valueRange = 0f..maxMs,
+            colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp)
+        )
+
+        Text(
+            text = formatMs(project.totalDurationMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
+        )
+
+        IconButton(
+            onClick = onAutoAnimateAll,
+            modifier = Modifier.minimumInteractiveComponentSize()
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = "Auto-Animate All",
+                tint = BreakingAmber
+            )
+        }
     }
 }
 

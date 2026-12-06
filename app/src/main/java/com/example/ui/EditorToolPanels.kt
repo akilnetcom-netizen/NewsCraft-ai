@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.StudioSettings
 import com.example.engine.BgmPresetCatalog
 import com.example.model.AspectRatioOption
 import com.example.model.ClipType
@@ -106,6 +107,7 @@ fun ClipsToolPanel(
     selectedIndex: Int,
     onAddMedia: () -> Unit,
     onAddSampleMedia: () -> Unit,
+    onAutoDocumentaryReel: () -> Unit,
     onAutoAnimateAll: () -> Unit,
     onMoveClip: (Int, Int) -> Unit,
     onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
@@ -155,14 +157,31 @@ fun ClipsToolPanel(
         }
 
         if (project.clips.isEmpty()) {
-            OutlinedButton(
-                onClick = onAddSampleMedia,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Load 3 Sample News Photos")
+                Button(
+                    onClick = onAutoDocumentaryReel,
+                    colors = ButtonDefaults.buttonColors(containerColor = BreakingAmber, contentColor = StudioBlack),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("clips_doc_reel_button")
+                ) {
+                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Doc Reel (No Footage)", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onAddSampleMedia,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("3 Sample Photos", maxLines = 1)
+                }
             }
         }
 
@@ -299,6 +318,7 @@ fun ClipsToolPanel(
 @Composable
 fun AudioToolPanel(
     project: NewsProject,
+    studioSettings: StudioSettings,
     isRecording: Boolean,
     recordingSeconds: Int,
     onUploadVoiceover: () -> Unit,
@@ -309,7 +329,10 @@ fun AudioToolPanel(
     onSendScriptToTicker: () -> Unit,
     onUploadBgm: () -> Unit,
     onSelectBgmPreset: (String?) -> Unit,
-    onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit
+    onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit,
+    onSaveBgmAsDefault: () -> Unit,
+    onToggleDefaultBgmEnabled: (Boolean) -> Unit,
+    onClearDefaultBgm: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -583,6 +606,69 @@ fun AudioToolPanel(
                             )
                         }
                     )
+                }
+            }
+        }
+
+        // Optional Persistent Default Background Music Card
+        Surface(
+            color = StudioSurfaceElevated,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.35f))
+        ) {
+            var bgmSavedBanner by remember { mutableStateOf(false) }
+            val savedSummary = when {
+                !studioSettings.defaultBgmUri.isNullOrBlank() -> "Saved: ${studioSettings.defaultBgmName.ifBlank { "Custom BGM" }}"
+                studioSettings.defaultBgmPresetId != null -> "Saved Preset: ${studioSettings.defaultBgmPresetId}"
+                else -> "Optional: save your current BGM for new videos"
+            }
+
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-Load Saved Default BGM", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        Text(savedSummary, style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Switch(
+                        checked = studioSettings.defaultBgmEnabled,
+                        onCheckedChange = onToggleDefaultBgmEnabled
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            onSaveBgmAsDefault()
+                            bgmSavedBanner = true
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = BroadcastCyan, contentColor = StudioBlack),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_default_bgm_button")
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (bgmSavedBanner) "Default Saved!" else "Save as Default BGM", maxLines = 1)
+                    }
+                    if (studioSettings.defaultBgmEnabled || !studioSettings.defaultBgmUri.isNullOrBlank() || studioSettings.defaultBgmPresetId != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onClearDefaultBgm()
+                                bgmSavedBanner = false
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, NewsCrimson.copy(alpha = 0.6f))
+                        ) {
+                            Text("Clear", color = NewsCrimson, maxLines = 1)
+                        }
+                    }
                 }
             }
         }
@@ -861,6 +947,7 @@ fun TemplatesToolPanel(
 @Composable
 fun LogoGifToolPanel(
     project: NewsProject,
+    studioSettings: StudioSettings,
     onToggleLogo: (Boolean) -> Unit,
     onPickCustomLogoOrGif: () -> Unit,
     onResetDefaultLogo: () -> Unit,
@@ -869,7 +956,8 @@ fun LogoGifToolPanel(
     onSetSize: (Float) -> Unit,
     onSetOpacity: (Float) -> Unit,
     onTogglePulse: (Boolean) -> Unit,
-    onSaveAsDefault: () -> Unit
+    onSaveAsDefault: () -> Unit,
+    onClearDefaultLogo: () -> Unit
 ) {
     val logo = project.logo
     var savedBanner by remember { mutableStateOf(false) }
@@ -955,18 +1043,46 @@ fun LogoGifToolPanel(
             Switch(checked = logo.animatedPulse, onCheckedChange = onTogglePulse)
         }
 
-        Button(
-            onClick = {
-                onSaveAsDefault()
-                savedBanner = true
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = BroadcastCyan, contentColor = StudioBlack),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth()
+        val hasCustomDefault = !studioSettings.defaultLogoUri.isNullOrBlank() || studioSettings.defaultLogoChannelTag.isNotBlank()
+        if (hasCustomDefault) {
+            Text(
+                text = "Saved default logo & tag auto-apply on new videos",
+                style = MaterialTheme.typography.labelSmall,
+                color = EmeraldReady
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(if (savedBanner) "Saved as Default for Future Videos!" else "Set as Default Logo for All Projects")
+            Button(
+                onClick = {
+                    onSaveAsDefault()
+                    savedBanner = true
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = BroadcastCyan, contentColor = StudioBlack),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("save_default_logo_button")
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (savedBanner) "Saved Default!" else "Set Default Logo", maxLines = 1)
+            }
+            if (hasCustomDefault) {
+                OutlinedButton(
+                    onClick = {
+                        onClearDefaultLogo()
+                        savedBanner = false
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, NewsCrimson.copy(alpha = 0.6f))
+                ) {
+                    Text("Clear", color = NewsCrimson, maxLines = 1)
+                }
+            }
         }
     }
 }

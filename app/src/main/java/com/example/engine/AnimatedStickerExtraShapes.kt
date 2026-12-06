@@ -201,7 +201,8 @@ object AnimatedStickerExtraShapes {
     private fun drawParliament(c: Canvas, r: Float, alpha: Int) {
         // Classical dome + pillars
         fillPaint.color = Color.argb(alpha, 250, 204, 21)
-        c.drawArc(RectF(-r * 0.46f, -r * 0.76f, r * 0.46f, -r * 0.05f), 180f, 180f, true, fillPaint)
+        rectF.set(-r * 0.46f, -r * 0.76f, r * 0.46f, -r * 0.05f)
+        c.drawArc(rectF, 180f, 180f, true, fillPaint)
         c.drawRect(-r * 0.04f, -r * 0.88f, r * 0.04f, -r * 0.68f, fillPaint)
         fillPaint.color = Color.argb(alpha, 226, 232, 240)
         c.drawRect(-r * 0.74f, -r * 0.38f, r * 0.74f, -r * 0.24f, fillPaint)
@@ -256,8 +257,10 @@ object AnimatedStickerExtraShapes {
         c.rotate(tilt, 0f, -r * 0.55f)
         c.drawLine(-r * 0.68f, -r * 0.55f, r * 0.68f, -r * 0.55f, strokePaint)
         fillPaint.color = Color.argb(alpha, 245, 158, 11)
-        c.drawArc(RectF(-r * 0.88f, -r * 0.24f, -r * 0.44f, r * 0.18f), 0f, 180f, true, fillPaint)
-        c.drawArc(RectF(r * 0.44f, -r * 0.24f, r * 0.88f, r * 0.18f), 0f, 180f, true, fillPaint)
+        rectF.set(-r * 0.88f, -r * 0.24f, -r * 0.44f, r * 0.18f)
+        c.drawArc(rectF, 0f, 180f, true, fillPaint)
+        rectF.set(r * 0.44f, -r * 0.24f, r * 0.88f, r * 0.18f)
+        c.drawArc(rectF, 0f, 180f, true, fillPaint)
         c.restore()
     }
 
@@ -409,7 +412,8 @@ object AnimatedStickerExtraShapes {
         c.drawRoundRect(rectF, r * 0.16f, r * 0.16f, fillPaint)
         strokePaint.color = Color.argb(alpha, 239, 68, 68)
         strokePaint.strokeWidth = r * 0.11f
-        c.drawArc(RectF(-r * 0.36f, -r * 0.74f, r * 0.36f, 0f), 180f, 180f, false, strokePaint)
+        rectF.set(-r * 0.36f, -r * 0.74f, r * 0.36f, 0f)
+        c.drawArc(rectF, 180f, 180f, false, strokePaint)
         val blink = (t * 6f).toInt() % 2 == 0
         fillPaint.color = if (blink) Color.argb(alpha, 239, 68, 68) else Color.argb(alpha, 250, 204, 21)
         c.drawCircle(0f, r * 0.20f, r * 0.18f, fillPaint)
@@ -423,7 +427,8 @@ object AnimatedStickerExtraShapes {
         fillPaint.color = Color.argb(alpha, 248, 250, 252)
         c.drawRect(-r * 0.54f, r * 0.04f, r * 0.54f, r * 0.68f, fillPaint)
         fillPaint.color = Color.argb(alpha, 250, 204, 21)
-        c.drawArc(RectF(-r * 0.48f, -r * 0.64f, r * 0.48f, r * 0.12f), 180f, 180f, true, fillPaint)
+        rectF.set(-r * 0.48f, -r * 0.64f, r * 0.48f, r * 0.12f)
+        c.drawArc(rectF, 180f, 180f, true, fillPaint)
         val glow = 0.85f + 0.15f * sin(t * 4f)
         c.drawCircle(0f, -r * 0.76f, r * 0.10f * glow, fillPaint)
         // Arch door

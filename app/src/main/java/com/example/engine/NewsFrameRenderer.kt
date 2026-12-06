@@ -58,6 +58,11 @@ class NewsFrameRenderer(
     private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val solidPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val matrix = Matrix()
     private val rectF = RectF()
     private val clipPath = Path()
@@ -66,10 +71,20 @@ class NewsFrameRenderer(
     private var cachedVignetteKey: Long = -1L
     private var cachedVignetteShader: LinearGradient? = null
 
+    private var cachedEmptyKey: Long = -1L
+    private var cachedEmptyShader: LinearGradient? = null
+
     private var cachedHeadlineKey: String = ""
     private var cachedHeadlineLayout: StaticLayout? = null
 
+    private var cachedSubKey: String = ""
+    private var cachedSubLines: List<List<Pair<String, Int>>> = emptyList()
+
     private val filterCache = HashMap<String, ColorMatrixColorFilter?>(12)
+
+    companion object {
+        private val WHITESPACE_REGEX = Regex("""\s+""")
+    }
 
     private fun resolveTypeface(text: String, preferred: Typeface): Typeface {
         val hasBengali = text.any { it in '\u0980'..'\u09FF' }
@@ -201,12 +216,21 @@ class NewsFrameRenderer(
         (clip.durationMs / clip.speed.coerceAtLeast(0.25f)).toLong().coerceAtLeast(800L)
 
     private fun drawEmptyStage(canvas: Canvas, w: Int, h: Int, project: NewsProject) {
-        solidPaint.shader = LinearGradient(
-            0f, 0f, w.toFloat(), h.toFloat(),
-            Color.rgb(15, 22, 36),
-            Color.rgb(9, 12, 18),
-            Shader.TileMode.CLAMP
-        )
+        val emptyKey = (w.toLong() shl 32) xor h.toLong()
+        val emptyShader = if (cachedEmptyKey == emptyKey && cachedEmptyShader != null) {
+            cachedEmptyShader
+        } else {
+            LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                Color.rgb(15, 22, 36),
+                Color.rgb(9, 12, 18),
+                Shader.TileMode.CLAMP
+            ).also {
+                cachedEmptyKey = emptyKey
+                cachedEmptyShader = it
+            }
+        }
+        solidPaint.shader = emptyShader
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), solidPaint)
         solidPaint.shader = null
 
@@ -884,6 +908,56 @@ class NewsFrameRenderer(
                 catalogId = st.catalogId
             )
         }
+
+        // Documentary Callout Context Pill Badge above animated visual
+        if (st.calloutBadge.isNotBlank()) {
+            val badgeText = st.calloutBadge
+            textPaint.typeface = resolveTypeface(badgeText, headlineTypeface)
+            textPaint.textSize = (minDim * 0.032f).coerceIn(11f, 36f)
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.style = Paint.Style.FILL
+            val maxBadgeW = w * 0.72f
+            val measuredW = textPaint.measureText(badgeText)
+            if (measuredW > maxBadgeW && measuredW > 1f) {
+                textPaint.textSize *= (maxBadgeW / measuredW)
+            }
+            val padH = textPaint.textSize * 0.62f
+            val padV = textPaint.textSize * 0.34f
+            val pillW = textPaint.measureText(badgeText) + padH * 2f
+            val pillH = textPaint.textSize + padV * 2f
+            val pillCy = (cy - stickerSize * 0.56f).coerceIn(pillH * 0.7f, h * 0.72f)
+            val pillCx = cx.coerceIn(pillW * 0.54f, w - pillW * 0.54f)
+
+            rectF.set(pillCx - pillW / 2f, pillCy - pillH / 2f, pillCx + pillW / 2f, pillCy + pillH / 2f)
+            solidPaint.color = Color.argb(230, 15, 23, 42)
+            canvas.drawRoundRect(rectF, pillH * 0.45f, pillH * 0.45f, solidPaint)
+
+            strokePaint.color = if (st.isNegated) Color.rgb(239, 68, 68) else Color.rgb(56, 189, 248)
+            strokePaint.strokeWidth = (minDim * 0.004f).coerceAtLeast(1.8f)
+            canvas.drawRoundRect(rectF, pillH * 0.45f, pillH * 0.45f, strokePaint)
+
+            textPaint.color = Color.WHITE
+            canvas.drawText(badgeText, pillCx, pillCy + textPaint.textSize * 0.34f, textPaint)
+        }
+
+        // Semantic Negation / Rejection Red X overlay for "না / নয় / যায়নি / বন্ধ / denied"
+        if (st.isNegated) {
+            val rx = (cx + stickerSize * 0.34f).coerceAtMost(w - minDim * 0.08f)
+            val ry = (cy - stickerSize * 0.34f).coerceAtLeast(minDim * 0.08f)
+            val badgeR = (stickerSize * 0.19f).coerceIn(13f, minDim * 0.09f)
+
+            solidPaint.color = Color.argb(90, 239, 68, 68)
+            canvas.drawCircle(rx, ry, badgeR * 1.32f, solidPaint)
+
+            solidPaint.color = Color.rgb(220, 38, 38)
+            canvas.drawCircle(rx, ry, badgeR, solidPaint)
+
+            strokePaint.color = Color.WHITE
+            strokePaint.strokeWidth = (badgeR * 0.22f).coerceAtLeast(2f)
+            val arm = badgeR * 0.46f
+            canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+            canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+        }
     }
 
     private fun drawCustomOverlay(
@@ -960,6 +1034,9 @@ class NewsFrameRenderer(
         var visibleWordRatio = 1f
         var activeWordIdx = -1
 
+        val rawWords = cue.text.replace('\n', ' ').trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+        if (rawWords.isEmpty()) return
+
         when (sub.animation) {
             SubtitleAnimation.NONE -> Unit
             SubtitleAnimation.POP_IN -> {
@@ -985,13 +1062,12 @@ class NewsFrameRenderer(
                 visibleWordRatio = (progress * 1.15f).coerceIn(0.12f, 1f)
             }
             SubtitleAnimation.WORD_HIGHLIGHT -> {
-                val wordsCount = cue.text.trim().split(Regex("""\s+""")).size.coerceAtLeast(1)
-                activeWordIdx = (progress * wordsCount).toInt().coerceIn(0, wordsCount - 1)
+                activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
             }
         }
-
-        val rawWords = cue.text.replace('\n', ' ').trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
-        if (rawWords.isEmpty()) return
+        if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX && sub.animation != SubtitleAnimation.TYPEWRITER) {
+            activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
+        }
 
         val shownWords = if (sub.animation == SubtitleAnimation.TYPEWRITER) {
             val count = (rawWords.size * visibleWordRatio).toInt().coerceIn(1, rawWords.size)
@@ -1005,12 +1081,20 @@ class NewsFrameRenderer(
         textPaint.textAlign = Paint.Align.CENTER
 
         val maxLineW = w * 0.84f
-        val lines: List<List<Pair<String, Int>>> = buildSubtitleLines(
-            originalText = cue.text,
-            shownWords = shownWords,
-            lineMode = sub.lineMode,
-            maxLineWidthPx = maxLineW
-        )
+        val subCacheKey = "${cue.text}|${shownWords.size}|${sub.lineMode.ordinal}|${sub.font.ordinal}|${(sub.fontSizeScale * 100).toInt()}|${maxLineW.toInt()}"
+        val lines: List<List<Pair<String, Int>>> = if (cachedSubKey == subCacheKey && cachedSubLines.isNotEmpty()) {
+            cachedSubLines
+        } else {
+            buildSubtitleLines(
+                originalText = cue.text,
+                shownWords = shownWords,
+                lineMode = sub.lineMode,
+                maxLineWidthPx = maxLineW
+            ).also {
+                cachedSubKey = subCacheKey
+                cachedSubLines = it
+            }
+        }
         if (lines.isEmpty()) return
 
         val centerX = w / 2f
@@ -1034,7 +1118,8 @@ class NewsFrameRenderer(
 
         if (sub.preset == SubtitlePresetStyle.CHAT_BUBBLES ||
             sub.preset == SubtitlePresetStyle.GHOSTED ||
-            sub.preset == SubtitlePresetStyle.QUIET_HEADLINE
+            sub.preset == SubtitlePresetStyle.QUIET_HEADLINE ||
+            sub.preset == SubtitlePresetStyle.DOC_WORD_BOX
         ) {
             val padH = baseTextSize * 0.65f
             val padV = baseTextSize * 0.34f
@@ -1046,14 +1131,20 @@ class NewsFrameRenderer(
                 SubtitlePresetStyle.CHAT_BUBBLES -> highlightColor
                 SubtitlePresetStyle.GHOSTED -> Color.argb((alphaInt * 0.78f).toInt(), 14, 17, 24)
                 SubtitlePresetStyle.QUIET_HEADLINE -> Color.argb((alphaInt * 0.88f).toInt(), 18, 22, 30)
+                SubtitlePresetStyle.DOC_WORD_BOX -> Color.argb((alphaInt * 0.88f).toInt(), 12, 16, 26)
                 else -> highlightColor
             }
             val radius = when (sub.preset) {
                 SubtitlePresetStyle.CHAT_BUBBLES -> (botB - topB) * 0.46f
-                SubtitlePresetStyle.GHOSTED -> baseTextSize * 0.35f
+                SubtitlePresetStyle.GHOSTED, SubtitlePresetStyle.DOC_WORD_BOX -> baseTextSize * 0.38f
                 else -> baseTextSize * 0.16f
             }
             canvas.drawRoundRect(rectF, radius, radius, solidPaint)
+            if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX) {
+                strokePaint.color = Color.argb((alphaInt * 0.48f).toInt(), 56, 189, 248)
+                strokePaint.strokeWidth = (baseTextSize * 0.06f).coerceAtLeast(1.5f)
+                canvas.drawRoundRect(rectF, radius, radius, strokePaint)
+            }
         }
 
         val startTopY = anchorY - totalBlockH / 2f + baseTextSize * 0.88f
@@ -1083,7 +1174,7 @@ class NewsFrameRenderer(
                 canvas.restore()
             }
 
-            if (sub.animation == SubtitleAnimation.WORD_HIGHLIGHT && activeWordIdx >= 0) {
+            if ((sub.animation == SubtitleAnimation.WORD_HIGHLIGHT || sub.preset == SubtitlePresetStyle.DOC_WORD_BOX) && activeWordIdx >= 0) {
                 // Draw word by word so active spoken word pops with highlight
                 val spaceW = textPaint.measureText(" ")
                 var cursorX = centerX - lineW / 2f
@@ -1093,13 +1184,18 @@ class NewsFrameRenderer(
                     val isHot = globalWordIdx == activeWordIdx
                     if (isHot && sub.preset != SubtitlePresetStyle.HIGHLIGHTER_PEN) {
                         rectF.set(
-                            cursorX - baseTextSize * 0.14f,
-                            baselineY - textPaint.textSize * 0.85f,
-                            cursorX + wWidth + baseTextSize * 0.14f,
-                            baselineY + textPaint.textSize * 0.20f
+                            cursorX - baseTextSize * 0.16f,
+                            baselineY - textPaint.textSize * 0.86f,
+                            cursorX + wWidth + baseTextSize * 0.16f,
+                            baselineY + textPaint.textSize * 0.22f
                         )
                         solidPaint.color = highlightColor
-                        canvas.drawRoundRect(rectF, baseTextSize * 0.18f, baseTextSize * 0.18f, solidPaint)
+                        canvas.drawRoundRect(rectF, baseTextSize * 0.22f, baseTextSize * 0.22f, solidPaint)
+                    }
+                    val wordTextColor = when {
+                        isHot && sub.preset == SubtitlePresetStyle.DOC_WORD_BOX -> Color.argb(alphaInt, 10, 13, 20)
+                        isHot && sub.preset == SubtitlePresetStyle.HIGHLIGHTER_PEN -> Color.argb(alphaInt, 250, 204, 21)
+                        else -> textColor
                     }
                     drawStyledSubtitleRun(
                         canvas = canvas,
@@ -1107,7 +1203,7 @@ class NewsFrameRenderer(
                         x = cursorX,
                         y = baselineY,
                         preset = sub.preset,
-                        textColor = if (isHot && sub.preset == SubtitlePresetStyle.HIGHLIGHTER_PEN) Color.argb(alphaInt, 250, 204, 21) else textColor,
+                        textColor = wordTextColor,
                         strokeColor = strokeColor,
                         alphaInt = alphaInt
                     )
@@ -1196,7 +1292,7 @@ class NewsFrameRenderer(
             val out = mutableListOf<List<Pair<String, Int>>>()
             var globalIdx = 0
             for (ln in rawLines) {
-                val words = ln.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                val words = ln.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
                 val linePairs = mutableListOf<Pair<String, Int>>()
                 for (w in words) {
                     if (globalIdx < shownWords.size) {

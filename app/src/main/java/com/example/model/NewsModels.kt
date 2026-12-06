@@ -119,7 +119,8 @@ enum class SubtitlePresetStyle(
     CLASSIC_REVEAL("Classic Reveal", true, 0xFFFACC15L, 0xFF000000L, 0xFF000000L),
     QUIET_HEADLINE("Quiet Headline", false, 0xFFFFFFFFL, 0xFF141820L, 0xFF000000L),
     HEAVY("Heavy", false, 0xFFFACC15L, 0xFF000000L, 0xFF05070BL),
-    MINIMAL("Minimal", false, 0xFFFFFFFFL, 0xFF000000L, 0xFF05070BL)
+    MINIMAL("Minimal", false, 0xFFFFFFFFL, 0xFF000000L, 0xFF05070BL),
+    DOC_WORD_BOX("Doc Word Box", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF0A0D14L)
 }
 
 enum class SubtitleFontOption(val label: String) {
@@ -369,6 +370,18 @@ enum class AnimatedStickerKind(
     TIME_MACHINE("Time Machine / Clock", "টাইম মেশিন / সময়", StickerCategory.TIME_EVENT, StickerMotion.PULSE, listOf("time machine", "clock", "portal", "history", "টাইম মেশিন", "সময়", "ঘড়ি", "অতীত", "ভবিষ্যৎ")),
     ML_NEURAL_NET("Machine Learning / AI", "মেশিন লার্নিং / নেটওয়ার্ক", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("machine learning", "neural", "deep learning", "মেশিন লার্নিং", "লার্নিং", "নিউরাল")),
 
+    // Auto Documentary Storytelling Visuals (10 new primitives)
+    MAP_PIN_ROUTE("Border Route Map", "সীমান্ত ম্যাপ ও রুট", StickerCategory.MILITARY_BORDER, StickerMotion.PULSE, listOf("map", "route", "border", "location", "territory", "gps", "ম্যাপ", "মানচিত্র", "সীমান্ত", "এলাকা", "অঞ্চল", "রুট", "বান্দরবান", "রুমা")),
+    HOURGLASS_SAND("Time Elapsed Hourglass", "সময় গণনা / বালিঘড়ি", StickerCategory.TIME_EVENT, StickerMotion.FLOAT, listOf("hourglass", "waiting", "delay", "pending", "deadline", "duration", "বালিঘড়ি", "অপেক্ষা", "দীর্ঘ সময়", "বিলম্ব", "এখনো", "শুরু হয়")),
+    JUSTICE_SCALE("Justice & Truth Scale", "ন্যায়বিচার / তদন্ত", StickerCategory.GOV_CARD, StickerMotion.FLOAT, listOf("justice", "scale", "truth", "probe", "inquiry", "verdict", "বিচার", "ন্যায়বিচার", "দাঁড়িপাল্লা", "তদন্ত", "সুষ্ঠু বিচার", "সত্য", "অধিকার")),
+    STAMP_REJECT_X("Denied / Unresolved Mark", "নাকচ / জানা যায়নি", StickerCategory.ALERT_SOCIAL, StickerMotion.SHAKE, listOf("reject", "denied", "false", "unknown", "unresolved", "unidentified", "cancel", "নাকচ", "বাতিল", "জানা যায়নি", "অজ্ঞাত", "বন্ধ")),
+    ROAD_EXCAVATOR("Construction / Road Work", "সড়ক নির্মাণ / খনন", StickerCategory.CITY_ROAD, StickerMotion.BOUNCE, listOf("excavator", "construction", "highway work", "infrastructure", "project", "নির্মাণ", "প্রকল্প", "সড়ক নির্মাণ", "ভেকু", "খনন", "মেরামত")),
+    SUMMIT_FLAG("National Flag & Pride", "পতাকা / রাষ্ট্রীয় মর্যাদা", StickerCategory.FORCES_DEFENSE, StickerMotion.FLOAT, listOf("flag", "national", "patriot", "state honor", "salute", "border guard", "পতাকা", "রাষ্ট্রীয় মর্যাদা", "জাতীয়", "বিজিবি", "সম্মান")),
+    SOLDIER_PATROL("Armed Forces Patrol", "সশস্ত্র টহল / অভিযান", StickerCategory.FORCES_DEFENSE, StickerMotion.FLY_ACROSS, listOf("patrol", "guard", "convoy", "commandos", "battalion", "টহল", "অভিযান", "সদস্য", "সৈনিক", "কমান্ডো", "মোতায়েন")),
+    AMBUSH_RADAR("Ambush & Threat Radar", "অতর্কিত হামলা / রাডার", StickerCategory.WAR_FIGHT, StickerMotion.SHAKE, listOf("ambush", "trap", "preplanned", "threat", "radar", "conflict", "অতর্কিত", "পূর্বপরিকল্পিত", "ফাঁদ", "সশস্ত্র গোষ্ঠী", "গোলাগুলি")),
+    MEMORIAL_STARS("Tribute & Memorial", "স্মরণ ও শ্রদ্ধাঞ্জলি", StickerCategory.FAMILY_LIFE, StickerMotion.FLOAT, listOf("memorial", "tribute", "candle", "martyrdom", "sacrifice", "আত্মত্যাগ", "শ্রদ্ধা", "স্মরণ", "মোমবাতি", "দাহ", "জানাজা")),
+    COMMENT_ENGAGE("Opinion & Comment", "মতামত ও মন্তব্য", StickerCategory.ALERT_SOCIAL, StickerMotion.BOUNCE, listOf("comment", "opinion", "feedback", "question", "debate", "প্রশ্ন", "মতামত", "কমেন্ট", "মন্তব্য", "জনমত")),
+
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 
@@ -378,6 +391,8 @@ data class AnimatedStickerItem(
     val catalogId: String = "",
     val customGifUri: String? = null,
     val label: String = kind.title,
+    val calloutBadge: String = "",
+    val isNegated: Boolean = false,
     val startMs: Long = 0L,
     val endMs: Long = 4000L,
     val xNorm: Float = 0.5f,
