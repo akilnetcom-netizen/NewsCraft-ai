@@ -70,6 +70,18 @@ object SocialAndCatalogRenderer {
             "BG_COURT_SLATE" -> Color.rgb(28, 32, 42) to Color.rgb(12, 14, 20)
             "BG_VILLAGE_DAWN" -> Color.rgb(18, 56, 34) to Color.rgb(10, 22, 16)
             "BG_SOCIAL_NEON" -> Color.rgb(78, 16, 88) to Color.rgb(12, 18, 44)
+            "BG_BUSINESS_TOWER" -> Color.rgb(10, 48, 44) to Color.rgb(6, 18, 26)
+            "BG_TECH_CIRCUIT" -> Color.rgb(8, 30, 62) to Color.rgb(5, 12, 26)
+            "BG_AI_MATRIX" -> Color.rgb(40, 14, 72) to Color.rgb(8, 12, 30)
+            "BG_WATER_OCEAN" -> Color.rgb(8, 60, 92) to Color.rgb(4, 22, 44)
+            "BG_FLOOD_STORM" -> Color.rgb(18, 32, 48) to Color.rgb(8, 14, 22)
+            "BG_SKY_DAYLIGHT" -> Color.rgb(14, 76, 136) to Color.rgb(12, 34, 68)
+            "BG_SKY_AURORA" -> Color.rgb(10, 22, 54) to Color.rgb(6, 10, 24)
+            "BG_CRIME_SIREN" -> Color.rgb(58, 10, 24) to Color.rgb(12, 14, 34)
+            "BG_BRAWL_IMPACT" -> Color.rgb(66, 16, 16) to Color.rgb(18, 10, 12)
+            "BG_PEOPLE_COMMUNITY" -> Color.rgb(24, 28, 68) to Color.rgb(10, 14, 32)
+            "BG_MEDICAL_CLEAN" -> Color.rgb(10, 54, 52) to Color.rgb(6, 18, 22)
+            "BG_SPORTS_ARENA" -> Color.rgb(12, 58, 34) to Color.rgb(6, 20, 18)
             else -> Color.rgb(20, 24, 48) to Color.rgb(8, 12, 22)
         }
 
@@ -159,6 +171,73 @@ object SocialAndCatalogRenderer {
                 canvas.drawCircle(w * (0.3f + 0.2f * sin(t)), h * 0.35f, minDim * 0.28f, fillPaint)
                 fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 236, 72, 153)
                 canvas.drawCircle(w * (0.7f - 0.2f * cos(t)), h * 0.55f, minDim * 0.25f, fillPaint)
+            }
+            "BG_BUSINESS_TOWER", "BG_STOCK_MATRIX" -> {
+                fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 16, 185, 129)
+                for (i in 0..5) {
+                    val bw = w * 0.11f
+                    val bh = h * (0.18f + 0.14f * abs(sin(t * 1.4f + i * 0.9f)))
+                    val bx = w * (0.08f + i * 0.15f)
+                    canvas.drawRect(bx, h * 0.72f - bh, bx + bw, h * 0.72f, fillPaint)
+                }
+            }
+            "BG_TECH_CIRCUIT", "BG_AI_MATRIX" -> {
+                strokePaint.color = Color.argb((alpha * 0.30f).toInt(), 6, 182, 212)
+                strokePaint.strokeWidth = 2.5f
+                for (i in 0..4) {
+                    val y = h * (0.20f + i * 0.13f)
+                    canvas.drawLine(0f, y, w.toFloat(), y, strokePaint)
+                    val nodeX = ((w * (0.2f * i) + t * w * 0.22f) % w)
+                    fillPaint.color = Color.argb((alpha * 0.45f).toInt(), 56, 189, 248)
+                    canvas.drawCircle(nodeX, y, minDim * 0.016f, fillPaint)
+                }
+            }
+            "BG_WATER_OCEAN", "BG_RIVER_PADMA", "BG_FLOOD_STORM" -> {
+                for (layer in 0..2) {
+                    val baseY = h * (0.54f + layer * 0.09f)
+                    path.reset()
+                    path.moveTo(0f, h.toFloat())
+                    path.lineTo(0f, baseY)
+                    for (i in 0..8) {
+                        val px = (w * i) / 8f
+                        val py = baseY + sin(i * 0.9f + t * (2.6f + layer * 0.5f)) * (minDim * 0.025f)
+                        path.lineTo(px, py)
+                    }
+                    path.lineTo(w.toFloat(), h.toFloat())
+                    path.close()
+                    fillPaint.color = Color.argb((alpha * (0.22f + layer * 0.10f)).toInt(), 14, 165, 233)
+                    canvas.drawPath(path, fillPaint)
+                }
+            }
+            "BG_SKY_DAYLIGHT", "BG_SKY_AURORA" -> {
+                fillPaint.color = Color.argb((alpha * 0.20f).toInt(), 255, 255, 255)
+                for (c in 0..3) {
+                    val cx = ((w * (0.15f + c * 0.26f) + t * (14f + c * 6f)) % (w * 1.25f)) - w * 0.12f
+                    val cy = h * (0.18f + (c % 2) * 0.10f)
+                    canvas.drawCircle(cx, cy, minDim * 0.08f, fillPaint)
+                    canvas.drawCircle(cx + minDim * 0.06f, cy + minDim * 0.01f, minDim * 0.06f, fillPaint)
+                }
+            }
+            "BG_CRIME_SIREN", "BG_BRAWL_IMPACT" -> {
+                val redPhase = (t * 3.5f).toInt() % 2 == 0
+                fillPaint.color = Color.argb((alpha * 0.24f).toInt(), if (redPhase) 239 else 37, if (redPhase) 68 else 99, if (redPhase) 68 else 235)
+                canvas.drawCircle(w * 0.28f, h * 0.34f, minDim * 0.30f, fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.24f).toInt(), if (redPhase) 37 else 239, if (redPhase) 99 else 68, if (redPhase) 235 else 68)
+                canvas.drawCircle(w * 0.72f, h * 0.34f, minDim * 0.30f, fillPaint)
+            }
+            "BG_MEDICAL_CLEAN" -> {
+                strokePaint.color = Color.argb((alpha * 0.38f).toInt(), 16, 185, 129)
+                strokePaint.strokeWidth = 3f
+                val midY = h * 0.45f
+                path.reset()
+                path.moveTo(0f, midY)
+                path.lineTo(w * 0.32f, midY)
+                path.lineTo(w * 0.42f, midY - h * 0.10f)
+                path.lineTo(w * 0.50f, midY + h * 0.12f)
+                path.lineTo(w * 0.58f, midY - h * 0.08f)
+                path.lineTo(w * 0.68f, midY)
+                path.lineTo(w.toFloat(), midY)
+                canvas.drawPath(path, strokePaint)
             }
             else -> {
                 val pulse = 0.10f + 0.05f * sin(progress * PI).toFloat()

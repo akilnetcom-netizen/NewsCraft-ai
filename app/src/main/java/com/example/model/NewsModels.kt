@@ -171,12 +171,15 @@ enum class StickerCategory(val label: String) {
     FAMILY_LIFE("Family & Grief"),
     GOV_CARD("Gov & Card"),
     ENERGY_INDUSTRY("Power & Gas"),
+    BUSINESS_CORP("Business & Trade"),
     TECH_MONEY("Market & Tech"),
     CITY_ROAD("City & Infra"),
+    WATER_SKY("Water & Sky"),
     HOUSE_NATURE("Hills & Nature"),
     RIVER_BOAT("River & Sea"),
     AIR_SKY("Air & Space"),
     PEOPLE_NEWS("People & Press"),
+    CRIME_CONFLICT("Crime & Brawl"),
     ISLAMIC_CULTURE("Islamic & Faith"),
     ANIMALS("Animals"),
     SPORTS_EDU("Sports & Edu"),
@@ -286,6 +289,48 @@ enum class AnimatedStickerKind(
     // Alert, Social & Random Keyword Kinetic Card
     BREAKING_SIREN("Breaking Siren", "জরুরি সতর্কতা", StickerCategory.ALERT_SOCIAL, StickerMotion.SHAKE, listOf("alert", "warning", "breaking", "emergency", "সতর্কতা", "জরুরি", "বিপদ", "হুঁশিয়ারি", "ব্রেকিং")),
     SUBSCRIBE_CTA("Subscribe Bell", "সাবস্ক্রাইব", StickerCategory.ALERT_SOCIAL, StickerMotion.BOUNCE, listOf("subscribe", "follow", "like", "channel", "সাবস্ক্রাইব", "শেয়ার", "ফলো", "চ্যানেল")),
+
+    // Crime, Knife (চাকু) & Brawl (মারামারি)
+    KNIFE_DAGGER("Knife / Weapon", "চাকু / ছুরি", StickerCategory.CRIME_CONFLICT, StickerMotion.SHAKE, listOf("knife", "dagger", "blade", "stab", "weapon", "চাকু", "ছুরি", "চাপাতি", "ধারালো", "কোপ", "ছিনতাই", "দেশীয় অস্ত্র")),
+    PUNCH_BRAWL("Fight / Brawl", "মারামারি / হাতাহাতি", StickerCategory.CRIME_CONFLICT, StickerMotion.SHAKE, listOf("brawl", "punch", "beat", "fighting", "scuffle", "মারামারি", "হাতাহাতি", "ঘুষি", "লাঠিসোটা", "ধাওয়া", "গণপিটুনি", "ভাঙচুর")),
+    HANDCUFFS_ARREST("Arrest / Handcuffs", "গ্রেপ্তার / হাতকড়া", StickerCategory.CRIME_CONFLICT, StickerMotion.PULSE, listOf("arrest", "handcuffs", "jail", "prison", "crime", "গ্রেপ্তার", "হাতকড়া", "কারাগার", "অপরাধ", "আটক", "ডাকাতি", "চুরি")),
+    CCTV_CAMERA("CCTV / Surveillance", "সিসিটিভি / নজরদারি", StickerCategory.CRIME_CONFLICT, StickerMotion.FLOAT, listOf("cctv", "surveillance", "camera", "monitor", "সিসিটিভি", "নজরদারি", "ফুটেজ", "তদন্ত")),
+
+    // Business & Corporate Trade
+    BUSINESS_OFFICE("Business / Corporate", "ব্যবসা / অফিস", StickerCategory.BUSINESS_CORP, StickerMotion.BOUNCE, listOf("business", "corporate", "company", "office", "startup", "ব্যবসা", "কোম্পানি", "বাণিজ্য", "প্রতিষ্ঠান", "অফিস", "উদ্যোক্তা", "বিনিয়োগ")),
+    ECOMMERCE_CART("E-Commerce / Retail", "ই-কমার্স / শপিং", StickerCategory.BUSINESS_CORP, StickerMotion.FLY_ACROSS, listOf("ecommerce", "shop", "store", "retail", "buy", "order", "ই-কমার্স", "কেনাকাটা", "অনলাইন শপ", "দোকান", "বিক্রি")),
+    GLOBE_TRADE("Global Trade / Export", "বিশ্ব বাণিজ্য / রপ্তানি", StickerCategory.BUSINESS_CORP, StickerMotion.FLOAT, listOf("export", "import", "global", "trade", "world", "আমদানি", "রপ্তানি", "বিশ্ব বাণিজ্য", "আন্তর্জাতিক", "বন্দর")),
+    DELIVERY_PARCEL("Delivery / Logistics", "ডেলিভারি / পার্সেল", StickerCategory.BUSINESS_CORP, StickerMotion.FLY_ACROSS, listOf("delivery", "parcel", "courier", "logistics", "cargo", "ডেলিভারি", "পার্সেল", "কুরিয়ার", "পণ্য পরিবহন")),
+
+    // Deep Technology, AI, Cloud & Gadgets
+    LAPTOP_CODE("Laptop / Software", "ল্যাপটপ / কোডিং", StickerCategory.TECH_MONEY, StickerMotion.FLOAT, listOf("laptop", "coding", "software", "computer", "developer", "ল্যাপটপ", "কম্পিউটার", "সফটওয়্যার", "কোডিং", "ওয়েবসাইট")),
+    AI_ROBOT("AI & Robotics", "এআই / রোবট", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("robot", "ai", "automation", "chatbot", "machine", "এআই", "রোবট", "কৃত্রিম বুদ্ধিমত্তা", "অটোমেশন")),
+    CLOUD_SERVER("Cloud & Data Server", "ক্লাউড / সার্ভার", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("cloud", "server", "database", "hosting", "data", "ক্লাউড", "সার্ভার", "ডেটা", "ইন্টারনেট")),
+    DRONE_TECH("Drone / Tech Cam", "ড্রোন / টেকনোলজি", StickerCategory.TECH_MONEY, StickerMotion.FLOAT, listOf("drone", "uav", "quadcopter", "tech", "ড্রোন", "টেক", "প্রযুক্তি", "ক্যামেরা")),
+    WIFI_5G("5G / WiFi Network", "৫জি / নেটওয়ার্ক", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("wifi", "5g", "telecom", "network", "broadband", "ওয়াইফাই", "৫জি", "নেটওয়ার্ক", "ব্রডব্যান্ড", "সিম")),
+
+    // Water & Sky Dedicated Shapes
+    WATER_DROP("Water / Supply", "পানি / জল", StickerCategory.WATER_SKY, StickerMotion.BOUNCE, listOf("water", "drinking", "drop", "tank", "wasa", "পানি", "জল", "পানীয়", "ওয়াসা", "নলকূপ", "ট্যাংকার")),
+    FLOOD_SUBMERGE("Flood / Waterlogging", "বন্যা / জলাবদ্ধতা", StickerCategory.WATER_SKY, StickerMotion.SHAKE, listOf("flood", "submerge", "waterlogging", "deluge", "বন্যা", "জলাবদ্ধতা", "প্লাবন", "ডুবে", "তলিয়ে", "নদীভাঙন")),
+    DAM_WATERFALL("Dam / Waterfall", "বাঁধ / জলপ্রপাত", StickerCategory.WATER_SKY, StickerMotion.FLOAT, listOf("dam", "waterfall", "hydro", "cascade", "বাঁধ", "স্লুইসগেট", "ঝরনা", "জলপ্রপাত", "খাল")),
+    SKY_CLOUDS("Sky & Clouds", "আকাশ / মেঘ", StickerCategory.WATER_SKY, StickerMotion.FLOAT, listOf("sky", "cloud", "atmosphere", "breeze", "আকাশ", "মেঘ", "মেঘলা", "বাতাস", "নীল আকাশ")),
+    MOON_STARS("Night Sky / Moon", "রাতের আকাশ / চাঁদ-তারা", StickerCategory.WATER_SKY, StickerMotion.FLOAT, listOf("night", "stars", "moonlight", "cosmos", "রাত", "রাতের আকাশ", "চাঁদ", "তারা", "নক্ষত্র")),
+    RAINBOW_SKY("Rainbow / Clear Sky", "রংধনু / স্বচ্ছ আকাশ", StickerCategory.WATER_SKY, StickerMotion.PULSE, listOf("rainbow", "horizon", "sunrise", "sunset", "রংধনু", "রৌদ্রোজ্জ্বল", "সূর্যোদয়", "সূর্যাস্ত")),
+    ROCKET_SPACE("Space / Rocket", "মহাকাশ / রকেট", StickerCategory.AIR_SKY, StickerMotion.FLY_ACROSS, listOf("rocket", "space", "launch", "orbit", "nasa", "মহাকাশ", "রকেট", "কক্ষপথ", "উৎক্ষেপণ")),
+
+    // Diverse People (মানুষ) & Professions
+    WOMAN_PERSON("Woman / Citizen", "নারী / মহিলা", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("woman", "female", "lady", "mother", "girl", "নারী", "মহিলা", "মা", "মেয়ে", "ছাত্রী", "কর্মজীবী নারী")),
+    FAMILY_GROUP("Family / Parents", "পরিবার / মা-বাবা-শিশু", StickerCategory.FAMILY_LIFE, StickerMotion.FLOAT, listOf("family", "child", "parents", "kids", "মানুষ", "পরিবার", "শিশু", "সন্তান", "মা-বাবা", "স্বজন")),
+    WORKER_HELMET("Worker / Labor", "শ্রমিক / কর্মী", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("worker", "labor", "engineer", "mason", "শ্রমিক", "মজুর", "নির্মাণকর্মী", "কারিগর", "ইঞ্জিনিয়ার")),
+    DOCTOR_NURSE("Doctor / Medical Staff", "ডাক্তার / নার্স", StickerCategory.HEALTH_RESCUE, StickerMotion.PULSE, listOf("doctor", "nurse", "surgeon", "physician", "ডাক্তার", "চিকিৎসক", "নার্স", "স্বাস্থ্যকর্মী")),
+    STUDENT_YOUTH("Student / Youth", "ছাত্র / তরুণ", StickerCategory.SPORTS_EDU, StickerMotion.BOUNCE, listOf("student", "youth", "graduate", "teen", "ছাত্র", "শিক্ষার্থী", "তরুণ", "যুবক", "ক্যাম্পাস")),
+
+    // Medicine, Food, Camera & Audio Media
+    MEDICINE_PILL("Medicine / Pharmacy", "ওষুধ / চিকিৎসা", StickerCategory.HEALTH_RESCUE, StickerMotion.PULSE, listOf("medicine", "pill", "tablet", "pharmacy", "vaccine", "ওষুধ", "ট্যাবলেট", "ফার্মেসি", "ভ্যাকসিন", "টিকা")),
+    FOOD_PLATE("Food / Kitchen / Meal", "খাবার / খাদ্য", StickerCategory.TECH_MONEY, StickerMotion.BOUNCE, listOf("food", "meal", "rice", "restaurant", "kitchen", "খাবার", "খাদ্য", "ভাত", "বিরিয়ানি", "হোটেল", "রেস্তোরাঁ")),
+    CAMERA_MEDIA("Camera / Photojournalism", "ক্যামেরা / মিডিয়া", StickerCategory.PEOPLE_NEWS, StickerMotion.PULSE, listOf("camera", "photo", "media", "video", "studio", "ক্যামেরা", "ছবি", "ভিডিও", "মিডিয়া", "সাংবাদিকতা")),
+    MUSIC_AUDIO("Audio / Voice / Sound", "অডিও / ভয়েস", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, listOf("audio", "voice", "music", "sound", "podcast", "অডিও", "ভয়েস", "মিউজিক", "গান", "শব্দ", "কণ্ঠ")),
+
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 

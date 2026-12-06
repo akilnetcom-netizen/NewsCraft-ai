@@ -152,7 +152,7 @@ fun StickerToolPanel(
                         )
                     }
                     Text(
-                        text = "লম্বা স্ক্রিপ্ট বা SRT প্রতি ৩ সেকেন্ডে নতুন সিন ও বৈচিত্র্যময় স্টিকারে ভাগ করে—একই জিনিস বারবার দেখায় না। সোশ্যাল মিডিয়া লোগো, ব্যাকগ্রাউন্ড ও ৬১০+ নিউজ স্টিকার অফলাইনে।",
+                        text = "অডিও বা SRT-এর সাথে প্রতি ~২ সেকেন্ডে অটোমেটিক নতুন সিন ও বৈচিত্র্যময় স্টিকার চলে আসে—একই ভিজ্যুয়াল রিপিট হয় না। Business, Tech, Water, Sky, মানুষ, চাকু, মারামারি ও সোশ্যাল লোগো সহ ${allCatalog.size}+ অফলাইন এলিমেন্ট।",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -342,10 +342,28 @@ fun StickerToolPanel(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    placeholder = { Text("Search (Facebook, YouTube, বিজিবি, পাহাড়, নিখোঁজ, শোক)") },
+                    placeholder = { Text("Search (Business, Tech, Water, Sky, মানুষ, চাকু, মারামারি)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                val quickTopics = remember {
+                    listOf("Business", "Tech", "Water", "Sky", "মানুষ", "চাকু", "মারামারি", "Facebook", "BG")
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(quickTopics) { topic ->
+                        val active = searchQuery.equals(topic, ignoreCase = true)
+                        FilterChip(
+                            selected = active,
+                            onClick = { searchQuery = if (active) "" else topic },
+                            label = { Text(topic, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BroadcastCyan,
+                                selectedLabelColor = StudioBlack
+                            )
+                        )
+                    }
+                }
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(StickerCategory.entries) { cat ->

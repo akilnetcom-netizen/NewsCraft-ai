@@ -69,7 +69,7 @@ object AnimatedStickerExtraShapes {
             AnimatedStickerKind.EDUCATION_BOOK -> drawEducationBook(c, r, t, alpha)
             AnimatedStickerKind.SPORTS_TROPHY -> drawSportsTrophy(c, r, t, alpha)
             AnimatedStickerKind.DYNAMIC_KEYWORD_CARD -> drawDynamicKeywordCard(c, r, t, labelText, typeface, alpha)
-            else -> Unit
+            else -> AnimatedStickerWorldShapes.drawWorld(c, kind, r, t, alpha)
         }
     }
 

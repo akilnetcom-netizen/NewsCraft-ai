@@ -102,18 +102,81 @@ internal fun bgEntry(
 )
 
 /**
- * Unified offline registry of 580+ animated newsroom stickers, social media brand logos,
- * military/border/rescue/family/market elements, and animated scene backgrounds.
+ * Unified offline registry of 1,680+ animated newsroom stickers, social media brand logos,
+ * business/tech/water/sky/people/crime/brawl elements, and animated scene backgrounds.
  */
 object StickerCatalogRegistry {
     val allEntries: List<StickerCatalogEntry> by lazy {
         StickerCatalogPart1.entries +
             StickerCatalogPart2.entries +
-            StickerCatalogPart3.entries
+            StickerCatalogPart3.entries +
+            StickerCatalogPart4.entries +
+            StickerCatalogPart5.entries +
+            StickerCatalogPart6.entries +
+            StickerCatalogPart7.entries +
+            StickerCatalogPart8.entries
     }
 
     private val byIdMap: Map<String, StickerCatalogEntry> by lazy {
         allEntries.associateBy { it.id }
+    }
+
+    private val bnNormSuffix = Regex("(গুলোর|গুলি|গুলো|দেরকে|দের|গুলোয়|টিতে|টির|টিকে|য়|তে|কে|ের|র)$")
+
+    internal fun normalizeForIndex(raw: String): String {
+        val cleaned = raw.lowercase().trim()
+            .replace("য়", "য়")
+            .replace("ী", "ি")
+            .replace("ূ", "ু")
+        val step1 = bnNormSuffix.replace(cleaned, "")
+        return if (step1.length >= 4 && step1.endsWith("ে")) {
+            step1.dropLast(1)
+        } else {
+            step1
+        }
+    }
+
+    /**
+     * Inverted keyword -> entries index built lazily once (~0.4MB) for O(1) matching across 1,680+ items.
+     */
+    val keywordIndex: Map<String, List<StickerCatalogEntry>> by lazy {
+        val map = HashMap<String, LinkedHashSet<StickerCatalogEntry>>(4096)
+        for (entry in allEntries) {
+            if (entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD ||
+                entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE
+            ) continue
+            for (kw in entry.keywords) {
+                val lower = kw.lowercase().trim()
+                    .replace("য়", "য়")
+                    .replace("ী", "ি")
+                    .replace("ূ", "ু")
+                if (lower.isNotEmpty()) {
+                    map.getOrPut(lower) { LinkedHashSet() }.add(entry)
+                    val norm = normalizeForIndex(lower)
+                    if (norm.length >= 2 && norm != lower) {
+                        map.getOrPut(norm) { LinkedHashSet() }.add(entry)
+                    }
+                    if (' ' in lower) {
+                        for (part in lower.split(' ')) {
+                            val p = normalizeForIndex(part)
+                            if (p.length >= 3) {
+                                map.getOrPut(p) { LinkedHashSet() }.add(entry)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        map.mapValues { it.value.toList() }
+    }
+
+    /** Entries with multi-character keywords >= 5 chars for compound-word substring scanning fallback. */
+    val compoundFallbackEntries: List<StickerCatalogEntry> by lazy {
+        allEntries.filter { entry ->
+            entry.baseKind != AnimatedStickerKind.DYNAMIC_KEYWORD_CARD &&
+                entry.badgeStyle != StickerBadgeStyle.SCENE_BACKDROP_TILE &&
+                entry.keywords.any { it.length >= 5 }
+        }
     }
 
     fun findById(id: String): StickerCatalogEntry? = byIdMap[id]

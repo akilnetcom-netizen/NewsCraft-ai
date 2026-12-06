@@ -201,16 +201,50 @@ class ExampleUnitTest {
             transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT, NewsTransition.ZOOM_CUT)
         )
 
-        // Long 7-12s cues must subdivide into >= 15 dynamic visual beats (~3s each)
-        assertTrue("Expected >= 15 beats, got ${board.sceneClips.size}", board.sceneClips.size >= 15)
-        assertTrue("Expected >= 15 diverse stickers, got ${board.stickers.size}", board.stickers.size >= 15)
+        // Long 7-12s cues must subdivide into >= 22 rapid dynamic visual beats (~2.1s each)
+        assertTrue("Expected >= 22 beats, got ${board.sceneClips.size}", board.sceneClips.size >= 22)
+        assertTrue("Expected >= 22 diverse stickers, got ${board.stickers.size}", board.stickers.size >= 22)
 
         // Ensure rich diversity of distinct sticker IDs across the 7 cues
         val distinctCatalogIds = board.stickers.map { it.catalogId }.distinct()
-        assertTrue("Expected >= 10 distinct stickers, got $distinctCatalogIds", distinctCatalogIds.size >= 10)
+        assertTrue("Expected >= 14 distinct stickers, got $distinctCatalogIds", distinctCatalogIds.size >= 14)
 
         // Adjacent scene backdrops must not stay identical across beats
         val sameBgConsecutive = board.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId }
         assertEquals(0, sameBgConsecutive)
+    }
+
+    @Test
+    fun catalog_has_over_1650_items_and_audio_sync_covers_new_domains() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 1650+ stickers, got ${all.size}", all.size >= 1650)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val domainChecks = listOf(
+            "স্টার্টআপ ব্যবসা ও কোম্পানি বিনিয়োগ" to setOf(AnimatedStickerKind.BUSINESS_OFFICE, AnimatedStickerKind.HANDSHAKE, AnimatedStickerKind.MONEY_COIN, AnimatedStickerKind.CHART_UP, AnimatedStickerKind.GLOBE_TRADE),
+            "কৃত্রিম বুদ্ধিমত্তা এআই ও সফটওয়্যার টেকনোলজি" to setOf(AnimatedStickerKind.AI_ROBOT, AnimatedStickerKind.LAPTOP_CODE, AnimatedStickerKind.TECH_CHIP),
+            "বিশুদ্ধ পানি সরবরাহ ও বন্যা পরিস্থিতি" to setOf(AnimatedStickerKind.WATER_DROP, AnimatedStickerKind.FLOOD_SUBMERGE, AnimatedStickerKind.RIVER_WAVES),
+            "নীল আকাশ মেঘ ও রাতের তারা" to setOf(AnimatedStickerKind.SKY_CLOUDS, AnimatedStickerKind.MOON_STARS, AnimatedStickerKind.RAINBOW_SKY),
+            "সাধারণ মানুষ পরিবার ও নাগরিক" to setOf(AnimatedStickerKind.MAN_ANCHOR, AnimatedStickerKind.FAMILY_GROUP, AnimatedStickerKind.WOMAN_PERSON, AnimatedStickerKind.CROWD_PEOPLE),
+            "চাকু ও ছুরি ধরে ছিনতাই ঘটনা" to setOf(AnimatedStickerKind.KNIFE_DAGGER),
+            "রাস্তায় দুই পক্ষের মারামারি ও হাতাহাতি" to setOf(AnimatedStickerKind.PUNCH_BRAWL, AnimatedStickerKind.FIGHT_CLASH)
+        )
+        domainChecks.forEach { (sentence, expectedSet) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected any of $expectedSet for '$sentence', got $matched", matched.any { it in expectedSet })
+        }
+
+        // Plain script paired with 45s uploaded audio must span the full 45s duration cleanly
+        val audioCues = OfflineStoryboardEngine.parseScriptToTimedCues(
+            rawScript = "ব্যবসা ও টেকনোলজি এগিয়ে যাচ্ছে। পানির সংকট ও আকাশে মেঘ জমেছে। মানুষ চাকু ও মারামারি থেকে মুক্তি চায়।",
+            totalAudioMs = 45_000L
+        )
+        assertEquals(45_000L, audioCues.last().endMs)
+        val audioBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = audioCues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT)
+        )
+        assertTrue("Expected >= 14 audio-synced visual beats for 45s audio, got ${audioBoard.sceneClips.size}", audioBoard.sceneClips.size >= 14)
+        assertEquals(0, audioBoard.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId })
     }
 }
