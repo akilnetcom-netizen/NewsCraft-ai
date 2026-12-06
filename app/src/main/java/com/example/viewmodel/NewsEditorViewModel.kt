@@ -41,6 +41,7 @@ import com.example.model.StickerCatalogEntry
 import com.example.model.StickerCategory
 import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleCue
+import com.example.model.SubtitleLineMode
 import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
 import com.example.model.TextOverlayItem
@@ -794,14 +795,26 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             fileName = workingProject.subtitles.fileName.ifBlank { "Auto_Doc_Captions" },
             preset = SubtitlePresetStyle.DOC_WORD_BOX,
             animation = SubtitleAnimation.WORD_HIGHLIGHT,
+            lineMode = SubtitleLineMode.MULTILINE,
+            yNorm = 0.78f,
             textColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultTextArgb,
             highlightColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultHighlightArgb,
             strokeColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultStrokeArgb,
             cues = if (workingProject.subtitles.cues.isEmpty()) generated.cues else workingProject.subtitles.cues
         )
 
+        val targetAspectRatio = if (workingProject.clips.isEmpty()) {
+            AspectRatioOption.RATIO_9_16
+        } else {
+            workingProject.aspectRatio
+        }
+
         updateProject(
             workingProject.copy(
+                aspectRatio = targetAspectRatio,
+                showLowerThird = false,
+                showTicker = false,
+                showLiveBadge = false,
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 subtitles = docSub
