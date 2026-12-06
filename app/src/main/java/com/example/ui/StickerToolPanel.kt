@@ -152,7 +152,7 @@ fun StickerToolPanel(
                         )
                     }
                     Text(
-                        text = "অডিও বা SRT-এর সাথে প্রতি ~২ সেকেন্ডে অটোমেটিক নতুন সিন ও বৈচিত্র্যময় স্টিকার চলে আসে—একই ভিজ্যুয়াল রিপিট হয় না। Business, Tech, Water, Sky, মানুষ, চাকু, মারামারি ও সোশ্যাল লোগো সহ ${allCatalog.size}+ অফলাইন এলিমেন্ট।",
+                        text = "অডিও বা SRT-এর সাথে প্রতি ~২ সেকেন্ডে অটোমেটিক নতুন সিন ও স্টিকার চলে আসে। Arrow, Doodle, Glitch, Cartoon, ভুত, সেনাবাহিনী, নৌবাহিনী, চোর, হুজুর, টাইম মেশিন সহ ${allCatalog.size}+ অফলাইন এলিমেন্ট।",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -342,13 +342,17 @@ fun StickerToolPanel(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    placeholder = { Text("Search (Business, Tech, Water, Sky, মানুষ, চাকু, মারামারি)") },
+                    placeholder = { Text("Search (Arrow, Glitch, চোর, হুজুর, সেনাবাহিনী, ভুত, টাইম মেশিন...)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 val quickTopics = remember {
-                    listOf("Business", "Tech", "Water", "Sky", "মানুষ", "চাকু", "মারামারি", "Facebook", "BG")
+                    listOf(
+                        "Arrow", "Doodle", "Glitch", "Ghost", "Army",
+                        "চোর", "হুজুর", "Time", "Celebration", "ML",
+                        "Business", "Tech", "Water", "Sky", "মানুষ", "চাকু", "মারামারি", "BG"
+                    )
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(quickTopics) { topic ->

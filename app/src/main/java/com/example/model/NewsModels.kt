@@ -181,6 +181,10 @@ enum class StickerCategory(val label: String) {
     PEOPLE_NEWS("People & Press"),
     CRIME_CONFLICT("Crime & Brawl"),
     ISLAMIC_CULTURE("Islamic & Faith"),
+    FORCES_DEFENSE("Army & Navy"),
+    DOODLE_VFX("Arrows & VFX"),
+    CARTOON_SPOOKY("Comic & Spooky"),
+    TIME_EVENT("Time & Events"),
     ANIMALS("Animals"),
     SPORTS_EDU("Sports & Edu"),
     ALERT_SOCIAL("Alert & UI")
@@ -330,6 +334,40 @@ enum class AnimatedStickerKind(
     FOOD_PLATE("Food / Kitchen / Meal", "খাবার / খাদ্য", StickerCategory.TECH_MONEY, StickerMotion.BOUNCE, listOf("food", "meal", "rice", "restaurant", "kitchen", "খাবার", "খাদ্য", "ভাত", "বিরিয়ানি", "হোটেল", "রেস্তোরাঁ")),
     CAMERA_MEDIA("Camera / Photojournalism", "ক্যামেরা / মিডিয়া", StickerCategory.PEOPLE_NEWS, StickerMotion.PULSE, listOf("camera", "photo", "media", "video", "studio", "ক্যামেরা", "ছবি", "ভিডিও", "মিডিয়া", "সাংবাদিকতা")),
     MUSIC_AUDIO("Audio / Voice / Sound", "অডিও / ভয়েস", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, listOf("audio", "voice", "music", "sound", "podcast", "অডিও", "ভয়েস", "মিউজিক", "গান", "শব্দ", "কণ্ঠ")),
+
+    // Arrows, Doodles, Censored, Reactions, Symbols, Countdown, Celebration, Glitch, Light
+    ARROW_POINTER("Arrow / Pointer", "তীর / নির্দেশক", StickerCategory.DOODLE_VFX, StickerMotion.BOUNCE, listOf("arrow", "pointer", "direction", "next", "তীর", "নির্দেশ", "অ্যারো")),
+    DOODLE_SCRIBBLE("Doodle / Scribble", "ডুডল / স্কেচ", StickerCategory.DOODLE_VFX, StickerMotion.FLOAT, listOf("doodle", "sketch", "scribble", "underline", "ডুডল", "দাগ", "হাইলাইট")),
+    CENSORED_BAR("Censored / Redact", "সেন্সরড / গোপন", StickerCategory.DOODLE_VFX, StickerMotion.SHAKE, listOf("censored", "redact", "blur", "secret", "সেন্সরড", "গোপন", "ব্লার")),
+    REACTION_EMOJI("Reaction Emoji", "রিয়্যাকশন / ইমোজি", StickerCategory.CARTOON_SPOOKY, StickerMotion.BOUNCE, listOf("reaction", "emoji", "shock", "wow", "angry", "রিয়্যাকশন", "ইমোজি", "অবাক")),
+    SYMBOL_BADGE("Symbol / Icon", "সিম্বল / প্রতীক", StickerCategory.DOODLE_VFX, StickerMotion.PULSE, listOf("symbol", "sign", "icon", "mark", "সিম্বল", "প্রতীক", "চিহ্ন")),
+    COUNTDOWN_TIMER("Countdown 3-2-1", "কাউন্টডাউন / টাইমার", StickerCategory.TIME_EVENT, StickerMotion.PULSE, listOf("countdown", "timer", "321", "কাউন্টডাউন", "অপেক্ষা")),
+    CELEBRATION_CONFETTI("Celebration / Party", "উদযাপন / সেলিব্রেশন", StickerCategory.TIME_EVENT, StickerMotion.BOUNCE, listOf("celebration", "confetti", "party", "win", "সেলিব্রেশন", "উদযাপন", "আনন্দ", "উৎসব")),
+    GLITCH_VFX("Glitch / Signal VFX", "গ্লিচ / সিগন্যাল", StickerCategory.DOODLE_VFX, StickerMotion.SHAKE, listOf("glitch", "vhs", "static", "error", "গ্লিচ", "সিগন্যাল", "ঝিরঝির")),
+    LIGHT_FLARE("Light / Idea Glow", "লাইট / আলোকরশ্মি", StickerCategory.DOODLE_VFX, StickerMotion.PULSE, listOf("light", "bulb", "glow", "flare", "spotlight", "লাইট", "আলো", "বাল্ব")),
+    WEIRD_SOUND_SFX("Weird Sound / SFX", "অদ্ভুত শব্দ / সাউন্ড", StickerCategory.CARTOON_SPOOKY, StickerMotion.SHAKE, listOf("weird sound", "sfx", "sound effect", "noise", "অদ্ভুত শব্দ", "অদ্ভুত", "শব্দ", "সাউন্ড")),
+
+    // Comic, Cartoon, Ghost/Spooky, Nursing, Energy
+    COMIC_POP_TEXT("Comic Pop Burst", "কমিক বাবল / বুম", StickerCategory.CARTOON_SPOOKY, StickerMotion.BOUNCE, listOf("comic", "boom", "pow", "bang", "কমিক", "কার্টুন বাবল")),
+    GHOST_SPOOKY("Ghost / Spooky", "ভূত / রহস্যময়", StickerCategory.CARTOON_SPOOKY, StickerMotion.FLOAT, listOf("ghost", "spooky", "haunted", "horror", "ভূত", "ভুত", "ভৌতিক", "অলৌকিক", "রহস্য")),
+    CARTOON_HERO("Cartoon Character", "কার্টুন চরিত্র", StickerCategory.CARTOON_SPOOKY, StickerMotion.BOUNCE, listOf("cartoon", "toon", "animation", "কার্টুন", "অ্যানিমেশন")),
+    NURSING_CAP("Nursing / Healthcare", "নার্সিং / সেবা", StickerCategory.HEALTH_RESCUE, StickerMotion.PULSE, listOf("nursing", "nurse", "care", "injection", "নার্সিং", "নার্স", "সেবা")),
+    ENERGY_BATTERY("Energy / Power Boost", "এনার্জি / শক্তি", StickerCategory.ENERGY_INDUSTRY, StickerMotion.PULSE, listOf("energy", "battery", "boost", "charge", "এনার্জি", "ব্যাটারি", "শক্তি")),
+
+    // Islamic Huzur, Crime Thief/Terror/Extortion, Presenter, Army/Navy/Drone Strike, Charity, Announce, Encroach, Time/ML
+    HUZUR_SCHOLAR("Islamic Scholar / Huzur", "হুজুর / আলেম", StickerCategory.ISLAMIC_CULTURE, StickerMotion.FLOAT, listOf("huzur", "imam", "maulana", "scholar", "হুজুর", "আলেম", "মাওলানা", "ইমাম", "বক্তা")),
+    THIEF_MASKED("Thief / Robber", "চোর / ডাকাত", StickerCategory.CRIME_CONFLICT, StickerMotion.SHAKE, listOf("thief", "robber", "burglar", "mask", "চোর", "ডাকাত", "চুরি", "ডাকাতি")),
+    TERROR_DANGER("Terror / Extortion / Tender", "সন্ত্রাসী / চাঁদাবাজি / টেন্ডারবাজি", StickerCategory.CRIME_CONFLICT, StickerMotion.SHAKE, listOf("terrorist", "extortion", "tender", "mafia", "সন্ত্রাসী", "সন্ত্রাস", "চাঁদাবাজি", "টেন্ডারবাজি", "দখলদার")),
+    NEWS_PRESENTER("News Presenter / Anchor", "নিউজ প্রেজেন্টার / উপস্থাপক", StickerCategory.PEOPLE_NEWS, StickerMotion.PULSE, listOf("presenter", "news anchor", "host", "নিউজ প্রেজেন্টার", "উপস্থাপক", "সংবাদ পাঠক")),
+    ARMY_TANK("Army / Land Force", "সেনাবাহিনী / ট্যাংক", StickerCategory.FORCES_DEFENSE, StickerMotion.FLY_ACROSS, listOf("army", "tank", "troops", "military", "সেনাবাহিনী", "সেনা", "ট্যাংক", "সৈন্য")),
+    NAVY_WARSHIP("Navy / Warship", "নৌবাহিনী / যুদ্ধজাহাজ", StickerCategory.FORCES_DEFENSE, StickerMotion.FLOAT, listOf("navy", "warship", "submarine", "নৌবাহিনী", "নৌসেনা", "যুদ্ধজাহাজ", "সাবমেরিন")),
+    DRONE_STRIKE("Drone Strike / Attack", "ড্রোন হামলা / স্ট্রাইক", StickerCategory.FORCES_DEFENSE, StickerMotion.SHAKE, listOf("drone strike", "drone attack", "uav strike", "ড্রোন হামলা", "ড্রোন আক্রমণ")),
+    CHARITY_DONATE("Charity / Donation Drive", "দান কর্মসূচি / সহায়তা", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("charity", "donate", "donation", "দান", "দান কর্মসূচি", "যাকাত", "সাদকা")),
+    ANNOUNCEMENT_HORN("Official Announcement", "ঘোষণা / মাইকিং", StickerCategory.GOV_CARD, StickerMotion.PULSE, listOf("announcement", "declare", "notice", "ঘোষণা", "মাইকিং", "বিজ্ঞপ্তি")),
+    OCCUPATION_FLAG("Occupation / Eviction", "দখল / উচ্ছেদ", StickerCategory.CITY_ROAD, StickerMotion.SHAKE, listOf("occupy", "grab", "eviction", "bulldozer", "দখল", "অবৈধ দখল", "উচ্ছেদ")),
+    CALENDAR_YEAR("Day / Month / Year", "দিন / মাস / বছর", StickerCategory.TIME_EVENT, StickerMotion.BOUNCE, listOf("day", "month", "year", "calendar", "anniversary", "দিন", "মাস", "বছর", "তারিখ", "ক্যালেন্ডার")),
+    TIME_MACHINE("Time Machine / Clock", "টাইম মেশিন / সময়", StickerCategory.TIME_EVENT, StickerMotion.PULSE, listOf("time machine", "clock", "portal", "history", "টাইম মেশিন", "সময়", "ঘড়ি", "অতীত", "ভবিষ্যৎ")),
+    ML_NEURAL_NET("Machine Learning / AI", "মেশিন লার্নিং / নেটওয়ার্ক", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("machine learning", "neural", "deep learning", "মেশিন লার্নিং", "লার্নিং", "নিউরাল")),
 
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }

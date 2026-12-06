@@ -82,6 +82,14 @@ object SocialAndCatalogRenderer {
             "BG_PEOPLE_COMMUNITY" -> Color.rgb(24, 28, 68) to Color.rgb(10, 14, 32)
             "BG_MEDICAL_CLEAN" -> Color.rgb(10, 54, 52) to Color.rgb(6, 18, 22)
             "BG_SPORTS_ARENA" -> Color.rgb(12, 58, 34) to Color.rgb(6, 20, 18)
+            "BG_GLITCH_VHS" -> Color.rgb(18, 12, 34) to Color.rgb(6, 10, 20)
+            "BG_TIME_VORTEX" -> Color.rgb(36, 12, 74) to Color.rgb(6, 16, 42)
+            "BG_SPOOKY_HAUNTED" -> Color.rgb(24, 10, 44) to Color.rgb(8, 6, 16)
+            "BG_CELEBRATION_PARTY" -> Color.rgb(64, 16, 62) to Color.rgb(18, 12, 36)
+            "BG_ARMY_NAVY" -> Color.rgb(14, 42, 32) to Color.rgb(6, 16, 24)
+            "BG_COMIC_BURST" -> Color.rgb(66, 24, 14) to Color.rgb(20, 12, 24)
+            "BG_STUDIO_DESK" -> Color.rgb(14, 34, 76) to Color.rgb(8, 14, 30)
+            "BG_ML_NEURAL" -> Color.rgb(16, 24, 68) to Color.rgb(6, 12, 28)
             else -> Color.rgb(20, 24, 48) to Color.rgb(8, 12, 22)
         }
 
@@ -238,6 +246,37 @@ object SocialAndCatalogRenderer {
                 path.lineTo(w * 0.68f, midY)
                 path.lineTo(w.toFloat(), midY)
                 canvas.drawPath(path, strokePaint)
+            }
+            "BG_GLITCH_VHS" -> {
+                for (i in 0..4) {
+                    val gy = ((h * (0.15f + i * 0.17f) + t * 80f) % h)
+                    fillPaint.color = Color.argb((alpha * 0.25f).toInt(), if (i % 2 == 0) 0 else 255, if (i % 2 == 0) 242 else 0, if (i % 2 == 0) 234 else 80)
+                    canvas.drawRect(0f, gy, w.toFloat(), gy + h * 0.015f, fillPaint)
+                }
+            }
+            "BG_TIME_VORTEX", "BG_ML_NEURAL" -> {
+                strokePaint.color = Color.argb((alpha * 0.28f).toInt(), 139, 92, 246)
+                strokePaint.strokeWidth = 2.5f
+                for (ring in 1..3) {
+                    val rad = minDim * (0.14f * ring + 0.03f * sin(t * 3f + ring))
+                    canvas.drawCircle(w * 0.5f, h * 0.42f, rad, strokePaint)
+                }
+            }
+            "BG_CELEBRATION_PARTY" -> {
+                for (i in 0..8) {
+                    val cx = w * ((0.10f + i * 0.10f) % 1f)
+                    val cy = h * ((0.12f + t * 0.25f + i * 0.13f) % 0.88f)
+                    fillPaint.color = Color.argb((alpha * 0.45f).toInt(), if (i % 2 == 0) 250 else 236, if (i % 2 == 0) 204 else 72, if (i % 2 == 0) 21 else 153)
+                    canvas.drawCircle(cx, cy, minDim * 0.018f, fillPaint)
+                }
+            }
+            "BG_SPOOKY_HAUNTED" -> {
+                fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 167, 139, 250)
+                for (i in 0..3) {
+                    val ox = w * (0.20f + i * 0.22f)
+                    val oy = h * (0.35f + 0.08f * sin(t * 2f + i))
+                    canvas.drawCircle(ox, oy, minDim * 0.12f, fillPaint)
+                }
             }
             else -> {
                 val pulse = 0.10f + 0.05f * sin(progress * PI).toFloat()

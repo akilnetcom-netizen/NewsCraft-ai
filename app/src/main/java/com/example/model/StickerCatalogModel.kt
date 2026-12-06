@@ -102,8 +102,8 @@ internal fun bgEntry(
 )
 
 /**
- * Unified offline registry of 1,680+ animated newsroom stickers, social media brand logos,
- * business/tech/water/sky/people/crime/brawl elements, and animated scene backgrounds.
+ * Unified offline registry of 2,220+ animated newsroom stickers, VFX/doodles, forces/crime,
+ * business/tech/water/sky/people/time/ML elements, social logos, and animated scene backgrounds.
  */
 object StickerCatalogRegistry {
     val allEntries: List<StickerCatalogEntry> by lazy {
@@ -114,7 +114,9 @@ object StickerCatalogRegistry {
             StickerCatalogPart5.entries +
             StickerCatalogPart6.entries +
             StickerCatalogPart7.entries +
-            StickerCatalogPart8.entries
+            StickerCatalogPart8.entries +
+            StickerCatalogPart9.entries +
+            StickerCatalogPart10.entries
     }
 
     private val byIdMap: Map<String, StickerCatalogEntry> by lazy {

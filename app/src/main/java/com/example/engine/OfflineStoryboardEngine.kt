@@ -30,8 +30,8 @@ private data class VisualBeat(
 /**
  * 100% Offline Audio/SRT/Script -> Rapid Multi-Beat Visual Storyboard Engine.
  * - Slices cues >2.8s into snappy ~2.1s audio-synced visual beats so visuals arrive rapidly with speech.
- * - Matches 1,680+ offline stickers, social brand logos, business/tech/water/sky/people/crime/brawl
- *   elements via an O(1) inverted keyword index.
+ * - Matches 2,220+ offline stickers, social brand logos, VFX, cartoon/spooky, armed forces,
+ *   crime/social, people/tech/water/sky elements via an O(1) inverted keyword index.
  * - Tracks an 18-item anti-repeat ID window, 8-item kind window, and 6-item backdrop window so
  *   consecutive scenes never repeat the same visual.
  */
@@ -373,7 +373,15 @@ object OfflineStoryboardEngine {
             "BG_STOCK_MATRIX",
             "BG_HIGHWAY_NIGHT",
             "BG_VILLAGE_DAWN",
-            "BG_SPORTS_ARENA"
+            "BG_SPORTS_ARENA",
+            "BG_GLITCH_VHS",
+            "BG_TIME_VORTEX",
+            "BG_SPOOKY_HAUNTED",
+            "BG_CELEBRATION_PARTY",
+            "BG_ARMY_NAVY",
+            "BG_COMIC_BURST",
+            "BG_STUDIO_DESK",
+            "BG_ML_NEURAL"
         )
 
         val recentCatalogIds = ArrayDeque<String>()
@@ -519,6 +527,10 @@ object OfflineStoryboardEngine {
         StickerCategory.HOUSE_NATURE, StickerCategory.ANIMALS -> "BG_HILLS_MIST"
         StickerCategory.PEOPLE_NEWS -> "BG_PEOPLE_COMMUNITY"
         StickerCategory.TECH_MONEY -> "BG_TECH_CIRCUIT"
+        StickerCategory.FORCES_DEFENSE -> "BG_ARMY_NAVY"
+        StickerCategory.DOODLE_VFX -> "BG_COMIC_BURST"
+        StickerCategory.CARTOON_SPOOKY -> "BG_SPOOKY_HAUNTED"
+        StickerCategory.TIME_EVENT -> "BG_TIME_VORTEX"
         StickerCategory.ALERT_SOCIAL, StickerCategory.ALL -> "BG_BREAKING_RED"
     }
 
@@ -543,6 +555,10 @@ object OfflineStoryboardEngine {
         StickerCategory.PEOPLE_NEWS -> "People, Citizens & Press Backdrop"
         StickerCategory.ANIMALS -> "Wildlife & Nature Backdrop"
         StickerCategory.TECH_MONEY -> "Tech, AI, Market & Chart Backdrop"
+        StickerCategory.FORCES_DEFENSE -> "Army, Navy & Drone Strike Backdrop"
+        StickerCategory.DOODLE_VFX -> "Arrows, Doodle, Glitch & Light VFX Backdrop"
+        StickerCategory.CARTOON_SPOOKY -> "Comic, Cartoon & Spooky Ghost Backdrop"
+        StickerCategory.TIME_EVENT -> "Countdown, Calendar & Time Vortex Backdrop"
         StickerCategory.ALERT_SOCIAL, StickerCategory.ALL -> "Breaking News Backdrop"
     }
 }

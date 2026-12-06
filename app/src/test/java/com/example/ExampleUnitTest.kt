@@ -247,4 +247,42 @@ class ExampleUnitTest {
         assertTrue("Expected >= 14 audio-synced visual beats for 45s audio, got ${audioBoard.sceneClips.size}", audioBoard.sceneClips.size >= 14)
         assertEquals(0, audioBoard.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId })
     }
+
+    @Test
+    fun catalog_has_over_2200_items_and_matches_all_creative_and_news_elements() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 2200+ stickers, got ${all.size}", all.size >= 2200)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val checks = listOf(
+            "arrow pointer direction" to AnimatedStickerKind.ARROW_POINTER,
+            "doodle scribble sketch" to AnimatedStickerKind.DOODLE_SCRIBBLE,
+            "censored blur block" to AnimatedStickerKind.CENSORED_BAR,
+            "reaction emoji expression" to AnimatedStickerKind.REACTION_EMOJI,
+            "symbol badge icon" to AnimatedStickerKind.SYMBOL_BADGE,
+            "countdown timer 321" to AnimatedStickerKind.COUNTDOWN_TIMER,
+            "celebration party confetti" to AnimatedStickerKind.CELEBRATION_CONFETTI,
+            "glitch vhs rgb distortion" to AnimatedStickerKind.GLITCH_VFX,
+            "light flare spotlight glow" to AnimatedStickerKind.LIGHT_FLARE,
+            "weird sound mysterious noise" to AnimatedStickerKind.WEIRD_SOUND_SFX,
+            "ওয়াজ মাহফিলে হুজুর বক্তব্য দিয়েছেন" to AnimatedStickerKind.HUZUR_SCHOLAR,
+            "রাতে বাড়িতে চোর ও ডাকাত হানা" to AnimatedStickerKind.THIEF_MASKED,
+            "সন্ত্রাসী কর্মকাণ্ড চাঁদাবাজি ও টেন্ডারবাজি" to AnimatedStickerKind.TERROR_DANGER,
+            "স্টুডিওতে নিউজ প্রেজেন্টার সংবাদ পাঠ করছেন" to AnimatedStickerKind.NEWS_PRESENTER,
+            "সীমান্তে সেনাবাহিনী মোতায়েন করা হয়েছে" to AnimatedStickerKind.ARMY_TANK,
+            "সমুদ্রে নৌবাহিনী যুদ্ধজাহাজ টহল" to AnimatedStickerKind.NAVY_WARSHIP,
+            "আকাশ থেকে ড্রোন হামলা চালানো হয়েছে" to AnimatedStickerKind.DRONE_STRIKE,
+            "রাতের অন্ধকারে ভুত দেখা গেছে" to AnimatedStickerKind.GHOST_SPOOKY,
+            "অসহায়দের মাঝে দান কর্মসূচি শুরু" to AnimatedStickerKind.CHARITY_DONATE,
+            "সরকারি জরুরি ঘোষণা প্রকাশ" to AnimatedStickerKind.ANNOUNCEMENT_HORN,
+            "অবৈধ দখল উচ্ছেদ অভিযান" to AnimatedStickerKind.OCCUPATION_FLAG,
+            "প্রতিদিন মাস ও বছর হিসাব" to AnimatedStickerKind.CALENDAR_YEAR,
+            "টাইম মেশিন দিয়ে অতীতে যাত্রা" to AnimatedStickerKind.TIME_MACHINE,
+            "মেশিন লার্নিং ও নিউরাল নেটওয়ার্ক" to AnimatedStickerKind.ML_NEURAL_NET
+        )
+        checks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+    }
 }

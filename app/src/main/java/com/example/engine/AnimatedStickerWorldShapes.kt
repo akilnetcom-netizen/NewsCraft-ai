@@ -57,7 +57,7 @@ object AnimatedStickerWorldShapes {
             AnimatedStickerKind.FOOD_PLATE -> drawFoodPlate(c, r, t, alpha)
             AnimatedStickerKind.CAMERA_MEDIA -> drawCameraMedia(c, r, t, alpha)
             AnimatedStickerKind.MUSIC_AUDIO -> drawMusicAudio(c, r, t, alpha)
-            else -> Unit
+            else -> AnimatedStickerCreativeShapes.drawCreative(c, kind, r, t, alpha)
         }
     }
 
