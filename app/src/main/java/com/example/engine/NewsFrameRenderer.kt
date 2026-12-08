@@ -23,6 +23,7 @@ import com.example.model.ClipType
 import com.example.model.FitMode
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
+import com.example.model.MotionCardStyle
 import com.example.model.NewsFilter
 import com.example.model.NewsProject
 import com.example.model.NewsTransition
@@ -541,7 +542,7 @@ class NewsFrameRenderer(
 
         project.animatedStickers.forEach { st ->
             if (positionMs in st.startMs..st.endMs) {
-                drawAnimatedStickerOverlay(canvas, w, h, st, positionMs)
+                drawAnimatedStickerOverlay(canvas, w, h, st, positionMs, primary, accent)
             }
         }
 
@@ -869,19 +870,65 @@ class NewsFrameRenderer(
         w: Int,
         h: Int,
         st: AnimatedStickerItem,
-        positionMs: Long
+        positionMs: Long,
+        primaryColor: Int,
+        accentColor: Int
     ) {
+        val customGif = if (!st.customGifUri.isNullOrBlank()) {
+            bitmapLoader.loadLogoMovieIfGif(st.customGifUri)
+        } else {
+            null
+        }
+
+        if (st.motionCardStyle != MotionCardStyle.NONE) {
+            val resolvedFace = resolveTypeface(st.calloutBadge.ifBlank { st.label }, headlineTypeface)
+            MotionCardRenderer.drawMotionPhotoCard(
+                canvas = canvas,
+                w = w,
+                h = h,
+                item = st,
+                positionMs = positionMs,
+                primaryColor = primaryColor,
+                accentColor = accentColor,
+                headlineFace = resolvedFace,
+                monoFace = monoTypeface
+            ) { cx, cy, visualSize, localMs, alpha ->
+                if (customGif != null) {
+                    bitmapLoader.drawGifFrame(
+                        canvas = canvas,
+                        movie = customGif,
+                        timeMs = localMs,
+                        left = cx - visualSize / 2f,
+                        top = cy - visualSize / 2f,
+                        size = visualSize,
+                        alpha = alpha
+                    )
+                } else {
+                    AnimatedStickerCanvasRenderer.drawSticker(
+                        canvas = canvas,
+                        kind = st.kind,
+                        centerX = cx,
+                        centerY = cy,
+                        sizePx = visualSize,
+                        timeMs = localMs,
+                        motion = st.motion,
+                        alpha = alpha,
+                        applyMotion = true,
+                        labelText = st.label,
+                        typeface = resolveTypeface(st.label, headlineTypeface),
+                        catalogId = st.catalogId
+                    )
+                }
+            }
+            return
+        }
+
         val minDim = minOf(w, h).toFloat()
         val stickerSize = (minDim * 0.28f * st.scale.coerceIn(0.4f, 2.2f)).coerceIn(36f, minDim * 0.65f)
         val cx = w * st.xNorm.coerceIn(0.10f, 0.90f)
         val cy = h * st.yNorm.coerceIn(0.12f, 0.80f)
         val localTimeMs = (positionMs - st.startMs).coerceAtLeast(0L)
 
-        val customGif = if (!st.customGifUri.isNullOrBlank()) {
-            bitmapLoader.loadLogoMovieIfGif(st.customGifUri)
-        } else {
-            null
-        }
         if (customGif != null) {
             bitmapLoader.drawGifFrame(
                 canvas = canvas,

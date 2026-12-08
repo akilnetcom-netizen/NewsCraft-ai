@@ -20,6 +20,7 @@ import com.example.model.LogoConfig
 import com.example.model.LogoPosition
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
+import com.example.model.MotionCardStyle
 import com.example.model.NewsFilter
 import com.example.model.NewsProject
 import com.example.model.NewsTransition
@@ -159,8 +160,13 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                     put(JSONObject().apply {
                         put("id", st.id)
                         put("kind", st.kind.name)
+                        put("catalogId", st.catalogId)
                         put("customGifUri", st.customGifUri ?: "")
                         put("label", st.label)
+                        put("calloutBadge", st.calloutBadge)
+                        put("cardSubtext", st.cardSubtext)
+                        put("motionCardStyle", st.motionCardStyle.name)
+                        put("isNegated", st.isNegated)
                         put("startMs", st.startMs)
                         put("endMs", st.endMs)
                         put("xNorm", st.xNorm.toDouble())
@@ -279,8 +285,13 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                     AnimatedStickerItem(
                         id = o.optString("id", java.util.UUID.randomUUID().toString()),
                         kind = kind,
+                        catalogId = o.optString("catalogId", ""),
                         customGifUri = o.optString("customGifUri").ifBlank { null },
                         label = o.optString("label", kind.title),
+                        calloutBadge = o.optString("calloutBadge", ""),
+                        cardSubtext = o.optString("cardSubtext", ""),
+                        motionCardStyle = enumOrDefault(o.optString("motionCardStyle"), MotionCardStyle.NONE),
+                        isNegated = o.optBoolean("isNegated", false),
                         startMs = o.optLong("startMs", 0L),
                         endMs = o.optLong("endMs", 4000L),
                         xNorm = o.optDouble("xNorm", 0.5).toFloat(),

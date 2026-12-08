@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.example.engine.AnimatedStickerCanvasRenderer
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
+import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
 import com.example.model.StickerBadgeStyle
 import com.example.model.StickerCatalogEntry
@@ -156,7 +157,7 @@ fun StickerToolPanel(
                         )
                     }
                     Text(
-                        text = "ভিডিও ফুটেজ না থাকলেও অডিও/SRT থেকে ডকুমেন্টারি অ্যানিমেটেড রিল তৈরি হবে (${allCatalog.size}+ অফলাইন ভেক্টর এলিমেন্ট, ম্যাপ, ব্যাজ ও রেড X)।",
+                        text = "স্ক্রিপ্ট বা অডিও/SRT থেকে দ্রুত মোশন গ্রাফিক্স ফটো কার্ড, মানানসই ব্যাকগ্রাউন্ড ও অ্যানিমেটেড দৃশ্য তৈরি হবে—একই ফুটেজ বারবার না এসে দ্রুত পরিবর্তন হবে।",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -312,6 +313,21 @@ fun StickerToolPanel(
                                                 selectedLabelColor = Color.White
                                             )
                                         )
+                                    }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(MotionCardStyle.entries) { style ->
+                                            FilterChip(
+                                                selected = selectedSticker.motionCardStyle == style,
+                                                onClick = {
+                                                    onUpdateSticker(selectedSticker.id, true) { it.copy(motionCardStyle = style) }
+                                                },
+                                                label = { Text(style.label, maxLines = 1) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = BreakingAmber,
+                                                    selectedLabelColor = StudioBlack
+                                                )
+                                            )
+                                        }
                                     }
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         items(StickerMotion.entries) { m ->

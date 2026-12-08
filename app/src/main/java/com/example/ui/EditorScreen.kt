@@ -462,6 +462,8 @@ fun EditorScreen(
                     onFitClipsToVoiceover = onFitClipsToVoiceover,
                     onUpdateScript = onUpdateScript,
                     onSendScriptToTicker = onSendScriptToTicker,
+                    onAutoGenerateScenes = onAutoGenerateScenes,
+                    onAutoDocumentaryReel = onAutoDocumentaryReel,
                     onUploadBgm = onUploadBgm,
                     onSelectBgmPreset = onSelectBgmPreset,
                     onUpdateAudioOptions = onUpdateAudioOptions,
@@ -476,7 +478,8 @@ fun EditorScreen(
                     onClearSubtitles = onClearSubtitles,
                     onSeekToCue = onSeekTo,
                     onSelectPreset = onSelectSubtitlePreset,
-                    onUpdateConfig = onUpdateSubtitleConfig
+                    onUpdateConfig = onUpdateSubtitleConfig,
+                    onAutoMotionReel = onAutoGenerateScenes
                 )
                 EditorToolTab.STICKERS -> StickerToolPanel(
                     project = project,

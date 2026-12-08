@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Delete
@@ -116,7 +117,8 @@ fun SubtitleToolPanel(
     onClearSubtitles: () -> Unit,
     onSeekToCue: (Long) -> Unit,
     onSelectPreset: (SubtitlePresetStyle) -> Unit,
-    onUpdateConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit
+    onUpdateConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
+    onAutoMotionReel: () -> Unit = {}
 ) {
     var activeSubTab by remember { mutableStateOf(SubtitleSubTab.PRESETS) }
 
@@ -217,6 +219,19 @@ fun SubtitleToolPanel(
                                 .testTag("load_sample_srt_button")
                         ) {
                             Text("Sample বাংলা SRT", color = BroadcastCyan, maxLines = 1)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onAutoMotionReel,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.75f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("srt_auto_motion_button")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Auto Motion", color = BreakingAmber, maxLines = 1)
                         }
                     }
                 }

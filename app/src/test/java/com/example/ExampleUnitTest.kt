@@ -9,6 +9,7 @@ import com.example.model.AnimatedStickerKind
 import com.example.model.AudioConfig
 import com.example.model.ClipType
 import com.example.model.MediaClip
+import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
 import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
@@ -331,5 +332,38 @@ class ExampleUnitTest {
         val docStyle = SubtitlePresetStyle.DOC_WORD_BOX
         assertEquals(0xFFFACC15L, docStyle.defaultHighlightArgb)
         assertEquals(0xFF0A0D14L, docStyle.defaultStrokeArgb)
+    }
+
+    @Test
+    fun motionGraphics_pacing_and_antiRepeat_prevent_long_static_visuals() {
+        val longScript = """
+            1
+            00:00:00,000 --> 00:00:12,000
+            বাংলাদেশের বাজারে নিত্যপণ্যের দাম ও শেয়ার বাজার নিয়ে অর্থনীতিবিদদের নতুন বিশ্লেষণ ও সতর্কবার্তা।
+
+            2
+            00:00:12,000 --> 00:00:24,000
+            সীমান্তে নিরাপত্তা বাহিনীর টহল, স্যাটেলাইট পর্যবেক্ষণ এবং প্রযুক্তিগত আধুনিকায়নের ফলে অপরাধ দমন সহজ হয়েছে।
+        """.trimIndent()
+        val cues = SrtParser.parse(longScript)
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT, NewsTransition.ZOOM_CUT),
+            documentaryMode = false
+        )
+
+        // Two 12-second cues (24s total) must subdivide into >= 12 crisp ~1.75s beats (no long static hold)
+        assertTrue("Expected >= 12 beats for 24s script, got ${board.sceneClips.size}", board.sceneClips.size >= 12)
+        assertTrue("No scene should exceed 2500ms on long cues", board.sceneClips.all { it.durationMs <= 2500L })
+
+        // Zero consecutive repeats for backgrounds and transitions
+        assertEquals(0, board.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId })
+        assertEquals(0, board.sceneClips.zipWithNext().count { (a, b) -> a.transitionOut == b.transitionOut })
+
+        // Motion Graphics Photo Cards must populate primary slots with varied card styles
+        val primaryCards = board.stickers.filter { it.motionCardStyle != MotionCardStyle.NONE }
+        assertTrue("Expected primary Motion Graphics Photo Cards on every beat", primaryCards.size >= board.sceneClips.size)
+        assertTrue(primaryCards.all { it.cardSubtext.isNotBlank() && it.calloutBadge.isNotBlank() })
+        assertEquals(0, primaryCards.zipWithNext().count { (a, b) -> a.motionCardStyle == b.motionCardStyle })
     }
 }

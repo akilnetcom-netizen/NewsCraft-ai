@@ -721,7 +721,15 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             project
         }
 
-        val cues = OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        val isAutoOrEmptySubs = workingProject.subtitles.cues.isEmpty() ||
+            workingProject.subtitles.fileName.startsWith("Auto_")
+        val cues = if (workingProject.scriptText.isNotBlank() && isAutoOrEmptySubs) {
+            OfflineStoryboardEngine.buildCuesFromProject(
+                workingProject.copy(subtitles = workingProject.subtitles.copy(cues = emptyList()))
+            )
+        } else {
+            OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        }
         if (cues.isEmpty()) return 0
 
         val generated = OfflineStoryboardEngine.generateStoryboard(
@@ -736,7 +744,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.clips
         }
 
-        val updatedSubtitles = if (workingProject.subtitles.cues.isEmpty()) {
+        val updatedSubtitles = if (isAutoOrEmptySubs) {
             workingProject.subtitles.copy(
                 enabled = true,
                 fileName = "Auto_Script_Captions",
@@ -775,7 +783,15 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             project
         }
 
-        val cues = OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        val isAutoOrEmptySubs = workingProject.subtitles.cues.isEmpty() ||
+            workingProject.subtitles.fileName.startsWith("Auto_")
+        val cues = if (workingProject.scriptText.isNotBlank() && isAutoOrEmptySubs) {
+            OfflineStoryboardEngine.buildCuesFromProject(
+                workingProject.copy(subtitles = workingProject.subtitles.copy(cues = emptyList()))
+            )
+        } else {
+            OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        }
         if (cues.isEmpty()) return 0
 
         val generated = OfflineStoryboardEngine.generateStoryboard(
@@ -800,7 +816,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             textColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultTextArgb,
             highlightColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultHighlightArgb,
             strokeColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultStrokeArgb,
-            cues = if (workingProject.subtitles.cues.isEmpty()) generated.cues else workingProject.subtitles.cues
+            cues = if (isAutoOrEmptySubs) generated.cues else workingProject.subtitles.cues
         )
 
         val targetAspectRatio = if (workingProject.clips.isEmpty()) {

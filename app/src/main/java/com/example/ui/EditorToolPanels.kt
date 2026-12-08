@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
@@ -327,6 +328,8 @@ fun AudioToolPanel(
     onFitClipsToVoiceover: () -> Unit,
     onUpdateScript: (String) -> Unit,
     onSendScriptToTicker: () -> Unit,
+    onAutoGenerateScenes: () -> Unit,
+    onAutoDocumentaryReel: () -> Unit,
     onUploadBgm: () -> Unit,
     onSelectBgmPreset: (String?) -> Unit,
     onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit,
@@ -375,6 +378,35 @@ fun AudioToolPanel(
                             color = BreakingAmber,
                             modifier = Modifier.padding(10.dp)
                         )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onAutoGenerateScenes,
+                        colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("script_auto_motion_button")
+                    ) {
+                        Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Auto Motion", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onAutoDocumentaryReel,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.75f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("script_doc_reel_button")
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Doc Reel", color = BreakingAmber, maxLines = 1)
                     }
                 }
                 if (project.scriptText.isNotBlank()) {

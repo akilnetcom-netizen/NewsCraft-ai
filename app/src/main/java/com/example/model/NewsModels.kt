@@ -199,6 +199,14 @@ enum class StickerMotion(val label: String) {
     SHAKE("Urgent Shake")
 }
 
+enum class MotionCardStyle(val label: String) {
+    NONE("Classic Sticker"),
+    GLASS_PHOTO_CARD("Photo Card"),
+    EDITORIAL_FRAME("Editorial Frame"),
+    TACTICAL_HUD_CARD("Tactical HUD"),
+    SPLIT_SPOTLIGHT_CARD("Spotlight Card")
+}
+
 enum class AnimatedStickerKind(
     val title: String,
     val bnTitle: String,
@@ -392,6 +400,8 @@ data class AnimatedStickerItem(
     val customGifUri: String? = null,
     val label: String = kind.title,
     val calloutBadge: String = "",
+    val cardSubtext: String = "",
+    val motionCardStyle: MotionCardStyle = MotionCardStyle.NONE,
     val isNegated: Boolean = false,
     val startMs: Long = 0L,
     val endMs: Long = 4000L,
