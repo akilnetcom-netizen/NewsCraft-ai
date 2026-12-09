@@ -14,6 +14,8 @@ import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
+import com.example.model.AutoContentStyle
+import com.example.model.AutoSfxKind
 import com.example.model.ClipType
 import com.example.model.FitMode
 import com.example.model.LogoConfig
@@ -129,6 +131,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             put("scriptText", p.scriptText)
             put("showLowerThird", p.showLowerThird)
             put("showTicker", p.showTicker)
+            put("contentStyle", p.contentStyle.name)
             put("updatedAtMs", p.updatedAtMs)
 
             put("clips", JSONArray().apply {
@@ -167,6 +170,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("cardSubtext", st.cardSubtext)
                         put("motionCardStyle", st.motionCardStyle.name)
                         put("isNegated", st.isNegated)
+                        put("sfxKind", st.sfxKind.name)
                         put("startMs", st.startMs)
                         put("endMs", st.endMs)
                         put("xNorm", st.xNorm.toDouble())
@@ -292,6 +296,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         cardSubtext = o.optString("cardSubtext", ""),
                         motionCardStyle = enumOrDefault(o.optString("motionCardStyle"), MotionCardStyle.NONE),
                         isNegated = o.optBoolean("isNegated", false),
+                        sfxKind = enumOrDefault(o.optString("sfxKind"), AutoSfxKind.AUTO),
                         startMs = o.optLong("startMs", 0L),
                         endMs = o.optLong("endMs", 4000L),
                         xNorm = o.optDouble("xNorm", 0.5).toFloat(),
@@ -401,6 +406,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             scriptText = root.optString("scriptText", ""),
             showLowerThird = root.optBoolean("showLowerThird", true),
             showTicker = root.optBoolean("showTicker", true),
+            contentStyle = enumOrDefault(root.optString("contentStyle"), AutoContentStyle.AUTO_DETECT),
             clips = clips,
             textOverlays = overlays,
             animatedStickers = animatedStickers,

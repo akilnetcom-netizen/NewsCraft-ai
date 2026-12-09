@@ -11,10 +11,15 @@ import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Build
+import com.example.model.AnimatedStickerItem
+import com.example.model.AnimatedStickerKind
 import com.example.model.AudioConfig
+import com.example.model.AutoSfxKind
 import com.example.model.NewsProject
+import com.example.model.StickerCategory
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataOutputStream
@@ -22,6 +27,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteOrder
+import java.util.EnumMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -112,20 +119,84 @@ object ProceduralBgmSynth {
     /**
      * Generates a crisp 260ms broadcast news whoosh/chime transition SFX buffer.
      */
-    fun generateTransitionSfxPcm(): ShortArray {
-        val len = (SAMPLE_RATE * 0.26).toInt()
-        val out = ShortArray(len)
-        var noiseSeed = 1337
-        for (i in 0 until len) {
-            val t = i.toDouble() / len
-            noiseSeed = (noiseSeed * 1103515245 + 12345) and 0x7fffffff
-            val white = ((noiseSeed / 1073741824.0) - 1.0)
-            val env = sin(PI * t) * exp(-2.8 * t)
-            val tone = sin(2.0 * PI * (680.0 - 380.0 * t) * (i.toDouble() / SAMPLE_RATE)) * 0.35
-            val swoosh = white * 0.28 + tone
-            out[i] = (swoosh * env * 11000.0).toInt().coerceIn(-32767, 32767).toShort()
+    fun generateTransitionSfxPcm(): ShortArray = generateSfxPcm(AutoSfxKind.WHOOSH_SWIPE)
+
+    /**
+     * Generates 6 distinct zero-dependency 44.1kHz 16-bit mono PCM motion-graphics SFX buffers.
+     */
+    fun generateSfxPcm(kind: AutoSfxKind): ShortArray {
+        return when (kind) {
+            AutoSfxKind.NONE -> ShortArray(0)
+            AutoSfxKind.AUTO, AutoSfxKind.POP_BUBBLE -> {
+                val len = (SAMPLE_RATE * 0.13).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val freq = 260.0 + 480.0 * t
+                    val env = sin(PI * t) * exp(-4.5 * t)
+                    (sin(2.0 * PI * freq * sec) * env * 13500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.TECH_CHIME -> {
+                val len = (SAMPLE_RATE * 0.24).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val env = minOf(1.0, t * 14.0) * exp(-4.2 * t)
+                    val s = sin(2.0 * PI * 880.0 * sec) * 0.55 + sin(2.0 * PI * 1318.51 * sec) * 0.45
+                    (s * env * 10500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.ALERT_BUZZ -> {
+                val len = (SAMPLE_RATE * 0.22).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val env = minOf(1.0, t * 16.0) * exp(-3.5 * t)
+                    val s = sin(2.0 * PI * 310.0 * sec) * 0.55 + sin(2.0 * PI * 155.0 * sec) * 0.45
+                    (s * env * 12500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.DATA_TICK -> {
+                val len = (SAMPLE_RATE * 0.09).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val env = minOf(1.0, t * 20.0) * exp(-6.5 * t)
+                    val s = sin(2.0 * PI * 1420.0 * sec) * 0.65 + sin(2.0 * PI * 2840.0 * sec) * 0.35
+                    (s * env * 11500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.IMPACT_BOOM -> {
+                val len = (SAMPLE_RATE * 0.34).toInt()
+                var seed = 4099
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    seed = (seed * 1103515245 + 12345) and 0x7fffffff
+                    val white = ((seed / 1073741824.0) - 1.0)
+                    val freq = 115.0 - 72.0 * t
+                    val env = minOf(1.0, t * 24.0) * exp(-3.6 * t)
+                    val hit = sin(2.0 * PI * freq * sec) * 0.78 + white * exp(-12.0 * t) * 0.28
+                    (hit * env * 16000.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.WHOOSH_SWIPE -> {
+                val len = (SAMPLE_RATE * 0.26).toInt()
+                val out = ShortArray(len)
+                var noiseSeed = 1337
+                for (i in 0 until len) {
+                    val t = i.toDouble() / len
+                    noiseSeed = (noiseSeed * 1103515245 + 12345) and 0x7fffffff
+                    val white = ((noiseSeed / 1073741824.0) - 1.0)
+                    val env = sin(PI * t) * exp(-2.8 * t)
+                    val tone = sin(2.0 * PI * (680.0 - 380.0 * t) * (i.toDouble() / SAMPLE_RATE)) * 0.35
+                    val swoosh = white * 0.28 + tone
+                    out[i] = (swoosh * env * 11000.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+                out
+            }
         }
-        return out
     }
 
     private fun edgeEnvelope(idx: Int, total: Int): Double {
@@ -198,6 +269,119 @@ class PreviewAudioController(private val context: Context) {
     private var lastSyncCheckWallMs: Long = 0L
     private var lastAppliedVoiceVol: Float = -1f
     private var lastAppliedBgmVol: Float = -1f
+
+    private var soundPool: SoundPool? = null
+    private val sfxLoadedIds = EnumMap<AutoSfxKind, Int>(AutoSfxKind::class.java)
+    private val sfxInitStarted = AtomicBoolean(false)
+    @Volatile
+    private var sfxReady = false
+    private var lastSfxPlayheadMs: Long = -1L
+
+    private fun ensureSfxPoolLoaded() {
+        if (!sfxInitStarted.compareAndSet(false, true)) return
+        Thread {
+            runCatching {
+                val pool = SoundPool.Builder()
+                    .setMaxStreams(4)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .build()
+                soundPool = pool
+                val dir = File(context.cacheDir, "sfx_cache").apply { mkdirs() }
+                val kinds = listOf(
+                    AutoSfxKind.WHOOSH_SWIPE,
+                    AutoSfxKind.POP_BUBBLE,
+                    AutoSfxKind.TECH_CHIME,
+                    AutoSfxKind.ALERT_BUZZ,
+                    AutoSfxKind.DATA_TICK,
+                    AutoSfxKind.IMPACT_BOOM
+                )
+                for (k in kinds) {
+                    val wavFile = File(dir, "sfx_${k.name.lowercase()}.wav")
+                    if (!wavFile.exists() || wavFile.length() < 100L) {
+                        writeMonoWav(wavFile, ProceduralBgmSynth.generateSfxPcm(k))
+                    }
+                    val id = pool.load(wavFile.absolutePath, 1)
+                    sfxLoadedIds[k] = id
+                }
+                sfxReady = true
+            }
+        }.start()
+    }
+
+    private fun writeMonoWav(file: File, pcm: ShortArray) {
+        val dataBytes = pcm.size * 2
+        DataOutputStream(BufferedOutputStream(FileOutputStream(file))).use { dos ->
+            dos.writeBytes("RIFF")
+            dos.writeInt(Integer.reverseBytes(36 + dataBytes))
+            dos.writeBytes("WAVEfmt ")
+            dos.writeInt(Integer.reverseBytes(16))
+            dos.writeShort(java.lang.Short.reverseBytes(1.toShort()).toInt())
+            dos.writeShort(java.lang.Short.reverseBytes(1.toShort()).toInt())
+            dos.writeInt(Integer.reverseBytes(ProceduralBgmSynth.SAMPLE_RATE))
+            dos.writeInt(Integer.reverseBytes(ProceduralBgmSynth.SAMPLE_RATE * 2))
+            dos.writeShort(java.lang.Short.reverseBytes(2.toShort()).toInt())
+            dos.writeShort(java.lang.Short.reverseBytes(16.toShort()).toInt())
+            dos.writeBytes("data")
+            dos.writeInt(Integer.reverseBytes(dataBytes))
+            for (s in pcm) {
+                dos.writeShort(java.lang.Short.reverseBytes(s).toInt())
+            }
+        }
+    }
+
+    fun syncAndPlay(project: NewsProject, positionMs: Long, forceSync: Boolean = false) {
+        syncAndPlay(project.audio, positionMs, forceSync)
+        if (!project.audio.sfxOnTransitions) {
+            lastSfxPlayheadMs = positionMs
+            return
+        }
+        ensureSfxPoolLoaded()
+        if (!sfxReady) {
+            lastSfxPlayheadMs = positionMs
+            return
+        }
+
+        val prev = lastSfxPlayheadMs
+        lastSfxPlayheadMs = positionMs
+        if (forceSync) return
+
+        // Handle start-from-zero beat or normal monotonic forward advance
+        val windowStart = if (prev < 0L && positionMs <= 300L) 0L else if (prev >= 0L && positionMs > prev && (positionMs - prev) <= 450L) prev + 1L else return
+
+        var playedContextual = false
+        for (st in project.animatedStickers) {
+            if (st.startMs in windowStart..positionMs) {
+                val resolved = AudioMixEncoder.resolveEffectiveSfxKind(st)
+                if (resolved != AutoSfxKind.NONE) {
+                    playSfx(resolved, 0.58f)
+                    playedContextual = true
+                    break
+                }
+            }
+        }
+        if (!playedContextual && project.clips.size > 1) {
+            var cursorMs = 0L
+            for (i in 0 until project.clips.lastIndex) {
+                val c = project.clips[i]
+                cursorMs += (c.durationMs / c.speed.coerceAtLeast(0.25f)).toLong().coerceAtLeast(800L)
+                if (cursorMs in windowStart..positionMs) {
+                    playSfx(AutoSfxKind.WHOOSH_SWIPE, 0.42f)
+                    break
+                }
+            }
+        }
+    }
+
+    private fun playSfx(kind: AutoSfxKind, gain: Float) {
+        val pool = soundPool ?: return
+        val id = sfxLoadedIds[kind] ?: return
+        pool.play(id, gain, gain, 1, 0, 1.0f)
+    }
 
     fun syncAndPlay(config: AudioConfig, positionMs: Long, forceSync: Boolean = false) {
         val nowWall = System.currentTimeMillis()
@@ -289,6 +473,7 @@ class PreviewAudioController(private val context: Context) {
 
     fun pause() {
         lastSyncCheckWallMs = 0L
+        lastSfxPlayheadMs = -1L
         runCatching { if (voicePlayer?.isPlaying == true) voicePlayer?.pause() }
         runCatching { if (bgmPlayer?.isPlaying == true) bgmPlayer?.pause() }
         runCatching { if (synthTrack?.playState == AudioTrack.PLAYSTATE_PLAYING) synthTrack?.pause() }
@@ -298,6 +483,10 @@ class PreviewAudioController(private val context: Context) {
         releaseVoice()
         releaseBgm()
         stopSynthTrack()
+        runCatching { soundPool?.release() }
+        soundPool = null
+        sfxLoadedIds.clear()
+        sfxReady = false
     }
 
     private fun createMediaPlayer(uriStr: String): MediaPlayer? {
@@ -369,12 +558,18 @@ object AudioMixEncoder {
     private const val TARGET_CHANNELS = 1
     private const val AAC_BITRATE = 128_000
 
+    data class SfxEvent(
+        val sampleIndex: Long,
+        val kind: AutoSfxKind,
+        val gain: Float
+    )
+
     fun hasAnyAudio(project: NewsProject): Boolean {
         val cfg = project.audio
         return !cfg.voiceoverUri.isNullOrBlank() ||
             !cfg.bgmUri.isNullOrBlank() ||
             !cfg.bgmPresetId.isNullOrBlank() ||
-            (cfg.sfxOnTransitions && project.clips.size > 1)
+            (cfg.sfxOnTransitions && (project.clips.size > 1 || project.animatedStickers.any { it.sfxKind != AutoSfxKind.NONE }))
     }
 
     fun computeTransitionSampleIndices(project: NewsProject): List<Long> {
@@ -388,6 +583,113 @@ object AudioMixEncoder {
             points += (cursorMs * TARGET_SAMPLE_RATE) / 1000L
         }
         return points
+    }
+
+    fun resolveEffectiveSfxKind(sticker: AnimatedStickerItem, isFirstBeat: Boolean = false): AutoSfxKind {
+        if (sticker.sfxKind != AutoSfxKind.AUTO) return sticker.sfxKind
+        if (sticker.isNegated || sticker.kind == AnimatedStickerKind.STAMP_REJECT_X ||
+            sticker.kind == AnimatedStickerKind.PROS_COMPARISON_ROW
+        ) {
+            return AutoSfxKind.ALERT_BUZZ
+        }
+        if (isFirstBeat && (sticker.kind.category == StickerCategory.WAR_FIGHT ||
+                sticker.kind.category == StickerCategory.MILITARY_BORDER ||
+                sticker.kind.category == StickerCategory.FORCES_DEFENSE)
+        ) {
+            return AutoSfxKind.IMPACT_BOOM
+        }
+        return when (sticker.kind) {
+            AnimatedStickerKind.EXPLOSION,
+            AnimatedStickerKind.MISSILE_ROCKET,
+            AnimatedStickerKind.AMBUSH_RADAR,
+            AnimatedStickerKind.ROCKET_SPACE,
+            AnimatedStickerKind.EARTHQUAKE,
+            AnimatedStickerKind.SPLIT_BORDER_FACEOFF,
+            AnimatedStickerKind.NEWS_CLIPPING_3D,
+            AnimatedStickerKind.MEGA_TEXT_SLAM,
+            AnimatedStickerKind.SPOTLIGHT_TROPHY,
+            AnimatedStickerKind.MEGAPHONE_BLAST_WAVES,
+            AnimatedStickerKind.ROCKET_ORBIT_LOOP,
+            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM -> AutoSfxKind.IMPACT_BOOM
+
+            AnimatedStickerKind.GRID_MATRIX_COUNTER,
+            AnimatedStickerKind.STEP_NUMBER_BADGE,
+            AnimatedStickerKind.COUNTDOWN_TIMER,
+            AnimatedStickerKind.CHART_UP,
+            AnimatedStickerKind.PRICE_DROP_CHART,
+            AnimatedStickerKind.PIE_STATS_CHART,
+            AnimatedStickerKind.BROWSER_SEARCH_BAR,
+            AnimatedStickerKind.INFO_STAMP_TABLE,
+            AnimatedStickerKind.SECURITY_GAUGE_DOME,
+            AnimatedStickerKind.NUMBER_STAT_POP,
+            AnimatedStickerKind.BRAIN_GENIUS_GLOW,
+            AnimatedStickerKind.LOADING_PROGRESS_BAR,
+            AnimatedStickerKind.STOPWATCH_CHRONO,
+            AnimatedStickerKind.COIN_STACK_GROW,
+            AnimatedStickerKind.WAVE_EQUALIZER_3D -> AutoSfxKind.DATA_TICK
+
+            AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
+            AnimatedStickerKind.SERVER_RACK_STREAM,
+            AnimatedStickerKind.QR_SCAN_CARD,
+            AnimatedStickerKind.FILE_TRANSFER_LINK,
+            AnimatedStickerKind.VERIFY_APPROVAL_STAMP,
+            AnimatedStickerKind.TECH_CHIP,
+            AnimatedStickerKind.AI_ROBOT,
+            AnimatedStickerKind.ML_NEURAL_NET,
+            AnimatedStickerKind.MAGNIFY_INSPECT,
+            AnimatedStickerKind.BORDER_COUNTRY_MAP,
+            AnimatedStickerKind.NEON_RING_PULSE,
+            AnimatedStickerKind.CHECKMARK_SUCCESS_DRAW,
+            AnimatedStickerKind.SOCIAL_SHARE_NETWORK,
+            AnimatedStickerKind.BREAKING_TICKER_CUBE,
+            AnimatedStickerKind.MAGIC_SPARKLE_STAR -> AutoSfxKind.TECH_CHIME
+
+            AnimatedStickerKind.BREAKING_SIREN,
+            AnimatedStickerKind.FIGHT_CLASH,
+            AnimatedStickerKind.ACCIDENT_CRASH,
+            AnimatedStickerKind.KNIFE_DAGGER,
+            AnimatedStickerKind.PUNCH_BRAWL,
+            AnimatedStickerKind.URGENT_QUESTION_BANNER,
+            AnimatedStickerKind.DRONE_BORDER_FLEET,
+            AnimatedStickerKind.DEFENSE_SWEEP_RADAR,
+            AnimatedStickerKind.ROAST_FIRE_MIC,
+            AnimatedStickerKind.CLOWN_EXPOSE_BADGE,
+            AnimatedStickerKind.CAP_LIE_DETECTOR,
+            AnimatedStickerKind.BROKEN_HEART_DRAMA,
+            AnimatedStickerKind.SUBSCRIBE_BELL_SWING,
+            AnimatedStickerKind.MAGNET_VIRAL_PULL -> AutoSfxKind.ALERT_BUZZ
+
+            else -> AutoSfxKind.POP_BUBBLE
+        }
+    }
+
+    fun computeContextualSfxEvents(project: NewsProject): List<SfxEvent> {
+        if (!project.audio.sfxOnTransitions) return emptyList()
+        val events = mutableListOf<SfxEvent>()
+
+        val stickerSampleWindows = mutableListOf<Long>()
+        project.animatedStickers.forEachIndexed { idx, st ->
+            val kind = resolveEffectiveSfxKind(st, isFirstBeat = idx == 0)
+            if (kind != AutoSfxKind.NONE) {
+                val sampleIdx = (st.startMs.coerceAtLeast(0L) * TARGET_SAMPLE_RATE) / 1000L
+                events.add(SfxEvent(sampleIdx, kind, 0.62f))
+                stickerSampleWindows.add(sampleIdx)
+            }
+        }
+
+        val cutOffsets = computeTransitionSampleIndices(project)
+        val overlapSamples = (120L * TARGET_SAMPLE_RATE) / 1000L
+        for (cutSample in cutOffsets) {
+            val hasNearbySticker = stickerSampleWindows.any { kotlin.math.abs(it - cutSample) <= overlapSamples }
+            events.add(
+                SfxEvent(
+                    sampleIndex = cutSample,
+                    kind = AutoSfxKind.WHOOSH_SWIPE,
+                    gain = if (hasNearbySticker) 0.28f else 0.50f
+                )
+            )
+        }
+        return events.sortedBy { it.sampleIndex }
     }
 
     fun exportMixedAudioMp4(
@@ -416,10 +718,15 @@ object AudioMixEncoder {
                 null
             }
 
-            val transitionSamples = computeTransitionSampleIndices(project)
-            val sfxPcm = if (transitionSamples.isNotEmpty()) ProceduralBgmSynth.generateTransitionSfxPcm() else null
+            val sfxEvents = computeContextualSfxEvents(project)
+            val sfxBuffers = EnumMap<AutoSfxKind, ShortArray>(AutoSfxKind::class.java)
+            for (ev in sfxEvents) {
+                if (ev.kind !in sfxBuffers && ev.kind != AutoSfxKind.NONE) {
+                    sfxBuffers[ev.kind] = ProceduralBgmSynth.generateSfxPcm(ev.kind)
+                }
+            }
 
-            if (!hasVo && !hasBgmFile && synthBgm == null && sfxPcm == null) {
+            if (!hasVo && !hasBgmFile && synthBgm == null && sfxEvents.isEmpty()) {
                 return false
             }
 
@@ -427,8 +734,8 @@ object AudioMixEncoder {
                 voPcmFile = if (hasVo) voPcmFile else null,
                 bgmPcmFile = if (hasBgmFile) bgmPcmFile else null,
                 synthBgm = synthBgm,
-                sfxPcm = sfxPcm,
-                transitionSampleOffsets = transitionSamples,
+                sfxEvents = sfxEvents,
+                sfxBuffers = sfxBuffers,
                 config = config,
                 durationMs = durationMs,
                 outputAudioMp4 = outputAudioMp4
@@ -546,8 +853,8 @@ object AudioMixEncoder {
         voPcmFile: File?,
         bgmPcmFile: File?,
         synthBgm: ShortArray?,
-        sfxPcm: ShortArray?,
-        transitionSampleOffsets: List<Long>,
+        sfxEvents: List<SfxEvent>,
+        sfxBuffers: Map<AutoSfxKind, ShortArray>,
         config: AudioConfig,
         durationMs: Long,
         outputAudioMp4: File
@@ -582,6 +889,8 @@ object AudioMixEncoder {
             var sampleCursor = 0L
             var synthCursor = 0
             var duckEnvelope = 1.0f
+            var nextEventIdx = 0
+            val activeEvents = ArrayList<SfxEvent>(6)
             val bufInfo = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
@@ -608,6 +917,16 @@ object AudioMixEncoder {
                                 fillLoopingBgmBytes(bgmStream, bgmPcmFile, bgmChunkBytes, byteLen)?.let { reopened ->
                                     bgmStream = reopened
                                 }
+                            }
+
+                            val chunkEndSample = sampleCursor + count
+                            while (nextEventIdx < sfxEvents.size && sfxEvents[nextEventIdx].sampleIndex < chunkEndSample) {
+                                activeEvents.add(sfxEvents[nextEventIdx])
+                                nextEventIdx++
+                            }
+                            activeEvents.removeAll { ev ->
+                                val len = sfxBuffers[ev.kind]?.size ?: 0
+                                sampleCursor >= ev.sampleIndex + len
                             }
 
                             for (i in 0 until count) {
@@ -637,14 +956,13 @@ object AudioMixEncoder {
                                     else -> 0
                                 }
 
-                                var sfxSample = 0
-                                if (sfxPcm != null) {
-                                    for (tStart in transitionSampleOffsets) {
-                                        val delta = (currentGlobalSample - tStart).toInt()
-                                        if (delta in sfxPcm.indices) {
-                                            sfxSample += sfxPcm[delta].toInt()
-                                            break
-                                        }
+                                var sfxSample = 0f
+                                for (aIdx in 0 until activeEvents.size) {
+                                    val ev = activeEvents[aIdx]
+                                    val buf = sfxBuffers[ev.kind] ?: continue
+                                    val delta = (currentGlobalSample - ev.sampleIndex).toInt()
+                                    if (delta in buf.indices) {
+                                        sfxSample += buf[delta].toFloat() * ev.gain
                                     }
                                 }
 
@@ -655,7 +973,7 @@ object AudioMixEncoder {
                                 }
                                 duckEnvelope += (targetDuck - duckEnvelope) * 0.015f
 
-                                val mixed = (voShaped * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope + sfxSample * 0.65f)
+                                val mixed = (voShaped * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope + sfxSample)
                                     .toInt()
                                     .coerceIn(-32767, 32767)
                                 outChunkBytes[bOff] = (mixed and 0xFF).toByte()

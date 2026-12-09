@@ -126,6 +126,26 @@ object MotionCardRenderer {
                 Color.argb((animAlpha * 0.95f).toInt(), 10, 11, 24),
                 primaryColor
             )
+            MotionCardStyle.ROAST_MEME_CARD -> Triple(
+                Color.argb((animAlpha * 0.94f).toInt(), 48, 12, 20),
+                Color.argb((animAlpha * 0.97f).toInt(), 18, 6, 12),
+                Color.rgb(249, 115, 22)
+            )
+            MotionCardStyle.COMIC_POP_CARD -> Triple(
+                Color.argb((animAlpha * 0.93f).toInt(), 54, 20, 74),
+                Color.argb((animAlpha * 0.96f).toInt(), 20, 10, 38),
+                Color.rgb(250, 204, 21)
+            )
+            MotionCardStyle.DOC_CHRONICLE_CARD -> Triple(
+                Color.argb((animAlpha * 0.93f).toInt(), 36, 26, 18),
+                Color.argb((animAlpha * 0.96f).toInt(), 14, 12, 10),
+                Color.rgb(245, 158, 11)
+            )
+            MotionCardStyle.CYBER_KINETIC_CARD -> Triple(
+                Color.argb((animAlpha * 0.92f).toInt(), 10, 28, 52),
+                Color.argb((animAlpha * 0.96f).toInt(), 6, 12, 26),
+                Color.rgb(6, 182, 212)
+            )
             MotionCardStyle.NONE -> Triple(
                 Color.argb(animAlpha, 14, 18, 28),
                 Color.argb(animAlpha, 8, 12, 20),
@@ -172,6 +192,31 @@ object MotionCardRenderer {
                 fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), 255, 255, 255)
                 canvas.drawCircle(cx, cy - cardH * 0.06f, cardW * 0.22f, fillPaint)
             }
+            MotionCardStyle.ROAST_MEME_CARD -> {
+                // Bold fiery top/bottom danger bars + crimson flame halo
+                fillPaint.color = Color.argb((animAlpha * 0.24f).toInt(), 239, 68, 68)
+                canvas.drawCircle(cx, cy - cardH * 0.04f, cardW * 0.34f, fillPaint)
+                fillPaint.color = Color.argb(animAlpha, 225, 29, 72)
+                canvas.drawRect(left, top, right, top + cardH * 0.025f, fillPaint)
+            }
+            MotionCardStyle.COMIC_POP_CARD -> {
+                // Vibrant yellow comic halftone glow
+                val popR = cardW * (0.28f + 0.04f * abs(sin(t * 5f)))
+                fillPaint.color = Color.argb((animAlpha * 0.22f).toInt(), 250, 204, 21)
+                canvas.drawCircle(cx, cy - cardH * 0.05f, popR, fillPaint)
+            }
+            MotionCardStyle.DOC_CHRONICLE_CARD -> {
+                // Archival side-rule timeline bar
+                fillPaint.color = Color.argb((animAlpha * 0.85f).toInt(), 245, 158, 11)
+                canvas.drawRect(right - cardW * 0.028f, top, right, bottom, fillPaint)
+                fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), 251, 191, 36)
+                canvas.drawCircle(cx, cy - cardH * 0.05f, cardW * 0.32f, fillPaint)
+            }
+            MotionCardStyle.CYBER_KINETIC_CARD -> {
+                // Neon cyan dual corner halo
+                fillPaint.color = Color.argb((animAlpha * 0.18f).toInt(), 6, 182, 212)
+                canvas.drawCircle(cx, cy - cardH * 0.05f, cardW * 0.34f, fillPaint)
+            }
             else -> {
                 // Soft upper radial highlight behind photo-card subject
                 fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), 56, 189, 248)
@@ -186,6 +231,10 @@ object MotionCardRenderer {
             item.cardSubtext.isNotBlank() -> item.cardSubtext.uppercase()
             item.motionCardStyle == MotionCardStyle.TACTICAL_HUD_CARD -> "INTEL VISUAL • LIVE"
             item.motionCardStyle == MotionCardStyle.EDITORIAL_FRAME -> "NEWS DESK • VISUAL"
+            item.motionCardStyle == MotionCardStyle.ROAST_MEME_CARD -> "ROAST DESK • HOT TAKE"
+            item.motionCardStyle == MotionCardStyle.COMIC_POP_CARD -> "COMEDY & MEME • POP"
+            item.motionCardStyle == MotionCardStyle.DOC_CHRONICLE_CARD -> "DOC ARCHIVE • STORY"
+            item.motionCardStyle == MotionCardStyle.CYBER_KINETIC_CARD -> "INFOGRAPHIC • DATA"
             else -> "AUTO MOTION CARD"
         }
         fillPaint.color = Color.argb((animAlpha * 0.52f).toInt(), 6, 10, 18)
@@ -247,9 +296,11 @@ object MotionCardRenderer {
         strokePaint.strokeWidth = (cardW * 0.011f).coerceIn(1.6f, 4f)
         canvas.drawRoundRect(rectF, radius, radius, strokePaint)
 
-        // Viewfinder / Photo-Frame corner brackets for GLASS_PHOTO_CARD and TACTICAL_HUD_CARD
+        // Viewfinder / Photo-Frame corner brackets for GLASS_PHOTO_CARD, TACTICAL_HUD_CARD, CYBER_KINETIC_CARD & DOC_CHRONICLE_CARD
         if (item.motionCardStyle == MotionCardStyle.GLASS_PHOTO_CARD ||
-            item.motionCardStyle == MotionCardStyle.TACTICAL_HUD_CARD
+            item.motionCardStyle == MotionCardStyle.TACTICAL_HUD_CARD ||
+            item.motionCardStyle == MotionCardStyle.CYBER_KINETIC_CARD ||
+            item.motionCardStyle == MotionCardStyle.DOC_CHRONICLE_CARD
         ) {
             val brLen = cardW * 0.085f
             val inset = cardW * 0.03f

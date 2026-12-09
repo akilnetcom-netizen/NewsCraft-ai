@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.StudioSettings
 import com.example.engine.BgmPresetCatalog
 import com.example.model.AspectRatioOption
+import com.example.model.AutoContentStyle
 import com.example.model.ClipType
 import com.example.model.ExportResolution
 import com.example.model.FitMode
@@ -327,6 +328,7 @@ fun AudioToolPanel(
     onClearVoiceover: () -> Unit,
     onFitClipsToVoiceover: () -> Unit,
     onUpdateScript: (String) -> Unit,
+    onSelectContentStyle: (AutoContentStyle) -> Unit,
     onSendScriptToTicker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoDocumentaryReel: () -> Unit,
@@ -377,6 +379,20 @@ fun AudioToolPanel(
                             style = MaterialTheme.typography.bodyLarge,
                             color = BreakingAmber,
                             modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(AutoContentStyle.entries) { style ->
+                        FilterChip(
+                            selected = project.contentStyle == style,
+                            onClick = { onSelectContentStyle(style) },
+                            label = { Text(style.label, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BroadcastCyan,
+                                selectedLabelColor = StudioBlack
+                            ),
+                            modifier = Modifier.testTag("audio_style_${style.name.lowercase()}")
                         )
                     }
                 }
@@ -626,8 +642,8 @@ fun AudioToolPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("News Swoosh SFX on Transitions", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                        Text("Adds crisp broadcast whoosh at clip cuts", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text("Auto Sound Effects (Whoosh, Pop, Chime, Alert)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text("Synced automatically with visuals, cuts & cards", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                     Switch(
                         checked = project.audio.sfxOnTransitions,

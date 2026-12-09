@@ -117,7 +117,20 @@ object StickerCatalogRegistry {
             StickerCatalogPart8.entries +
             StickerCatalogPart9.entries +
             StickerCatalogPart10.entries +
-            StickerCatalogPart11.entries
+            StickerCatalogPart11.entries +
+            StickerCatalogPart12.entries +
+            StickerCatalogPart13.entries +
+            StickerCatalogPart14.entries +
+            StickerCatalogPart15.entries +
+            StickerCatalogPart16.entries +
+            StickerCatalogPart17.entries +
+            StickerCatalogPart18.entries +
+            StickerCatalogPart19.entries +
+            StickerCatalogPart20.entries +
+            StickerCatalogPart21.entries +
+            StickerCatalogPart22.entries +
+            StickerCatalogPart23.entries +
+            StickerCatalogPart24.entries
     }
 
     val searchBlobById: Map<String, String> by lazy {

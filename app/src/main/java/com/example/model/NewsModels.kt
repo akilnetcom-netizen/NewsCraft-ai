@@ -96,7 +96,18 @@ enum class OverlayStyle(val label: String) {
     RED_PILL("Breaking Pill"),
     DARK_BOX("Studio Box"),
     CLEAN_SHADOW("Clean White"),
-    AMBER_TAG("Alert Tag")
+    AMBER_TAG("Alert Tag"),
+    NEON_SLAM("Neon Slam"),
+    ROAST_STAMP("Roast Stamp")
+}
+
+enum class AutoContentStyle(val label: String, val bnLabel: String) {
+    AUTO_DETECT("Auto Detect", "অটো ডিটেক্ট"),
+    DOCUMENTARY("Documentary", "ডকুমেন্টারি"),
+    INFORMATIVE("Informative", "তথ্যবহুল"),
+    FUNNY_MEME("Funny / Meme", "ফানি ও মিম"),
+    ROASTING_NEWS("Roasting News", "রোস্টিং নিউজ"),
+    BREAKING_NEWS("Breaking News", "ব্রেকিং নিউজ")
 }
 
 enum class SubtitleLineMode(val label: String) {
@@ -120,7 +131,10 @@ enum class SubtitlePresetStyle(
     QUIET_HEADLINE("Quiet Headline", false, 0xFFFFFFFFL, 0xFF141820L, 0xFF000000L),
     HEAVY("Heavy", false, 0xFFFACC15L, 0xFF000000L, 0xFF05070BL),
     MINIMAL("Minimal", false, 0xFFFFFFFFL, 0xFF000000L, 0xFF05070BL),
-    DOC_WORD_BOX("Doc Word Box", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF0A0D14L)
+    DOC_WORD_BOX("Doc Word Box", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF0A0D14L),
+    KINETIC_NEON("Kinetic Neon", true, 0xFFFFFFFFL, 0xFF06B6D4L, 0xFF05070BL),
+    MEME_IMPACT("Meme Impact", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF000000L),
+    ROAST_CRIMSON("Roast Crimson", true, 0xFFFFFFFFL, 0xFFE11D48L, 0xFF09050AL)
 }
 
 enum class SubtitleFontOption(val label: String) {
@@ -136,7 +150,9 @@ enum class SubtitleAnimation(val label: String) {
     WORD_HIGHLIGHT("Word Pulse"),
     TYPEWRITER("Typewriter"),
     SLIDE_UP("Slide Up"),
-    FADE("Smooth Fade")
+    FADE("Smooth Fade"),
+    GLITCH_FLICKER("Glitch Pulse"),
+    BOUNCE_WORD("Kinetic Bounce")
 }
 
 data class SubtitleCue(
@@ -196,7 +212,14 @@ enum class StickerMotion(val label: String) {
     BOUNCE("Bounce"),
     PULSE("Pulse"),
     FLY_ACROSS("Fly Across"),
-    SHAKE("Urgent Shake")
+    SHAKE("Urgent Shake"),
+    POP_SPRING("Pop Spring"),
+    SPIN_ORBIT("Spin Orbit"),
+    SWING_PENDULUM("Swing"),
+    ZOOM_SLAM("Zoom Slam"),
+    HEARTBEAT_DOUBLE("Double Beat"),
+    GLIDE_RISE("Glide Rise"),
+    WIGGLE_JELLY("Jelly Wiggle")
 }
 
 enum class MotionCardStyle(val label: String) {
@@ -204,7 +227,22 @@ enum class MotionCardStyle(val label: String) {
     GLASS_PHOTO_CARD("Photo Card"),
     EDITORIAL_FRAME("Editorial Frame"),
     TACTICAL_HUD_CARD("Tactical HUD"),
-    SPLIT_SPOTLIGHT_CARD("Spotlight Card")
+    SPLIT_SPOTLIGHT_CARD("Spotlight Card"),
+    ROAST_MEME_CARD("Roast Frame"),
+    COMIC_POP_CARD("Comic Pop Card"),
+    DOC_CHRONICLE_CARD("Doc Chronicle"),
+    CYBER_KINETIC_CARD("Cyber Kinetic")
+}
+
+enum class AutoSfxKind(val label: String) {
+    AUTO("Auto"),
+    NONE("None"),
+    WHOOSH_SWIPE("Whoosh Swipe"),
+    POP_BUBBLE("Bubble Pop"),
+    TECH_CHIME("Tech Chime"),
+    ALERT_BUZZ("Alert / Cross"),
+    DATA_TICK("Counter Tick"),
+    IMPACT_BOOM("Doc Impact")
 }
 
 enum class AnimatedStickerKind(
@@ -390,6 +428,66 @@ enum class AnimatedStickerKind(
     MEMORIAL_STARS("Tribute & Memorial", "স্মরণ ও শ্রদ্ধাঞ্জলি", StickerCategory.FAMILY_LIFE, StickerMotion.FLOAT, listOf("memorial", "tribute", "candle", "martyrdom", "sacrifice", "আত্মত্যাগ", "শ্রদ্ধা", "স্মরণ", "মোমবাতি", "দাহ", "জানাজা")),
     COMMENT_ENGAGE("Opinion & Comment", "মতামত ও মন্তব্য", StickerCategory.ALERT_SOCIAL, StickerMotion.BOUNCE, listOf("comment", "opinion", "feedback", "question", "debate", "প্রশ্ন", "মতামত", "কমেন্ট", "মন্তব্য", "জনমত")),
 
+    // Explainer, Tutorial & Informative Documentary Motion Graphics Elements (12 new primitives)
+    BROWSER_SEARCH_BAR("Website Search Bar", "ওয়েবসাইট ও সার্চ বার", StickerCategory.TECH_MONEY, StickerMotion.BOUNCE, listOf("website", "browser", "search", "url", "link", "canva", "google", "ওয়েবসাইট", "ব্রাউজার", "সার্চ", "লিংক", "ক্যানভা", "ওয়েব")),
+    QR_SCAN_CARD("QR & Digital Card", "কিউআর কোড ও ডিজিটাল কার্ড", StickerCategory.BUSINESS_CORP, StickerMotion.PULSE, listOf("qr", "scan", "digital card", "business card", "nfc", "কিউআর", "স্ক্যান", "ডিজিটাল কার্ড", "ভিজিটিং কার্ড", "বারকোড")),
+    CHECKLIST_PILLS("Feature Checklist Bars", "তালিকা ও চেকলিস্ট বার", StickerCategory.PEOPLE_NEWS, StickerMotion.FLOAT, listOf("checklist", "features", "list", "benefits", "rules", "tips", "তালিকা", "চেকলিস্ট", "বৈশিষ্ট্য", "টিপস", "নিয়ম", "পদ্ধতি")),
+    STEP_NUMBER_BADGE("Step / Number Badge", "ধাপ ও নম্বর ব্যাজ", StickerCategory.TIME_EVENT, StickerMotion.BOUNCE, listOf("step", "number", "first", "second", "third", "point", "tutorial", "ধাপ", "নম্বর", "পয়েন্ট", "প্রথম", "দ্বিতীয়", "তৃতীয়")),
+    GRID_MATRIX_COUNTER("LED Matrix Counter", "ম্যাট্রিক্স কাউন্টার ও ডেটা", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("gpu", "cpu", "matrix", "counter", "compute", "nodes", "ম্যাট্রিক্স", "কাউন্টার", "সংখ্যা", "গ্রিড", "চিপ", "ক্ষমতা")),
+    ORBIT_SATELLITE_BEAM("Space Orbit & Solar AI", "কক্ষপথ ও সোলার স্যাটেলাইট", StickerCategory.AIR_SKY, StickerMotion.FLOAT, listOf("orbit", "space ai", "spacex", "nvidia", "solar beam", "constellation", "কক্ষপথ", "স্পেসএক্স", "এনভিডিয়া", "সোলার বিম", "উপগ্রহ")),
+    SERVER_RACK_STREAM("Server Rack & Data Flow", "সার্ভার ও ডেটা স্ট্রিম", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("server rack", "data center", "supercomputer", "processing", "bandwidth", "সার্ভার র‍্যাক", "ডেটা সেন্টার", "সুপারকম্পিউটার", "প্রসেসিং")),
+    FILE_TRANSFER_LINK("Wireless File Transfer", "ফাইল ট্রান্সফার ও শেয়ার", StickerCategory.TECH_MONEY, StickerMotion.FLY_ACROSS, listOf("transfer", "pairdrop", "airdrop", "upload", "download", "share file", "ট্রান্সফার", "ফাইল", "শেয়ার", "আপলোড", "ডাউনলোড", "পাঠানো")),
+    IMAGE_RESIZE_FRAME("Design Crop & Resize", "ডিজাইন ক্রপ ও রিসাইজ", StickerCategory.DOODLE_VFX, StickerMotion.BOUNCE, listOf("resize", "crop", "edit photo", "iloveimg", "design", "template", "template edit", "রিসাইজ", "ক্রপ", "ডিজাইন", "ফটো এডিট", "টেমপ্লেট")),
+    VERIFY_APPROVAL_STAMP("Verified & PDF Approved", "ভেরিফায়েড ও পিডিএফ অনুমোদন", StickerCategory.GOV_CARD, StickerMotion.BOUNCE, listOf("verified", "approved", "fcc", "pdf", "free", "useful", "safe", "ভেরিফায়েড", "অনুমোদিত", "সঠিক", "পিডিএফ", "ফ্রি", "নিরাপদ")),
+    PROS_COMPARISON_ROW("Myth vs Fact Compare", "তুলনা / ভুল বনাম সঠিক", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, listOf("compare", "comparison", "versus", "vs", "myth", "reality", "sci-fi", "তুলনা", "পার্থক্য", "ভুল বনাম সঠিক", "সত্য", "মিথ্যা", "বনাম")),
+    FOLLOW_SUBSCRIBE_PILL("Save & Follow Action", "সেভ ও ফলো বাটন", StickerCategory.ALERT_SOCIAL, StickerMotion.BOUNCE, listOf("save", "bookmark", "follow us", "share video", "like", "সেভ", "বুকমার্ক", "ফলো", "লাইক", "সংরক্ষণ")),
+
+    // Geopolitics, Airspace, Radar, Diplomacy & 3D Newsreel Motion Graphics Elements (12 new primitives)
+    DRONE_BORDER_FLEET("Airspace Drone Fleet", "আকাশসীমায় ড্রোন বহর", StickerCategory.FORCES_DEFENSE, StickerMotion.FLY_ACROSS, listOf("drone fleet", "airspace drone", "border drone", "uav", "আকাশসীমা", "আকাশসীমায়", "ড্রোন বহর", "চালকবিহীন")),
+    BORDER_COUNTRY_MAP("Border Country Map", "দেশের সীমান্ত মানচিত্র", StickerCategory.MILITARY_BORDER, StickerMotion.PULSE, listOf("country map", "bangladesh map", "west border", "borderline", "সীমান্ত এলাকা", "পশ্চিম সীমান্ত", "বাংলাদেশ মানচিত্র", "সীমানা")),
+    DEFENSE_SWEEP_RADAR("Air Defense Radar", "এয়ার ডিফেন্স রাডার", StickerCategory.FORCES_DEFENSE, StickerMotion.PULSE, listOf("air defense", "radar sweep", "radar track", "radar lock", "রাডার", "রাডারে", "বিমান প্রতিরক্ষা", "নজরদারি রাডার")),
+    DAWN_TO_NOON_ARC("Dawn to Noon Timeline", "ভোর থেকে দুপুর সময়রেখা", StickerCategory.TIME_EVENT, StickerMotion.FLOAT, listOf("dawn", "noon", "morning to noon", "timeline arc", "সকাল থেকে", "ভোর থেকে", "দুপুর পর্যন্ত", "সূর্যোদয় সময়")),
+    THOUGHT_QUESTION_MAN("Analyst Question Thought", "চিন্তা ও প্রশ্নবোধক", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("why question", "thought bubble", "wonder", "analyst", "কেন প্রশ্ন", "চিন্তা", "প্রশ্নবোধক", "বিস্ময়")),
+    MAGNIFY_INSPECT("Magnifying Lens Inspect", "আতশকাঁচ ও অনুসন্ধান", StickerCategory.DOODLE_VFX, StickerMotion.FLOAT, listOf("magnifying", "inspect", "investigate", "clue", "আতশকাঁচ", "খুঁজছে", "অনুসন্ধান", "যাচাই-বাছাই")),
+    INFO_STAMP_TABLE("Official Report & Stamp", "অফিশিয়াল তথ্য ও সিল", StickerCategory.GOV_CARD, StickerMotion.BOUNCE, listOf("ispr", "official report", "unconfirmed", "fact table", "আইএসপিআর", "তথ্যকার্ড", "জানা যায়নি", "প্রতিবেদন")),
+    SECURITY_GAUGE_DOME("Security Gauge & Dome", "নিরাপত্তা মিটার ও ঢাল", StickerCategory.FORCES_DEFENSE, StickerMotion.PULSE, listOf("security gauge", "defense dome", "protection meter", "airshield", "নিরাপত্তা মিটার", "আকাশ প্রতিরক্ষা", "সুরক্ষা বলয়")),
+    PEACE_DIPLOMACY("Peace Dove & Diplomacy", "শান্তির পায়রা ও কূটনীতি", StickerCategory.PEOPLE_NEWS, StickerMotion.FLOAT, listOf("peace", "dove", "diplomacy", "friendship", "harmony", "শান্তি", "পায়রা", "কূটনীতি", "বন্ধুত্ব", "সংঘাত নয়")),
+    URGENT_QUESTION_BANNER("Sovereignty Urgent Banner", "জরুরি প্রশ্ন ও সার্বভৌমত্ব", StickerCategory.ALERT_SOCIAL, StickerMotion.SHAKE, listOf("sovereignty", "no compromise", "urgent banner", "সার্বভৌমত্ব", "কোনো আপস", "আপস নয়", "কয়টা জায়গা")),
+    NEWS_CLIPPING_3D("3D Newspaper Clipping", "সংবাদপত্র কাটিং কার্ড", StickerCategory.PEOPLE_NEWS, StickerMotion.FLOAT, listOf("newspaper", "clipping", "press cutting", "headline card", "পাহাড় অশান্ত", "সংবাদপত্র", "কাটিং", "পত্রিকার পাতা", "অস্থির শিরোনাম")),
+    SPLIT_BORDER_FACEOFF("Nations Split Faceoff", "দুই দেশের তুলনা ও মুখোমুখি", StickerCategory.MILITARY_BORDER, StickerMotion.PULSE, listOf("faceoff", "geopolitics", "bilateral", "two nations", "মুখোমুখি", "ভূরাজনীতি", "দ্বিপাক্ষিক", "পাকিস্তান", "ভারত")),
+
+    // Multi-Genre Funny, Roasting News, Kinetic Text & Informative Storytelling Primitives (12 new primitives)
+    ROAST_FIRE_MIC("Roast Burn Mic", "রোস্ট ফায়ার মাইক", StickerCategory.CARTOON_SPOOKY, StickerMotion.SHAKE, listOf("roast", "roasting", "burn mic", "savage", "satire", "রোস্ট", "রোস্টিং", "খোঁচা", "কটাক্ষ", "পচানো", "ব্যঙ্গ")),
+    MEME_SHOCK_EYES("Meme Shock Eyes", "মিম অবাক চোখ", StickerCategory.CARTOON_SPOOKY, StickerMotion.BOUNCE, listOf("meme shock", "wtf", "bruh", "mind blown", "শকড", "ভ্যাবাচ্যাকা", "হাঁ হয়ে", "কী দেখলাম", "মিম রিয়্যাক্ট")),
+    LAUGH_LOL_BURST("Haha LOL Burst", "হাহা ফানি রিয়্যাকশন", StickerCategory.CARTOON_SPOOKY, StickerMotion.BOUNCE, listOf("funny", "comedy", "laugh", "haha", "lol", "hilarious", "joke", "ফানি", "হাসি", "হাহা", "কমেডি", "মজা", "মজার", "কৌতুক")),
+    CLOWN_EXPOSE_BADGE("Clown / Expose Card", "জোকার / ভণ্ডামি এক্সপোজ", StickerCategory.CARTOON_SPOOKY, StickerMotion.SHAKE, listOf("clown", "expose", "hypocrisy", "circus", "joker", "ভণ্ডামি", "ভাওতাবাজি", "জোকার", "নাটকীয়তা", "এক্সপোজ", "মুখোশ উন্মোচন")),
+    SARCASM_EYEROLL("Sarcasm Clap / Eye Roll", "সাবাস / স্যাটায়ার তালি", StickerCategory.CARTOON_SPOOKY, StickerMotion.PULSE, listOf("sarcasm", "slow clap", "eyeroll", "irony", "সাবাস", "বাহবা", "ব্যঙ্গাত্মক", "তাচ্ছিল্য", "তালি")),
+    CAP_LIE_DETECTOR("Fake Claim / Lie Meter", "ভুয়া দাবি / মিথ্যাচার মিটার", StickerCategory.ALERT_SOCIAL, StickerMotion.SHAKE, listOf("cap", "lie detector", "fake claim", "bluff", "মিথ্যাচার", "ভুয়া দাবি", "চাপাবাজি", "গুজব", "ধাপ্পাবাজি")),
+    MEGA_TEXT_SLAM("Kinetic Mega Word", "কাইনেটিক মেগা টেক্সট", StickerCategory.DOODLE_VFX, StickerMotion.BOUNCE, listOf("kinetic text", "mega title", "punchline", "slam text", "কাইনেটিক", "মেগা টেক্সট", "পাঞ্চলাইন", "শিরোনাম পপ")),
+    QUOTE_CALLOUT_BOX("Quote Speech Card", "উক্তি ও বক্তব্য কার্ড", StickerCategory.PEOPLE_NEWS, StickerMotion.FLOAT, listOf("quote", "statement card", "citation", "viral quote", "উক্তি", "মন্তব্য কার্ড", "উদ্ধৃতি", "ভাইরাল উক্তি")),
+    NUMBER_STAT_POP("Big Number Stat Pop", "বড় পরিসংখ্যান পপ", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("stat pop", "big number", "million count", "billion stat", "কোটি পরিসংখ্যান", "শতাংশ পপ", "হিসাব কার্ড")),
+    SPOTLIGHT_TROPHY("Hero Spotlight Badge", "স্পটলাইট ও সম্মাননা", StickerCategory.SPORTS_EDU, StickerMotion.BOUNCE, listOf("winner", "goat", "champion", "masterpiece", "legend", "সেরা", "চ্যাম্পিয়ন", "স্বর্ণপদক", "বীরত্ব", "সাফল্যগাথা")),
+    BROKEN_HEART_DRAMA("Drama / Betrayal Split", "হতাশা ও নাটকীয় মোড়", StickerCategory.FAMILY_LIFE, StickerMotion.SHAKE, listOf("heartbreak", "betrayal", "plot twist", "dramatic", "প্লট টুইস্ট", "বিশ্বাসঘাতকতা", "মন ভাঙা", "আক্ষেপ")),
+    BRAIN_GENIUS_GLOW("200 IQ Genius Fact", "বুদ্ধিমত্তা ও তথ্যবিস্ময়", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("genius", "200 iq", "brain fact", "smart idea", "mindset", "২০০ আইকিউ", "বুদ্ধিমত্তা", "জানা অজানা", "মগজ", "অবাক তথ্য")),
+
+    // 2D Motion Graphics & Studio Sticker Animation Primitives (16 new primitives)
+    NEON_RING_PULSE("2D Neon Ring Pulse", "২ডি নিয়ন রিং পালস", StickerCategory.DOODLE_VFX, StickerMotion.SPIN_ORBIT, listOf("neon ring", "2d motion", "glowing ring", "cyber circle", "নিয়ন রিং", "২ডি মোশন", "ঘূর্ণায়মান বৃত্ত")),
+    LOADING_PROGRESS_BAR("2D Progress Bar", "২ডি প্রোগ্রেস লোডার বার", StickerCategory.TECH_MONEY, StickerMotion.POP_SPRING, listOf("progress bar", "loading meter", "percent bar", "status bar", "প্রোগ্রেস বার", "লোডিং বার", "শতাংশ মিটার")),
+    SUBSCRIBE_BELL_SWING("2D Ringing Bell", "২ডি বেল নোটিফিকেশন", StickerCategory.ALERT_SOCIAL, StickerMotion.SWING_PENDULUM, listOf("ringing bell", "notification bell", "bell swing", "ঘণ্টা বাজানো", "নোটিফিকেশন বেল", "অ্যালার্ট বেল")),
+    THUMBS_UP_POP("2D Thumbs Up Pop", "২ডি লাইক থাম্বস আপ", StickerCategory.ALERT_SOCIAL, StickerMotion.WIGGLE_JELLY, listOf("thumbs up", "like button", "approve hand", "লাইক বাটন", "থাম্বস আপ", "সমর্থন")),
+    PIN_DROP_MAP("2D Map Pin Drop", "২ডি লোকেশন পিন ড্রপ", StickerCategory.MILITARY_BORDER, StickerMotion.BOUNCE, listOf("pin drop", "gps marker", "location drop", "পিন ড্রপ", "জিপিএস পিন", "অবস্থান চিহ্ন")),
+    MAGNET_VIRAL_PULL("2D Viral Magnet Pull", "২ডি ভাইরাল ম্যাগনেট", StickerCategory.BUSINESS_CORP, StickerMotion.PULSE, listOf("magnet", "viral pull", "attraction", "lead magnet", "ম্যাগনেট", "চুম্বক আকর্ষণ", "ভাইরাল টান")),
+    BREAKING_TICKER_CUBE("2D Broadcast Cube", "২ডি ব্রডকাস্ট থ্রিডি কিউব", StickerCategory.PEOPLE_NEWS, StickerMotion.SPIN_ORBIT, listOf("news cube", "rotating prism", "3d cube", "নিউজ কিউব", "ঘূর্ণায়মান কিউব", "স্টুডিও বক্স")),
+    STOPWATCH_CHRONO("2D Chrono Stopwatch", "২ডি স্টপওয়াচ টাইমার", StickerCategory.TIME_EVENT, StickerMotion.PULSE, listOf("stopwatch", "chrono timer", "speed clock", "স্টপওয়াচ", "দ্রুত টাইমার", "সময়ের হিসাব")),
+    WAVE_EQUALIZER_3D("2D Sound Equalizer", "২ডি সাউন্ড ইকুয়ালাইজার", StickerCategory.ALERT_SOCIAL, StickerMotion.WIGGLE_JELLY, listOf("equalizer", "spectrum bars", "sound wave", "audio meter", "ইকুয়ালাইজার", "অডিও বিট", "সাউন্ড ওয়েভ")),
+    ROCKET_ORBIT_LOOP("2D Rocket Orbit", "২ডি রকেট কক্ষপথ লুপ", StickerCategory.AIR_SKY, StickerMotion.SPIN_ORBIT, listOf("rocket orbit", "space loop", "launch trajectory", "রকেট অরবিট", "কক্ষপথ ভ্রমণ", "মহাকাশ লুপ")),
+    MAGIC_SPARKLE_STAR("2D Sparkle Stars", "২ডি স্পার্কেল তারা ঝিলিক", StickerCategory.DOODLE_VFX, StickerMotion.POP_SPRING, listOf("sparkle", "twinkle star", "magic dust", "glitter", "স্পার্কেল", "ঝিলিক", "তারকা আলো")),
+    CHECKMARK_SUCCESS_DRAW("2D Checkmark Success", "২ডি সফল টিক চিহ্ন", StickerCategory.GOV_CARD, StickerMotion.ZOOM_SLAM, listOf("checkmark", "done tick", "success check", "completed", "টিক চিহ্ন", "সফল যাচাই", "সম্পন্ন")),
+    MEGAPHONE_BLAST_WAVES("2D Megaphone Blast", "২ডি মেগাফোন ঘোষণা", StickerCategory.PEOPLE_NEWS, StickerMotion.SHAKE, listOf("megaphone", "loudspeaker", "broadcast horn", "হ্যান্ডমাইক", "মেগাফোন", "প্রচার")),
+    COIN_STACK_GROW("2D Coin Stack Growth", "২ডি মুদ্রা ও অর্থ বৃদ্ধি", StickerCategory.BUSINESS_CORP, StickerMotion.GLIDE_RISE, listOf("coin stack", "profit bars", "wealth grow", "টাকার স্তূপ", "মুদ্রা বৃদ্ধি", "আয় উন্নতি")),
+    SPOTLIGHT_STAGE_BEAM("2D Stage Spotlights", "২ডি স্টেজ স্পটলাইট রশ্মি", StickerCategory.CARTOON_SPOOKY, StickerMotion.SWING_PENDULUM, listOf("stage lights", "spotlight beams", "concert glow", "স্টেজ লাইট", "স্পটলাইট রশ্মি", "মঞ্চ আলো")),
+    SOCIAL_SHARE_NETWORK("2D Share Network Nodes", "২ডি নেটওয়ার্ক শেয়ার নোড", StickerCategory.TECH_MONEY, StickerMotion.SPIN_ORBIT, listOf("network nodes", "share graph", "viral web", "নেটওয়ার্ক নোড", "শেয়ার জাল", "সংযোগ গ্রাফ")),
+
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 
@@ -403,6 +501,7 @@ data class AnimatedStickerItem(
     val cardSubtext: String = "",
     val motionCardStyle: MotionCardStyle = MotionCardStyle.NONE,
     val isNegated: Boolean = false,
+    val sfxKind: AutoSfxKind = AutoSfxKind.AUTO,
     val startMs: Long = 0L,
     val endMs: Long = 4000L,
     val xNorm: Float = 0.5f,
@@ -503,6 +602,7 @@ data class NewsProject(
     val scriptText: String = "",
     val showLowerThird: Boolean = true,
     val showTicker: Boolean = true,
+    val contentStyle: AutoContentStyle = AutoContentStyle.AUTO_DETECT,
     val clips: List<MediaClip> = emptyList(),
     val textOverlays: List<TextOverlayItem> = emptyList(),
     val animatedStickers: List<AnimatedStickerItem> = emptyList(),

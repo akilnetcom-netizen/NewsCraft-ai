@@ -152,7 +152,7 @@ class NewsFrameRenderer(
         val clips = project.clips
         if (clips.isEmpty()) {
             drawEmptyStage(canvas, width, height, project)
-            drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim)
+            drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim, -1, 0f)
             return
         }
 
@@ -210,7 +210,7 @@ class NewsFrameRenderer(
         }
 
         drawBroadcastVignette(canvas, width, height)
-        drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim)
+        drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim, activeIdx, currentProgress)
     }
 
     private fun effectiveDurationMs(clip: MediaClip): Long =
@@ -534,7 +534,9 @@ class NewsFrameRenderer(
         h: Int,
         project: NewsProject,
         positionMs: Long,
-        targetBitmapDim: Int
+        targetBitmapDim: Int,
+        activeClipIndex: Int = -1,
+        clipProgress: Float = 0f
     ) {
         val primary = project.primaryColorHex.toInt()
         val accent = project.accentColorHex.toInt()
@@ -612,6 +614,33 @@ class NewsFrameRenderer(
         }
         if (tickerH > 0f) {
             drawScrollingTicker(canvas, w, h, project, primary, accent, tickerH, positionMs)
+        }
+
+        // Sleek bottom segmented step-progress indicator for Explainer / Doc Reel mode (no lower-third/ticker)
+        if (project.clips.size > 1 && !project.showLowerThird && !project.showTicker && activeClipIndex >= 0) {
+            val totalSegs = project.clips.size.coerceAtMost(24)
+            val mappedIdx = ((activeClipIndex * totalSegs) / project.clips.size.coerceAtLeast(1)).coerceIn(0, totalSegs - 1)
+            val barLeft = w * 0.06f
+            val barRight = w * 0.94f
+            val gap = (minDim * 0.012f).coerceIn(3f, 9f)
+            val segW = ((barRight - barLeft) - gap * (totalSegs - 1)) / totalSegs
+            val segH = (minDim * 0.009f).coerceIn(3f, 7f)
+            val segTop = h * 0.962f
+            for (s in 0 until totalSegs) {
+                val sx = barLeft + s * (segW + gap)
+                rectF.set(sx, segTop, sx + segW, segTop + segH)
+                solidPaint.color = Color.argb(85, 255, 255, 255)
+                canvas.drawRoundRect(rectF, segH * 0.5f, segH * 0.5f, solidPaint)
+                if (s < mappedIdx) {
+                    solidPaint.color = accent
+                    canvas.drawRoundRect(rectF, segH * 0.5f, segH * 0.5f, solidPaint)
+                } else if (s == mappedIdx) {
+                    val fillW = (segW * clipProgress.coerceIn(0.08f, 1f))
+                    rectF.set(sx, segTop, sx + fillW, segTop + segH)
+                    solidPaint.color = accent
+                    canvas.drawRoundRect(rectF, segH * 0.5f, segH * 0.5f, solidPaint)
+                }
+            }
         }
     }
 
@@ -1046,6 +1075,28 @@ class NewsFrameRenderer(
                 textPaint.color = Color.argb(180, 0, 0, 0)
                 canvas.drawText(item.text, cx + 2f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
             }
+            OverlayStyle.NEON_SLAM -> {
+                solidPaint.color = Color.argb(228, 8, 16, 32)
+                canvas.drawRoundRect(rectF, boxH * 0.28f, boxH * 0.28f, solidPaint)
+                strokePaint.color = Color.rgb(6, 182, 212)
+                strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
+                canvas.drawRoundRect(rectF, boxH * 0.28f, boxH * 0.28f, strokePaint)
+                textPaint.color = Color.argb(160, 236, 72, 153)
+                canvas.drawText(item.text, cx + 2.5f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
+            }
+            OverlayStyle.ROAST_STAMP -> {
+                canvas.save()
+                canvas.rotate(-2.5f, cx, cy)
+                solidPaint.color = Color.argb(238, 190, 18, 60)
+                canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, solidPaint)
+                strokePaint.color = Color.rgb(250, 204, 21)
+                strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
+                canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, strokePaint)
+                textPaint.color = Color.rgb(250, 204, 21)
+                canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
+                canvas.restore()
+                return
+            }
         }
 
         textPaint.color = if (item.style == OverlayStyle.AMBER_TAG) Color.rgb(12, 15, 22) else item.textColorArgb.toInt()
@@ -1111,8 +1162,23 @@ class NewsFrameRenderer(
             SubtitleAnimation.WORD_HIGHLIGHT -> {
                 activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
             }
+            SubtitleAnimation.GLITCH_FLICKER -> {
+                val flick = sin(elapsedMs * 0.045f)
+                animScale = if (elapsedMs < 140f) 1.08f else 1.0f + 0.02f * flick
+                animOffsetY = if (elapsedMs < 120f) flick * (minDim * 0.008f) else 0f
+                activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
+            }
+            SubtitleAnimation.BOUNCE_WORD -> {
+                val t = (elapsedMs / 160f).coerceIn(0f, 1f)
+                animScale = 0.88f + 0.16f * sin(t * PI).toFloat()
+                activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
+            }
         }
-        if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX && sub.animation != SubtitleAnimation.TYPEWRITER) {
+        if ((sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
+                sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
+                sub.preset == SubtitlePresetStyle.ROAST_CRIMSON) &&
+            sub.animation != SubtitleAnimation.TYPEWRITER
+        ) {
             activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
         }
 
@@ -1166,7 +1232,9 @@ class NewsFrameRenderer(
         if (sub.preset == SubtitlePresetStyle.CHAT_BUBBLES ||
             sub.preset == SubtitlePresetStyle.GHOSTED ||
             sub.preset == SubtitlePresetStyle.QUIET_HEADLINE ||
-            sub.preset == SubtitlePresetStyle.DOC_WORD_BOX
+            sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
+            sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
+            sub.preset == SubtitlePresetStyle.ROAST_CRIMSON
         ) {
             val padH = baseTextSize * 0.65f
             val padV = baseTextSize * 0.34f
@@ -1179,16 +1247,26 @@ class NewsFrameRenderer(
                 SubtitlePresetStyle.GHOSTED -> Color.argb((alphaInt * 0.78f).toInt(), 14, 17, 24)
                 SubtitlePresetStyle.QUIET_HEADLINE -> Color.argb((alphaInt * 0.88f).toInt(), 18, 22, 30)
                 SubtitlePresetStyle.DOC_WORD_BOX -> Color.argb((alphaInt * 0.88f).toInt(), 12, 16, 26)
+                SubtitlePresetStyle.KINETIC_NEON -> Color.argb((alphaInt * 0.88f).toInt(), 8, 18, 36)
+                SubtitlePresetStyle.ROAST_CRIMSON -> Color.argb((alphaInt * 0.90f).toInt(), 36, 8, 16)
                 else -> highlightColor
             }
             val radius = when (sub.preset) {
                 SubtitlePresetStyle.CHAT_BUBBLES -> (botB - topB) * 0.46f
-                SubtitlePresetStyle.GHOSTED, SubtitlePresetStyle.DOC_WORD_BOX -> baseTextSize * 0.38f
+                SubtitlePresetStyle.GHOSTED, SubtitlePresetStyle.DOC_WORD_BOX,
+                SubtitlePresetStyle.KINETIC_NEON, SubtitlePresetStyle.ROAST_CRIMSON -> baseTextSize * 0.38f
                 else -> baseTextSize * 0.16f
             }
             canvas.drawRoundRect(rectF, radius, radius, solidPaint)
-            if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX) {
-                strokePaint.color = Color.argb((alphaInt * 0.48f).toInt(), 56, 189, 248)
+            if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
+                sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
+                sub.preset == SubtitlePresetStyle.ROAST_CRIMSON
+            ) {
+                strokePaint.color = when (sub.preset) {
+                    SubtitlePresetStyle.ROAST_CRIMSON -> Color.argb((alphaInt * 0.65f).toInt(), 244, 63, 94)
+                    SubtitlePresetStyle.KINETIC_NEON -> Color.argb((alphaInt * 0.65f).toInt(), 6, 182, 212)
+                    else -> Color.argb((alphaInt * 0.48f).toInt(), 56, 189, 248)
+                }
                 strokePaint.strokeWidth = (baseTextSize * 0.06f).coerceAtLeast(1.5f)
                 canvas.drawRoundRect(rectF, radius, radius, strokePaint)
             }
@@ -1221,7 +1299,13 @@ class NewsFrameRenderer(
                 canvas.restore()
             }
 
-            if ((sub.animation == SubtitleAnimation.WORD_HIGHLIGHT || sub.preset == SubtitlePresetStyle.DOC_WORD_BOX) && activeWordIdx >= 0) {
+            if ((sub.animation == SubtitleAnimation.WORD_HIGHLIGHT ||
+                    sub.animation == SubtitleAnimation.BOUNCE_WORD ||
+                    sub.animation == SubtitleAnimation.GLITCH_FLICKER ||
+                    sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
+                    sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
+                    sub.preset == SubtitlePresetStyle.ROAST_CRIMSON) && activeWordIdx >= 0
+            ) {
                 // Draw word by word so active spoken word pops with highlight
                 val spaceW = textPaint.measureText(" ")
                 var cursorX = centerX - lineW / 2f
@@ -1240,8 +1324,12 @@ class NewsFrameRenderer(
                         canvas.drawRoundRect(rectF, baseTextSize * 0.22f, baseTextSize * 0.22f, solidPaint)
                     }
                     val wordTextColor = when {
-                        isHot && sub.preset == SubtitlePresetStyle.DOC_WORD_BOX -> Color.argb(alphaInt, 10, 13, 20)
-                        isHot && sub.preset == SubtitlePresetStyle.HIGHLIGHTER_PEN -> Color.argb(alphaInt, 250, 204, 21)
+                        isHot && (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX || sub.preset == SubtitlePresetStyle.KINETIC_NEON) ->
+                            Color.argb(alphaInt, 10, 13, 20)
+                        isHot && sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ->
+                            Color.argb(alphaInt, 250, 204, 21)
+                        isHot && sub.preset == SubtitlePresetStyle.HIGHLIGHTER_PEN ->
+                            Color.argb(alphaInt, 250, 204, 21)
                         else -> textColor
                     }
                     drawStyledSubtitleRun(
@@ -1286,10 +1374,13 @@ class NewsFrameRenderer(
         alphaInt: Int
     ) {
         when (preset) {
-            SubtitlePresetStyle.HEAVY, SubtitlePresetStyle.MINIMAL, SubtitlePresetStyle.RANDOM_SCALE -> {
+            SubtitlePresetStyle.HEAVY,
+            SubtitlePresetStyle.MINIMAL,
+            SubtitlePresetStyle.RANDOM_SCALE,
+            SubtitlePresetStyle.MEME_IMPACT -> {
                 textPaint.style = Paint.Style.STROKE
                 textPaint.strokeJoin = Paint.Join.ROUND
-                textPaint.strokeWidth = textPaint.textSize * (if (preset == SubtitlePresetStyle.HEAVY) 0.18f else 0.11f)
+                textPaint.strokeWidth = textPaint.textSize * (if (preset == SubtitlePresetStyle.HEAVY || preset == SubtitlePresetStyle.MEME_IMPACT) 0.19f else 0.11f)
                 textPaint.color = strokeColor
                 canvas.drawText(text, x, y, textPaint)
                 textPaint.style = Paint.Style.FILL

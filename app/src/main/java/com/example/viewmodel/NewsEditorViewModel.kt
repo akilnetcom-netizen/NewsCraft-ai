@@ -23,6 +23,7 @@ import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
+import com.example.model.AutoContentStyle
 import com.example.model.ClipType
 import com.example.model.ExportResolution
 import com.example.model.FitMode
@@ -465,6 +466,10 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         updateProject(_currentProject.value.copy(scriptText = script), recordUndo = false)
     }
 
+    fun updateContentStyle(style: AutoContentStyle) {
+        updateProject(_currentProject.value.copy(contentStyle = style))
+    }
+
     fun sendScriptToTickerAndHeadline() {
         val raw = _currentProject.value.scriptText.trim()
         if (raw.isBlank()) return
@@ -735,7 +740,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         val generated = OfflineStoryboardEngine.generateStoryboard(
             cues = cues,
             transitionCycle = template.defaultTransitionCycle,
-            documentaryMode = false
+            documentaryMode = false,
+            contentStyle = workingProject.contentStyle
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -744,10 +750,21 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.clips
         }
 
+        val finalOverlays = if (replaceClips || workingProject.textOverlays.isEmpty()) {
+            generated.textOverlays
+        } else {
+            workingProject.textOverlays
+        }
+
         val updatedSubtitles = if (isAutoOrEmptySubs) {
             workingProject.subtitles.copy(
                 enabled = true,
                 fileName = "Auto_Script_Captions",
+                preset = generated.recommendedSubPreset,
+                animation = generated.recommendedSubAnim,
+                textColorArgb = generated.recommendedSubPreset.defaultTextArgb,
+                highlightColorArgb = generated.recommendedSubPreset.defaultHighlightArgb,
+                strokeColorArgb = generated.recommendedSubPreset.defaultStrokeArgb,
                 cues = generated.cues
             )
         } else {
@@ -758,6 +775,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.copy(
                 clips = finalClips,
                 animatedStickers = generated.stickers,
+                textOverlays = finalOverlays,
                 subtitles = updatedSubtitles
             )
         )
@@ -794,10 +812,16 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         }
         if (cues.isEmpty()) return 0
 
+        val effectiveStyle = if (workingProject.contentStyle == AutoContentStyle.AUTO_DETECT) {
+            AutoContentStyle.DOCUMENTARY
+        } else {
+            workingProject.contentStyle
+        }
         val generated = OfflineStoryboardEngine.generateStoryboard(
             cues = cues,
             transitionCycle = template.defaultTransitionCycle,
-            documentaryMode = true
+            documentaryMode = true,
+            contentStyle = effectiveStyle
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -806,16 +830,23 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.clips
         }
 
+        val finalOverlays = if (replaceClips || workingProject.textOverlays.isEmpty()) {
+            generated.textOverlays
+        } else {
+            workingProject.textOverlays
+        }
+
+        val targetPreset = generated.recommendedSubPreset
         val docSub = workingProject.subtitles.copy(
             enabled = true,
             fileName = workingProject.subtitles.fileName.ifBlank { "Auto_Doc_Captions" },
-            preset = SubtitlePresetStyle.DOC_WORD_BOX,
-            animation = SubtitleAnimation.WORD_HIGHLIGHT,
-            lineMode = SubtitleLineMode.MULTILINE,
+            preset = targetPreset,
+            animation = generated.recommendedSubAnim,
+            lineMode = if (targetPreset.isMultilinePreferred) SubtitleLineMode.MULTILINE else workingProject.subtitles.lineMode,
             yNorm = 0.78f,
-            textColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultTextArgb,
-            highlightColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultHighlightArgb,
-            strokeColorArgb = SubtitlePresetStyle.DOC_WORD_BOX.defaultStrokeArgb,
+            textColorArgb = targetPreset.defaultTextArgb,
+            highlightColorArgb = targetPreset.defaultHighlightArgb,
+            strokeColorArgb = targetPreset.defaultStrokeArgb,
             cues = if (isAutoOrEmptySubs) generated.cues else workingProject.subtitles.cues
         )
 
@@ -833,6 +864,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 showLiveBadge = false,
                 clips = finalClips,
                 animatedStickers = generated.stickers,
+                textOverlays = finalOverlays,
                 subtitles = docSub
             )
         )
@@ -1096,7 +1128,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     break
                 } else {
                     _playheadMs.value = next
-                    previewAudio.syncAndPlay(_currentProject.value.audio, next)
+                    previewAudio.syncAndPlay(_currentProject.value, next)
                 }
                 delay(33L)
             }
@@ -1113,7 +1145,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         val maxDur = _currentProject.value.totalDurationMs.coerceAtLeast(1000L)
         _playheadMs.value = ms.coerceIn(0L, maxDur)
         if (_isPlaying.value) {
-            previewAudio.syncAndPlay(_currentProject.value.audio, _playheadMs.value, forceSync = true)
+            previewAudio.syncAndPlay(_currentProject.value, _playheadMs.value, forceSync = true)
         }
     }
 

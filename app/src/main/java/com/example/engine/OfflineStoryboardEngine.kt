@@ -2,23 +2,33 @@ package com.example.engine
 
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
+import com.example.model.AutoContentStyle
+import com.example.model.AutoSfxKind
 import com.example.model.ClipType
 import com.example.model.MediaClip
 import com.example.model.MotionCardStyle
 import com.example.model.NewsFilter
 import com.example.model.NewsProject
 import com.example.model.NewsTransition
+import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
 import com.example.model.StickerCatalogEntry
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
+import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleCue
+import com.example.model.SubtitlePresetStyle
+import com.example.model.TextOverlayItem
 import java.util.UUID
 
 data class GeneratedStoryboardResult(
     val sceneClips: List<MediaClip>,
     val stickers: List<AnimatedStickerItem>,
-    val cues: List<SubtitleCue>
+    val cues: List<SubtitleCue>,
+    val textOverlays: List<TextOverlayItem> = emptyList(),
+    val detectedStyle: AutoContentStyle = AutoContentStyle.BREAKING_NEWS,
+    val recommendedSubPreset: SubtitlePresetStyle = SubtitlePresetStyle.DOC_WORD_BOX,
+    val recommendedSubAnim: SubtitleAnimation = SubtitleAnimation.WORD_HIGHLIGHT
 )
 
 private data class VisualBeat(
@@ -65,6 +75,45 @@ object OfflineStoryboardEngine {
         "জানা যায়নি", "জানা যায়নি", "পাওয়া যায়নি", "পাওয়া যায়নি",
         "খুঁজে পাওয়া যায়নি", "গ্রেপ্তার হয়নি", "শনাক্ত হয়নি", "পরিচয় মেলেনি"
     )
+
+    private val roastSignals = listOf(
+        "রোস্ট", "রোস্টিং", "ভণ্ডামি", "ভাওতাবাজি", "চাপাবাজি", "ধাপ্পাবাজি", "মিথ্যাচার", "ভুয়া দাবি",
+        "কটাক্ষ", "ব্যঙ্গ", "এক্সপোজ", "খোঁচা", "পচানো", "নাটকীয়তা", "মুখোশ উন্মোচন",
+        "roast", "roasting", "satire", "expose", "hypocrisy", "clown", "sarcasm", "cap", "bluff", "troll", "savage"
+    )
+    private val funnySignals = listOf(
+        "ফানি", "হাসি", "হাহা", "কমেডি", "মজা", "মজার", "কৌতুক", "মিম", "প্র্যাঙ্ক", "রসিকতা", "শকড", "ভ্যাবাচ্যাকা",
+        "funny", "comedy", "laugh", "haha", "lol", "meme", "joke", "prank", "hilarious", "cringe", "bruh", "wtf"
+    )
+    private val informativeSignals = listOf(
+        "জানেন কি", "অজানা তথ্য", "বিজ্ঞান", "গবেষণা", "ইতিহাস", "পরিসংখ্যান", "ধাপে ধাপে", "টিপস", "কিভাবে",
+        "বৈশিষ্ট্য", "কৌশল", "প্রযুক্তি", "মগজ", "আইকিউ", "অবাক তথ্য", "ওয়েবসাইট", "চেকলিস্ট",
+        "fact", "science", "history", "research", "stats", "tips", "guide", "tutorial", "how to", "explain", "200 iq", "brain"
+    )
+    private val documentarySignals = listOf(
+        "সীমান্ত", "আর্কাইভ", "মরদেহ", "নিহত", "অতর্কিত", "তদন্ত", "বিচার", "ন্যায়বিচার", "রাডার", "সেনাবাহিনী",
+        "নৌবাহিনী", "কূটনীতি", "মামলা", "বিজিবি", "মুক্তিযুদ্ধ", "শহীদ", "গোলাগুলি", "রাষ্ট্রীয় মর্যাদা",
+        "documentary", "archive", "border", "investigation", "verdict", "geopolitics", "chronicle", "tragedy"
+    )
+
+    fun detectContentStyle(text: String): AutoContentStyle {
+        val lower = text.lowercase()
+        val roastHits = roastSignals.count { lower.contains(it) }
+        val funnyHits = funnySignals.count { lower.contains(it) }
+        val infoHits = informativeSignals.count { lower.contains(it) }
+        val docHits = documentarySignals.count { lower.contains(it) }
+
+        val topScore = maxOf(roastHits, funnyHits, infoHits, docHits)
+        if (topScore == 0) return AutoContentStyle.BREAKING_NEWS
+
+        return when {
+            roastHits == topScore -> AutoContentStyle.ROASTING_NEWS
+            funnyHits == topScore -> AutoContentStyle.FUNNY_MEME
+            infoHits == topScore -> AutoContentStyle.INFORMATIVE
+            docHits == topScore -> AutoContentStyle.DOCUMENTARY
+            else -> AutoContentStyle.BREAKING_NEWS
+        }
+    }
 
     fun detectNegation(text: String): Boolean {
         val lower = text.lowercase()
@@ -350,16 +399,15 @@ object OfflineStoryboardEngine {
      * Slices any cue >3.05s into crisp ~1.75s visual sub-beats so motion-graphic cards and
      * animated backgrounds switch dynamically with narration and never feel static or repetitive!
      */
-    private fun subdivideCueIntoVisualBeats(cue: SubtitleCue): List<VisualBeat> {
+    private fun subdivideCueIntoVisualBeats(cue: SubtitleCue, targetBeatMs: Long = 1750L): List<VisualBeat> {
         val dur = (cue.endMs - cue.startMs).coerceAtLeast(1000L)
         val cleanText = cue.text.replace('\n', ' ').trim()
         val words = cleanText.split(Regex("""\s+""")).filter { it.isNotBlank() }
 
-        if (dur <= 3050L || words.size < 2) {
+        if (dur <= (targetBeatMs * 1.72f).toLong() || words.size < 2) {
             return listOf(VisualBeat(cue.startMs, cue.endMs, cleanText, cleanText))
         }
 
-        val targetBeatMs = 1750L
         val beatCount = ((dur + 550L) / targetBeatMs).toInt().coerceIn(2, 12).coerceAtMost(words.size)
         val beats = mutableListOf<VisualBeat>()
         val perBeatDur = dur / beatCount
@@ -378,38 +426,129 @@ object OfflineStoryboardEngine {
     fun generateStoryboard(
         cues: List<SubtitleCue>,
         transitionCycle: List<NewsTransition>,
-        documentaryMode: Boolean = false
+        documentaryMode: Boolean = false,
+        contentStyle: AutoContentStyle = AutoContentStyle.AUTO_DETECT
     ): GeneratedStoryboardResult {
         if (cues.isEmpty()) {
             return GeneratedStoryboardResult(emptyList(), emptyList(), emptyList())
         }
 
-        val beats = cues.flatMap { subdivideCueIntoVisualBeats(it) }
+        val fullScript = cues.joinToString(" ") { it.text }
+        val resolvedStyle = when {
+            contentStyle != AutoContentStyle.AUTO_DETECT -> contentStyle
+            documentaryMode -> AutoContentStyle.DOCUMENTARY
+            else -> detectContentStyle(fullScript)
+        }
+
+        val targetBeatMs = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME -> 1400L
+            AutoContentStyle.INFORMATIVE -> 1600L
+            AutoContentStyle.DOCUMENTARY, AutoContentStyle.BREAKING_NEWS, AutoContentStyle.AUTO_DETECT -> 1750L
+        }
+
+        val beats = cues.flatMap { subdivideCueIntoVisualBeats(it, targetBeatMs) }
         val clips = mutableListOf<MediaClip>()
         val stickers = mutableListOf<AnimatedStickerItem>()
+        val overlays = mutableListOf<TextOverlayItem>()
 
-        val motionCycle = listOf(
-            PhotoMotionPreset.ZOOM_IN,
-            PhotoMotionPreset.DIAG_SWEEP,
-            PhotoMotionPreset.POP_PUNCH,
-            PhotoMotionPreset.ZOOM_OUT,
-            PhotoMotionPreset.PAN_RIGHT,
-            PhotoMotionPreset.PAN_LEFT,
-            PhotoMotionPreset.TILT_DRIFT
-        )
-        val effectiveTransitions = if (transitionCycle.isNotEmpty()) {
-            transitionCycle
-        } else {
-            listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT, NewsTransition.ZOOM_CUT, NewsTransition.WIPE_BAR)
+        val motionCycle = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME -> listOf(
+                PhotoMotionPreset.POP_PUNCH,
+                PhotoMotionPreset.FLASH_PULSE,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.HEARTBEAT,
+                PhotoMotionPreset.TILT_DRIFT
+            )
+            AutoContentStyle.INFORMATIVE -> listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.DIAG_SWEEP,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.PAN_LEFT
+            )
+            else -> listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.DIAG_SWEEP,
+                PhotoMotionPreset.POP_PUNCH,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.PAN_LEFT,
+                PhotoMotionPreset.TILT_DRIFT
+            )
         }
-        val cardStyleCycle = listOf(
-            MotionCardStyle.GLASS_PHOTO_CARD,
-            MotionCardStyle.EDITORIAL_FRAME,
-            MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
-            MotionCardStyle.TACTICAL_HUD_CARD
-        )
 
+        val effectiveTransitions = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME ->
+                listOf(NewsTransition.ZOOM_CUT, NewsTransition.GLITCH_SCAN, NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT)
+            AutoContentStyle.INFORMATIVE ->
+                listOf(NewsTransition.SLIDE_LEFT, NewsTransition.WIPE_BAR, NewsTransition.ZOOM_CUT, NewsTransition.CROSSFADE)
+            AutoContentStyle.DOCUMENTARY ->
+                listOf(NewsTransition.CROSSFADE, NewsTransition.DIP_BLACK, NewsTransition.WIPE_BAR, NewsTransition.SLIDE_RIGHT)
+            else -> if (transitionCycle.isNotEmpty()) {
+                transitionCycle
+            } else {
+                listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT, NewsTransition.ZOOM_CUT, NewsTransition.WIPE_BAR)
+            }
+        }
+
+        val cardStyleCycle = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS -> listOf(
+                MotionCardStyle.ROAST_MEME_CARD,
+                MotionCardStyle.COMIC_POP_CARD,
+                MotionCardStyle.EDITORIAL_FRAME,
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD
+            )
+            AutoContentStyle.FUNNY_MEME -> listOf(
+                MotionCardStyle.COMIC_POP_CARD,
+                MotionCardStyle.ROAST_MEME_CARD,
+                MotionCardStyle.CYBER_KINETIC_CARD,
+                MotionCardStyle.GLASS_PHOTO_CARD
+            )
+            AutoContentStyle.INFORMATIVE -> listOf(
+                MotionCardStyle.CYBER_KINETIC_CARD,
+                MotionCardStyle.GLASS_PHOTO_CARD,
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
+                MotionCardStyle.DOC_CHRONICLE_CARD
+            )
+            AutoContentStyle.DOCUMENTARY -> listOf(
+                MotionCardStyle.DOC_CHRONICLE_CARD,
+                MotionCardStyle.TACTICAL_HUD_CARD,
+                MotionCardStyle.EDITORIAL_FRAME,
+                MotionCardStyle.GLASS_PHOTO_CARD
+            )
+            else -> listOf(
+                MotionCardStyle.GLASS_PHOTO_CARD,
+                MotionCardStyle.EDITORIAL_FRAME,
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
+                MotionCardStyle.TACTICAL_HUD_CARD
+            )
+        }
+
+        val roastBgPool = listOf(
+            "BG_ROAST_FIRE_DARK", "BG_NEWS_CLIPPING_DARK", "BG_GLITCH_VHS",
+            "BG_MEME_NEON_GRID", "BG_COMIC_BURST", "BG_BREAKING_RED", "BG_FUNNY_COMIC_POP",
+            "BG_KINETIC_STRIPES_2D", "BG_DUOTONE_STUDIO_2D"
+        )
+        val funnyBgPool = listOf(
+            "BG_FUNNY_COMIC_POP", "BG_MEME_NEON_GRID", "BG_CELEBRATION_PARTY",
+            "BG_SOCIAL_NEON", "BG_COMIC_BURST", "BG_COSMOS_NEBULA", "BG_ROAST_FIRE_DARK",
+            "BG_WAVE_GRADIENT_2D", "BG_KINETIC_STRIPES_2D"
+        )
+        val infoBgPool = listOf(
+            "BG_INFO_CLEAN_SLATE", "BG_COSMOS_NEBULA", "BG_DATA_MATRIX_DARK",
+            "BG_SPACE_ORBIT", "BG_TECH_CIRCUIT", "BG_GLASS_NAVY_RAYS", "BG_ML_NEURAL",
+            "BG_MOTION_PRISM_2D", "BG_PARTICLE_STARFIELD_2D"
+        )
         val documentaryBgPool = listOf(
+            "BG_DOC_ARCHIVE_SEPIA",
+            "BG_NIGHT_BORDER_PATROL",
+            "BG_RADAR_OPS_DARK",
+            "BG_NEWS_CLIPPING_DARK",
+            "BG_SUNRISE_HORIZON_VILLAGE",
+            "BG_COSMOS_NEBULA",
+            "BG_SPACE_ORBIT",
+            "BG_GLASS_NAVY_RAYS",
+            "BG_DATA_MATRIX_DARK",
             "BG_MAP_TACTICAL",
             "BG_MOUNTAIN_NIGHT",
             "BG_HIGHWAY_CONVOY",
@@ -427,6 +566,19 @@ object OfflineStoryboardEngine {
             "BG_TECH_CIRCUIT"
         )
         val standardBgPool = listOf(
+            "BG_INFO_CLEAN_SLATE",
+            "BG_ROAST_FIRE_DARK",
+            "BG_FUNNY_COMIC_POP",
+            "BG_MEME_NEON_GRID",
+            "BG_DOC_ARCHIVE_SEPIA",
+            "BG_NIGHT_BORDER_PATROL",
+            "BG_RADAR_OPS_DARK",
+            "BG_NEWS_CLIPPING_DARK",
+            "BG_SUNRISE_HORIZON_VILLAGE",
+            "BG_COSMOS_NEBULA",
+            "BG_GLASS_NAVY_RAYS",
+            "BG_SPACE_ORBIT",
+            "BG_DATA_MATRIX_DARK",
             "BG_BREAKING_RED",
             "BG_BUSINESS_TOWER",
             "BG_TECH_CIRCUIT",
@@ -462,9 +614,20 @@ object OfflineStoryboardEngine {
             "BG_HIGHWAY_CONVOY",
             "BG_JUSTICE_SCALE",
             "BG_PATRIOT_SUMMIT",
-            "BG_AMBUSH_FOREST"
+            "BG_AMBUSH_FOREST",
+            "BG_MOTION_PRISM_2D",
+            "BG_WAVE_GRADIENT_2D",
+            "BG_KINETIC_STRIPES_2D",
+            "BG_PARTICLE_STARFIELD_2D",
+            "BG_DUOTONE_STUDIO_2D"
         )
-        val bgRotationPool = if (documentaryMode) documentaryBgPool else standardBgPool
+        val bgRotationPool = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS -> roastBgPool + documentaryBgPool
+            AutoContentStyle.FUNNY_MEME -> funnyBgPool + infoBgPool
+            AutoContentStyle.INFORMATIVE -> infoBgPool + documentaryBgPool
+            AutoContentStyle.DOCUMENTARY -> documentaryBgPool
+            else -> if (documentaryMode) documentaryBgPool else standardBgPool
+        }
 
         val recentCatalogIds = ArrayDeque<String>()
         val recentKinds = ArrayDeque<AnimatedStickerKind>()
@@ -477,8 +640,16 @@ object OfflineStoryboardEngine {
         var lastCardStyle: MotionCardStyle? = null
         var timelineCursorMs = 0L
 
+        val overlayStyle = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS -> OverlayStyle.ROAST_STAMP
+            AutoContentStyle.FUNNY_MEME -> OverlayStyle.AMBER_TAG
+            AutoContentStyle.INFORMATIVE -> OverlayStyle.NEON_SLAM
+            AutoContentStyle.DOCUMENTARY -> OverlayStyle.DARK_BOX
+            else -> OverlayStyle.RED_PILL
+        }
+
         beats.forEachIndexed { idx, beat ->
-            val rawDur = (beat.endMs - beat.startMs).coerceAtLeast(1100L)
+            val rawDur = (beat.endMs - beat.startMs).coerceAtLeast(1000L)
             val gapBefore = (beat.startMs - timelineCursorMs).coerceAtLeast(0L)
             val clipDur = rawDur + gapBefore
 
@@ -506,11 +677,19 @@ object OfflineStoryboardEngine {
             val primaryCat = primaryEntry?.category ?: StickerCategory.ALERT_SOCIAL
             val candidateBgs = contextualBgsForCategory(primaryCat, primaryEntry?.sceneBgTheme)
             val lastBg = recentBgs.lastOrNull()
-            val chosenBg = candidateBgs.firstOrNull { it != lastBg && it !in recentBgs }
-                ?: bgRotationPool.filter { it != lastBg && it !in recentBgs }.minByOrNull { bgUsageCounts[it] ?: 0 }
-                ?: candidateBgs.firstOrNull { it != lastBg }
-                ?: bgRotationPool.filter { it != lastBg }.minByOrNull { bgUsageCounts[it] ?: 0 }
-                ?: bgRotationPool.first { it != lastBg }
+            val chosenBg = when (resolvedStyle) {
+                AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME, AutoContentStyle.INFORMATIVE ->
+                    bgRotationPool.firstOrNull { it != lastBg && it !in recentBgs }
+                        ?: candidateBgs.firstOrNull { it != lastBg && it !in recentBgs }
+                        ?: bgRotationPool.filter { it != lastBg }.minByOrNull { bgUsageCounts[it] ?: 0 }
+                        ?: bgRotationPool.first { it != lastBg }
+                else ->
+                    candidateBgs.firstOrNull { it != lastBg && it !in recentBgs }
+                        ?: bgRotationPool.filter { it != lastBg && it !in recentBgs }.minByOrNull { bgUsageCounts[it] ?: 0 }
+                        ?: candidateBgs.firstOrNull { it != lastBg }
+                        ?: bgRotationPool.filter { it != lastBg }.minByOrNull { bgUsageCounts[it] ?: 0 }
+                        ?: bgRotationPool.first { it != lastBg }
+            }
 
             recentBgs.addLast(chosenBg)
             while (recentBgs.size > 10) recentBgs.removeFirst()
@@ -551,14 +730,14 @@ object OfflineStoryboardEngine {
                 category = primaryCat,
                 idx = idx,
                 lastStyle = lastCardStyle,
-                cycle = cardStyleCycle
+                cycle = cardStyleCycle,
+                contentStyle = resolvedStyle
             )
             lastCardStyle = cardStyle
 
-            val subtextTag = categoryCardSubtext(primaryCat)
+            val subtextTag = styleSubtextTag(resolvedStyle, primaryCat)
 
             if (matchedEntries.isNotEmpty()) {
-                // Single focal Motion Graphics Photo Card when single entry, or pair card + floating accent
                 matchedEntries.forEachIndexed { sIdx, entry ->
                     val isCardSlot = sIdx == 0
                     val xPos = when {
@@ -571,8 +750,8 @@ object OfflineStoryboardEngine {
                         else -> 0.72f
                     }
                     val yPos = when {
-                        matchedEntries.size == 1 -> if (idx % 2 == 0) 0.38f else 0.42f
-                        sIdx == 0 -> 0.39f
+                        matchedEntries.size == 1 -> if (idx % 2 == 0) 0.41f else 0.44f
+                        sIdx == 0 -> 0.42f
                         else -> 0.30f
                     }
                     val badge = if (isCardSlot) {
@@ -589,11 +768,12 @@ object OfflineStoryboardEngine {
                             cardSubtext = if (isCardSlot) subtextTag else "",
                             motionCardStyle = if (isCardSlot) cardStyle else MotionCardStyle.NONE,
                             isNegated = beatNegated && isCardSlot,
+                            sfxKind = if (isCardSlot) inferBeatSfxKind(entry.baseKind, beatNegated, idx == 0) else AutoSfxKind.NONE,
                             startMs = beat.startMs,
                             endMs = beat.endMs,
                             xNorm = xPos,
                             yNorm = yPos,
-                            scale = if (isCardSlot) (if (documentaryMode) 1.04f else 1.08f) else 0.74f,
+                            scale = if (isCardSlot) (if (documentaryMode || resolvedStyle == AutoContentStyle.DOCUMENTARY) 1.04f else 1.08f) else 0.74f,
                             motion = entry.motion
                         )
                     )
@@ -610,48 +790,99 @@ object OfflineStoryboardEngine {
             } else {
                 val focus = extractFocusKeyword(beat.text).ifBlank { "BREAKING" }
                 val badge = extractCalloutBadge(beat.text, focus)
+                val fallbackKind = when (resolvedStyle) {
+                    AutoContentStyle.ROASTING_NEWS -> AnimatedStickerKind.ROAST_FIRE_MIC
+                    AutoContentStyle.FUNNY_MEME -> AnimatedStickerKind.LAUGH_LOL_BURST
+                    AutoContentStyle.INFORMATIVE -> AnimatedStickerKind.BRAIN_GENIUS_GLOW
+                    else -> AnimatedStickerKind.DYNAMIC_KEYWORD_CARD
+                }
                 stickers.add(
                     AnimatedStickerItem(
-                        kind = AnimatedStickerKind.DYNAMIC_KEYWORD_CARD,
-                        catalogId = "ui_dynamic_keyword",
+                        kind = fallbackKind,
+                        catalogId = if (fallbackKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) "ui_dynamic_keyword" else "",
                         label = focus,
                         calloutBadge = badge,
                         cardSubtext = subtextTag,
                         motionCardStyle = cardStyle,
                         isNegated = beatNegated,
+                        sfxKind = inferBeatSfxKind(fallbackKind, beatNegated, idx == 0),
                         startMs = beat.startMs,
                         endMs = beat.endMs,
                         xNorm = 0.50f,
-                        yNorm = 0.40f,
+                        yNorm = 0.42f,
                         scale = 1.08f,
-                        motion = AnimatedStickerKind.DYNAMIC_KEYWORD_CARD.defaultMotion
+                        motion = fallbackKind.defaultMotion
                     )
                 )
-                lastPrimaryKind = AnimatedStickerKind.DYNAMIC_KEYWORD_CARD
+                lastPrimaryKind = fallbackKind
                 lastCategory = StickerCategory.ALERT_SOCIAL
             }
+
+            // Inject punchy kinetic upper-zone floating TextOverlay callouts on rhythmic beats
+            if (idx % 2 == 0 && overlays.size < 8) {
+                val hookText = extractCalloutBadge(beat.text, primaryEntry?.bnTitle ?: "FOCUS").uppercase()
+                if (hookText.length >= 2) {
+                    overlays.add(
+                        TextOverlayItem(
+                            text = hookText,
+                            startMs = beat.startMs,
+                            endMs = beat.endMs,
+                            xNorm = 0.50f,
+                            yNorm = if (idx % 4 == 0) 0.14f else 0.17f,
+                            scale = if (resolvedStyle == AutoContentStyle.ROASTING_NEWS || resolvedStyle == AutoContentStyle.FUNNY_MEME) 1.05f else 0.92f,
+                            style = overlayStyle,
+                            textColorArgb = 0xFFFFFFFFL
+                        )
+                    )
+                }
+            }
+        }
+
+        val (subPreset, subAnim) = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS -> SubtitlePresetStyle.ROAST_CRIMSON to SubtitleAnimation.GLITCH_FLICKER
+            AutoContentStyle.FUNNY_MEME -> SubtitlePresetStyle.MEME_IMPACT to SubtitleAnimation.BOUNCE_WORD
+            AutoContentStyle.INFORMATIVE -> SubtitlePresetStyle.KINETIC_NEON to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.DOCUMENTARY -> SubtitlePresetStyle.DOC_WORD_BOX to SubtitleAnimation.WORD_HIGHLIGHT
+            else -> SubtitlePresetStyle.HIGHLIGHTER_PEN to SubtitleAnimation.POP_IN
         }
 
         return GeneratedStoryboardResult(
             sceneClips = clips,
             stickers = stickers,
-            cues = cues
+            cues = cues,
+            textOverlays = overlays,
+            detectedStyle = resolvedStyle,
+            recommendedSubPreset = subPreset,
+            recommendedSubAnim = subAnim
         )
+    }
+
+    private fun styleSubtextTag(style: AutoContentStyle, category: StickerCategory): String = when (style) {
+        AutoContentStyle.ROASTING_NEWS -> "ROAST DESK • HOT TAKE"
+        AutoContentStyle.FUNNY_MEME -> "FUNNY & MEME CUT"
+        AutoContentStyle.INFORMATIVE -> "EXPLAINER • FACT FILE"
+        AutoContentStyle.DOCUMENTARY -> "DOC ARCHIVE • ${categoryCardSubtext(category)}"
+        else -> categoryCardSubtext(category)
     }
 
     private fun pickMotionCardStyle(
         category: StickerCategory,
         idx: Int,
         lastStyle: MotionCardStyle?,
-        cycle: List<MotionCardStyle>
+        cycle: List<MotionCardStyle>,
+        contentStyle: AutoContentStyle = AutoContentStyle.BREAKING_NEWS
     ): MotionCardStyle {
-        val preferred = when (category) {
-            StickerCategory.MILITARY_BORDER, StickerCategory.FORCES_DEFENSE, StickerCategory.WAR_FIGHT ->
+        val preferred = when {
+            contentStyle == AutoContentStyle.ROASTING_NEWS && idx % 2 == 0 -> MotionCardStyle.ROAST_MEME_CARD
+            contentStyle == AutoContentStyle.FUNNY_MEME && idx % 2 == 0 -> MotionCardStyle.COMIC_POP_CARD
+            contentStyle == AutoContentStyle.INFORMATIVE && idx % 2 == 0 -> MotionCardStyle.CYBER_KINETIC_CARD
+            contentStyle == AutoContentStyle.DOCUMENTARY && idx % 2 == 0 -> MotionCardStyle.DOC_CHRONICLE_CARD
+            category == StickerCategory.MILITARY_BORDER || category == StickerCategory.FORCES_DEFENSE || category == StickerCategory.WAR_FIGHT ->
                 MotionCardStyle.TACTICAL_HUD_CARD
-            StickerCategory.CRIME_CONFLICT, StickerCategory.ALERT_SOCIAL, StickerCategory.GOV_CARD ->
+            category == StickerCategory.CRIME_CONFLICT || category == StickerCategory.ALERT_SOCIAL || category == StickerCategory.GOV_CARD ->
                 MotionCardStyle.EDITORIAL_FRAME
-            StickerCategory.TECH_MONEY, StickerCategory.BUSINESS_CORP, StickerCategory.ENERGY_INDUSTRY ->
-                MotionCardStyle.GLASS_PHOTO_CARD
+            category == StickerCategory.TECH_MONEY || category == StickerCategory.BUSINESS_CORP || category == StickerCategory.ENERGY_INDUSTRY ->
+                MotionCardStyle.CYBER_KINETIC_CARD
             else -> cycle[idx % cycle.size]
         }
         return if (preferred != lastStyle) {
@@ -681,54 +912,128 @@ object OfflineStoryboardEngine {
         else -> "NEWS VISUAL CARD"
     }
 
+    private fun inferBeatSfxKind(
+        kind: AnimatedStickerKind,
+        isNegated: Boolean,
+        isFirstBeat: Boolean
+    ): AutoSfxKind {
+        if (isNegated || kind == AnimatedStickerKind.STAMP_REJECT_X || kind == AnimatedStickerKind.PROS_COMPARISON_ROW) {
+            return AutoSfxKind.ALERT_BUZZ
+        }
+        if (isFirstBeat) return AutoSfxKind.IMPACT_BOOM
+        return when (kind) {
+            AnimatedStickerKind.EXPLOSION,
+            AnimatedStickerKind.MISSILE_ROCKET,
+            AnimatedStickerKind.AMBUSH_RADAR,
+            AnimatedStickerKind.ROCKET_SPACE,
+            AnimatedStickerKind.EARTHQUAKE,
+            AnimatedStickerKind.SPLIT_BORDER_FACEOFF,
+            AnimatedStickerKind.NEWS_CLIPPING_3D,
+            AnimatedStickerKind.MEGA_TEXT_SLAM,
+            AnimatedStickerKind.SPOTLIGHT_TROPHY,
+            AnimatedStickerKind.MEGAPHONE_BLAST_WAVES,
+            AnimatedStickerKind.ROCKET_ORBIT_LOOP,
+            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM -> AutoSfxKind.IMPACT_BOOM
+
+            AnimatedStickerKind.GRID_MATRIX_COUNTER,
+            AnimatedStickerKind.STEP_NUMBER_BADGE,
+            AnimatedStickerKind.COUNTDOWN_TIMER,
+            AnimatedStickerKind.CHART_UP,
+            AnimatedStickerKind.PRICE_DROP_CHART,
+            AnimatedStickerKind.PIE_STATS_CHART,
+            AnimatedStickerKind.BROWSER_SEARCH_BAR,
+            AnimatedStickerKind.INFO_STAMP_TABLE,
+            AnimatedStickerKind.SECURITY_GAUGE_DOME,
+            AnimatedStickerKind.NUMBER_STAT_POP,
+            AnimatedStickerKind.BRAIN_GENIUS_GLOW,
+            AnimatedStickerKind.LOADING_PROGRESS_BAR,
+            AnimatedStickerKind.STOPWATCH_CHRONO,
+            AnimatedStickerKind.COIN_STACK_GROW,
+            AnimatedStickerKind.WAVE_EQUALIZER_3D -> AutoSfxKind.DATA_TICK
+
+            AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
+            AnimatedStickerKind.SERVER_RACK_STREAM,
+            AnimatedStickerKind.QR_SCAN_CARD,
+            AnimatedStickerKind.FILE_TRANSFER_LINK,
+            AnimatedStickerKind.VERIFY_APPROVAL_STAMP,
+            AnimatedStickerKind.TECH_CHIP,
+            AnimatedStickerKind.AI_ROBOT,
+            AnimatedStickerKind.ML_NEURAL_NET,
+            AnimatedStickerKind.MAGNIFY_INSPECT,
+            AnimatedStickerKind.BORDER_COUNTRY_MAP,
+            AnimatedStickerKind.NEON_RING_PULSE,
+            AnimatedStickerKind.CHECKMARK_SUCCESS_DRAW,
+            AnimatedStickerKind.SOCIAL_SHARE_NETWORK,
+            AnimatedStickerKind.BREAKING_TICKER_CUBE,
+            AnimatedStickerKind.MAGIC_SPARKLE_STAR -> AutoSfxKind.TECH_CHIME
+
+            AnimatedStickerKind.BREAKING_SIREN,
+            AnimatedStickerKind.FIGHT_CLASH,
+            AnimatedStickerKind.ACCIDENT_CRASH,
+            AnimatedStickerKind.KNIFE_DAGGER,
+            AnimatedStickerKind.PUNCH_BRAWL,
+            AnimatedStickerKind.URGENT_QUESTION_BANNER,
+            AnimatedStickerKind.DRONE_BORDER_FLEET,
+            AnimatedStickerKind.DEFENSE_SWEEP_RADAR,
+            AnimatedStickerKind.ROAST_FIRE_MIC,
+            AnimatedStickerKind.CLOWN_EXPOSE_BADGE,
+            AnimatedStickerKind.CAP_LIE_DETECTOR,
+            AnimatedStickerKind.BROKEN_HEART_DRAMA,
+            AnimatedStickerKind.SUBSCRIBE_BELL_SWING,
+            AnimatedStickerKind.MAGNET_VIRAL_PULL -> AutoSfxKind.ALERT_BUZZ
+
+            else -> AutoSfxKind.POP_BUBBLE
+        }
+    }
+
     private fun contextualBgsForCategory(category: StickerCategory, preferredTheme: String?): List<String> {
         val list = mutableListOf<String>()
         if (!preferredTheme.isNullOrBlank()) list.add(preferredTheme)
         when (category) {
             StickerCategory.MILITARY_BORDER, StickerCategory.FORCES_DEFENSE ->
-                list.addAll(listOf("BG_MILITARY_GRID", "BG_ARMY_NAVY", "BG_MAP_TACTICAL", "BG_PATRIOT_SUMMIT"))
+                list.addAll(listOf("BG_RADAR_OPS_DARK", "BG_NIGHT_BORDER_PATROL", "BG_MILITARY_GRID", "BG_ARMY_NAVY", "BG_MAP_TACTICAL", "BG_PATRIOT_SUMMIT", "BG_SPACE_ORBIT"))
             StickerCategory.WAR_FIGHT ->
                 list.addAll(listOf("BG_AMBUSH_FOREST", "BG_BORDER_RADAR", "BG_CRIME_SIREN", "BG_BRAWL_IMPACT"))
             StickerCategory.CRIME_CONFLICT ->
                 list.addAll(listOf("BG_CRIME_SIREN", "BG_BRAWL_IMPACT", "BG_JUSTICE_SCALE", "BG_BREAKING_RED"))
             StickerCategory.HEALTH_RESCUE ->
-                list.addAll(listOf("BG_MEDICAL_CLEAN", "BG_SEARCHLIGHT", "BG_HOSPITAL_PULSE"))
+                list.addAll(listOf("BG_MEDICAL_CLEAN", "BG_SEARCHLIGHT", "BG_HOSPITAL_PULSE", "BG_GLASS_NAVY_RAYS"))
             StickerCategory.FAMILY_LIFE ->
-                list.addAll(listOf("BG_MEMORIAL_GOLD", "BG_PEOPLE_COMMUNITY", "BG_VILLAGE_DAWN"))
+                list.addAll(listOf("BG_MEMORIAL_GOLD", "BG_PEOPLE_COMMUNITY", "BG_VILLAGE_DAWN", "BG_COSMOS_NEBULA"))
             StickerCategory.SOCIAL_BRANDS, StickerCategory.BACKGROUNDS ->
-                list.addAll(listOf("BG_SOCIAL_NEON", "BG_STUDIO_DESK", "BG_PRESS_DESK"))
+                list.addAll(listOf("BG_MOTION_PRISM_2D", "BG_COSMOS_NEBULA", "BG_SOCIAL_NEON", "BG_DUOTONE_STUDIO_2D", "BG_GLASS_NAVY_RAYS", "BG_STUDIO_DESK"))
             StickerCategory.GOV_CARD ->
-                list.addAll(listOf("BG_PARLIAMENT_GOLD", "BG_JUSTICE_SCALE", "BG_COURT_SLATE", "BG_STUDIO_DESK"))
+                list.addAll(listOf("BG_GLASS_NAVY_RAYS", "BG_PARLIAMENT_GOLD", "BG_JUSTICE_SCALE", "BG_COURT_SLATE"))
             StickerCategory.ENERGY_INDUSTRY ->
-                list.addAll(listOf("BG_POWER_GRID", "BG_CONSTRUCTION", "BG_HIGHWAY_CONVOY"))
+                list.addAll(listOf("BG_POWER_GRID", "BG_CONSTRUCTION", "BG_HIGHWAY_CONVOY", "BG_SPACE_ORBIT"))
             StickerCategory.BUSINESS_CORP ->
-                list.addAll(listOf("BG_BUSINESS_TOWER", "BG_STOCK_MATRIX", "BG_TECH_CIRCUIT"))
+                list.addAll(listOf("BG_COSMOS_NEBULA", "BG_BUSINESS_TOWER", "BG_DUOTONE_STUDIO_2D", "BG_GLASS_NAVY_RAYS", "BG_STOCK_MATRIX"))
             StickerCategory.WATER_SKY ->
-                list.addAll(listOf("BG_WATER_OCEAN", "BG_FLOOD_STORM", "BG_SKY_AURORA"))
+                list.addAll(listOf("BG_WATER_OCEAN", "BG_WAVE_GRADIENT_2D", "BG_FLOOD_STORM", "BG_SKY_AURORA"))
             StickerCategory.ISLAMIC_CULTURE ->
                 list.addAll(listOf("BG_ISLAMIC_NIGHT", "BG_MEMORIAL_GOLD", "BG_VILLAGE_DAWN"))
             StickerCategory.SPORTS_EDU ->
-                list.addAll(listOf("BG_SPORTS_ARENA", "BG_SKY_DAYLIGHT", "BG_PEOPLE_COMMUNITY"))
+                list.addAll(listOf("BG_SPORTS_ARENA", "BG_COSMOS_NEBULA", "BG_SKY_DAYLIGHT"))
             StickerCategory.AIR_SKY ->
-                list.addAll(listOf("BG_SKY_DAYLIGHT", "BG_SKY_AURORA", "BG_MOUNTAIN_NIGHT"))
+                list.addAll(listOf("BG_NIGHT_BORDER_PATROL", "BG_PARTICLE_STARFIELD_2D", "BG_SPACE_ORBIT", "BG_SKY_DAYLIGHT", "BG_SKY_AURORA", "BG_MOUNTAIN_NIGHT"))
             StickerCategory.RIVER_BOAT ->
                 list.addAll(listOf("BG_RIVER_PADMA", "BG_WATER_OCEAN", "BG_FLOOD_STORM"))
             StickerCategory.CITY_ROAD ->
                 list.addAll(listOf("BG_HIGHWAY_NIGHT", "BG_HIGHWAY_CONVOY", "BG_CITY_SUNSET", "BG_CONSTRUCTION"))
             StickerCategory.HOUSE_NATURE, StickerCategory.ANIMALS ->
-                list.addAll(listOf("BG_HILLS_MIST", "BG_MOUNTAIN_NIGHT", "BG_VILLAGE_DAWN"))
+                list.addAll(listOf("BG_SUNRISE_HORIZON_VILLAGE", "BG_HILLS_MIST", "BG_MOUNTAIN_NIGHT", "BG_VILLAGE_DAWN"))
             StickerCategory.PEOPLE_NEWS ->
-                list.addAll(listOf("BG_PEOPLE_COMMUNITY", "BG_PRESS_DESK", "BG_STUDIO_DESK"))
+                list.addAll(listOf("BG_NEWS_CLIPPING_DARK", "BG_COSMOS_NEBULA", "BG_PEOPLE_COMMUNITY", "BG_PRESS_DESK", "BG_GLASS_NAVY_RAYS"))
             StickerCategory.TECH_MONEY ->
-                list.addAll(listOf("BG_TECH_CIRCUIT", "BG_AI_MATRIX", "BG_STOCK_MATRIX", "BG_ML_NEURAL"))
+                list.addAll(listOf("BG_DATA_MATRIX_DARK", "BG_MOTION_PRISM_2D", "BG_SPACE_ORBIT", "BG_GLASS_NAVY_RAYS", "BG_TECH_CIRCUIT", "BG_AI_MATRIX"))
             StickerCategory.DOODLE_VFX ->
-                list.addAll(listOf("BG_COMIC_BURST", "BG_GLITCH_VHS", "BG_SOCIAL_NEON"))
+                list.addAll(listOf("BG_MOTION_PRISM_2D", "BG_WAVE_GRADIENT_2D", "BG_KINETIC_STRIPES_2D", "BG_COSMOS_NEBULA", "BG_COMIC_BURST", "BG_GLITCH_VHS"))
             StickerCategory.CARTOON_SPOOKY ->
-                list.addAll(listOf("BG_SPOOKY_HAUNTED", "BG_COMIC_BURST", "BG_CELEBRATION_PARTY"))
+                list.addAll(listOf("BG_SPOOKY_HAUNTED", "BG_DUOTONE_STUDIO_2D", "BG_COMIC_BURST", "BG_CELEBRATION_PARTY"))
             StickerCategory.TIME_EVENT ->
-                list.addAll(listOf("BG_TIME_VORTEX", "BG_MAP_TACTICAL", "BG_MEMORIAL_GOLD"))
+                list.addAll(listOf("BG_SUNRISE_HORIZON_VILLAGE", "BG_PARTICLE_STARFIELD_2D", "BG_COSMOS_NEBULA", "BG_TIME_VORTEX", "BG_GLASS_NAVY_RAYS"))
             StickerCategory.ALERT_SOCIAL, StickerCategory.ALL ->
-                list.addAll(listOf("BG_BREAKING_RED", "BG_PRESS_DESK", "BG_STUDIO_DESK", "BG_SEARCHLIGHT"))
+                list.addAll(listOf("BG_KINETIC_STRIPES_2D", "BG_NEWS_CLIPPING_DARK", "BG_GLASS_NAVY_RAYS", "BG_COSMOS_NEBULA", "BG_BREAKING_RED", "BG_PRESS_DESK"))
         }
         return list.distinct()
     }

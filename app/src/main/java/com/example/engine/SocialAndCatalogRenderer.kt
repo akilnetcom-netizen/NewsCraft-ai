@@ -104,6 +104,24 @@ object SocialAndCatalogRenderer {
             "BG_JUSTICE_SCALE" -> Color.rgb(32, 28, 18) to Color.rgb(10, 12, 18)
             "BG_PATRIOT_SUMMIT" -> Color.rgb(8, 46, 32) to Color.rgb(6, 16, 16)
             "BG_AMBUSH_FOREST" -> Color.rgb(44, 14, 18) to Color.rgb(10, 10, 14)
+            "BG_COSMOS_NEBULA" -> Color.rgb(34, 16, 78) to Color.rgb(10, 12, 32)
+            "BG_SPACE_ORBIT" -> Color.rgb(5, 9, 22) to Color.rgb(10, 22, 46)
+            "BG_GLASS_NAVY_RAYS" -> Color.rgb(9, 24, 59) to Color.rgb(6, 12, 30)
+            "BG_DATA_MATRIX_DARK" -> Color.rgb(6, 14, 24) to Color.rgb(4, 10, 16)
+            "BG_NIGHT_BORDER_PATROL" -> Color.rgb(8, 16, 30) to Color.rgb(14, 28, 48)
+            "BG_SUNRISE_HORIZON_VILLAGE" -> Color.rgb(72, 28, 36) to Color.rgb(22, 16, 34)
+            "BG_RADAR_OPS_DARK" -> Color.rgb(5, 24, 20) to Color.rgb(4, 12, 14)
+            "BG_NEWS_CLIPPING_DARK" -> Color.rgb(34, 8, 16) to Color.rgb(9, 11, 18)
+            "BG_ROAST_FIRE_DARK" -> Color.rgb(68, 10, 20) to Color.rgb(14, 5, 10)
+            "BG_FUNNY_COMIC_POP" -> Color.rgb(74, 24, 92) to Color.rgb(20, 12, 46)
+            "BG_MEME_NEON_GRID" -> Color.rgb(12, 24, 64) to Color.rgb(18, 8, 38)
+            "BG_INFO_CLEAN_SLATE" -> Color.rgb(12, 34, 62) to Color.rgb(7, 15, 28)
+            "BG_DOC_ARCHIVE_SEPIA" -> Color.rgb(42, 30, 20) to Color.rgb(14, 11, 10)
+            "BG_MOTION_PRISM_2D" -> Color.rgb(14, 24, 68) to Color.rgb(6, 12, 30)
+            "BG_WAVE_GRADIENT_2D" -> Color.rgb(58, 16, 82) to Color.rgb(10, 22, 52)
+            "BG_KINETIC_STRIPES_2D" -> Color.rgb(44, 14, 28) to Color.rgb(12, 16, 36)
+            "BG_PARTICLE_STARFIELD_2D" -> Color.rgb(6, 14, 38) to Color.rgb(4, 8, 18)
+            "BG_DUOTONE_STUDIO_2D" -> Color.rgb(10, 46, 62) to Color.rgb(18, 14, 38)
             else -> Color.rgb(20, 24, 48) to Color.rgb(8, 12, 22)
         }
 
@@ -344,6 +362,247 @@ object SocialAndCatalogRenderer {
                 canvas.drawCircle(w * 0.5f, h * 0.40f, minDim * 0.26f, fillPaint)
                 fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 16, 185, 129)
                 canvas.drawRect(0f, h * 0.64f, w.toFloat(), h * 0.72f, fillPaint)
+            }
+            "BG_COSMOS_NEBULA" -> {
+                // Soft drifting cyan + magenta nebula glows + twinkling explainer stars
+                fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 56, 189, 248)
+                canvas.drawCircle(w * (0.26f + 0.08f * sin(t * 0.9f)), h * 0.30f, minDim * 0.34f, fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.20f).toInt(), 236, 72, 153)
+                canvas.drawCircle(w * (0.76f - 0.08f * cos(t * 0.8f)), h * 0.56f, minDim * 0.30f, fillPaint)
+                for (i in 0..9) {
+                    val sx = w * ((0.09f + i * 0.095f) % 1f)
+                    val sy = h * ((0.12f + (i * 0.17f) % 0.68f))
+                    val tw = 0.35f + 0.65f * abs(sin(t * 2.5f + i * 0.9f))
+                    fillPaint.color = Color.argb((alpha * 0.65f * tw).toInt(), 255, 255, 255)
+                    canvas.drawCircle(sx, sy, minDim * (0.005f + 0.004f * (i % 2)), fillPaint)
+                }
+            }
+            "BG_SPACE_ORBIT" -> {
+                // Deep starfield + curved lower planetary horizon orbital arcs
+                for (i in 0..11) {
+                    val sx = w * ((0.06f + i * 0.083f) % 1f)
+                    val sy = h * ((0.08f + (i * 0.23f) % 0.62f))
+                    val tw = 0.35f + 0.65f * abs(sin(t * 2.1f + i))
+                    fillPaint.color = Color.argb((alpha * 0.70f * tw).toInt(), 186, 230, 253)
+                    canvas.drawCircle(sx, sy, minDim * 0.006f, fillPaint)
+                }
+                strokePaint.color = Color.argb((alpha * 0.35f).toInt(), 56, 189, 248)
+                strokePaint.strokeWidth = 3f
+                rectF.set(-w * 0.35f, h * 0.62f, w * 1.35f, h * 1.48f)
+                canvas.drawArc(rectF, 195f, 150f, false, strokePaint)
+                strokePaint.color = Color.argb((alpha * 0.20f).toInt(), 250, 204, 21)
+                strokePaint.strokeWidth = 2f
+                rectF.set(-w * 0.20f, h * 0.72f, w * 1.20f, h * 1.56f)
+                canvas.drawArc(rectF, 200f, 140f, false, strokePaint)
+            }
+            "BG_GLASS_NAVY_RAYS" -> {
+                // Sleek royal-navy diagonal studio light beams sweeping across backdrop
+                for (b in 0..2) {
+                    val shift = sin(t * 0.8f + b * 1.4f) * w * 0.10f
+                    path.reset()
+                    val bx = w * (0.14f + b * 0.32f) + shift
+                    path.moveTo(bx, 0f)
+                    path.lineTo(bx + w * 0.16f, 0f)
+                    path.lineTo(bx - w * 0.08f, h.toFloat())
+                    path.lineTo(bx - w * 0.24f, h.toFloat())
+                    path.close()
+                    fillPaint.color = Color.argb((alpha * (0.11f + b * 0.03f)).toInt(), 56, 189, 248)
+                    canvas.drawPath(path, fillPaint)
+                }
+            }
+            "BG_DATA_MATRIX_DARK" -> {
+                // Dark emerald & cyan compute LED dots pulsing across rows
+                val cols = 8
+                val rows = 6
+                val dx = w / (cols + 1f)
+                val dy = (h * 0.72f) / (rows + 1f)
+                for (rIdx in 1..rows) {
+                    for (cIdx in 1..cols) {
+                        val lit = ((rIdx + cIdx + (t * 4f).toInt()) % 4 == 0)
+                        fillPaint.color = if (lit) {
+                            Color.argb((alpha * 0.36f).toInt(), 16, 185, 129)
+                        } else {
+                            Color.argb((alpha * 0.10f).toInt(), 56, 189, 248)
+                        }
+                        canvas.drawCircle(cIdx * dx, h * 0.08f + rIdx * dy, minDim * 0.008f, fillPaint)
+                    }
+                }
+            }
+            "BG_NIGHT_BORDER_PATROL" -> {
+                // Starry border night sky, crescent moon glow & silhouette horizon houses
+                fillPaint.color = Color.argb((alpha * 0.72f).toInt(), 250, 204, 21)
+                canvas.drawCircle(w * 0.84f, h * 0.16f, minDim * 0.048f, fillPaint)
+                fillPaint.color = applyAlpha(topColor, alpha)
+                canvas.drawCircle(w * 0.86f, h * 0.145f, minDim * 0.042f, fillPaint)
+                for (i in 0..8) {
+                    val tw = 0.4f + 0.6f * abs(sin(t * 2.2f + i))
+                    fillPaint.color = Color.argb((alpha * 0.55f * tw).toInt(), 226, 232, 240)
+                    canvas.drawCircle(w * ((0.08f + i * 0.10f) % 1f), h * ((0.10f + (i * 0.19f) % 0.35f)), minDim * 0.005f, fillPaint)
+                }
+                fillPaint.color = Color.argb((alpha * 0.50f).toInt(), 6, 12, 22)
+                canvas.drawRect(0f, h * 0.68f, w.toFloat(), h.toFloat(), fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.35f).toInt(), 251, 191, 36)
+                canvas.drawRect(w * 0.16f, h * 0.62f, w * 0.19f, h * 0.65f, fillPaint)
+                canvas.drawRect(w * 0.72f, h * 0.63f, w * 0.75f, h * 0.66f, fillPaint)
+            }
+            "BG_SUNRISE_HORIZON_VILLAGE" -> {
+                // Warm solar halo cresting horizon line
+                fillPaint.color = Color.argb((alpha * 0.25f).toInt(), 251, 146, 60)
+                canvas.drawCircle(w * 0.5f, h * 0.64f, minDim * 0.32f, fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.36f).toInt(), 253, 224, 71)
+                canvas.drawCircle(w * 0.5f, h * 0.64f, minDim * 0.16f, fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.45f).toInt(), 18, 22, 26)
+                canvas.drawRect(0f, h * 0.64f, w.toFloat(), h.toFloat(), fillPaint)
+            }
+            "BG_RADAR_OPS_DARK" -> {
+                val cx = w * 0.5f
+                val cy = h * 0.44f
+                val maxR = minDim * 0.42f
+                strokePaint.color = Color.argb((alpha * 0.24f).toInt(), 16, 185, 129)
+                strokePaint.strokeWidth = 2f
+                canvas.drawCircle(cx, cy, maxR * 0.4f, strokePaint)
+                canvas.drawCircle(cx, cy, maxR * 0.72f, strokePaint)
+                canvas.drawCircle(cx, cy, maxR, strokePaint)
+                val rad = Math.toRadians(((t * 115f) % 360f).toDouble())
+                strokePaint.color = Color.argb((alpha * 0.45f).toInt(), 74, 222, 128)
+                canvas.drawLine(cx, cy, cx + (cos(rad) * maxR).toFloat(), cy + (sin(rad) * maxR).toFloat(), strokePaint)
+            }
+            "BG_NEWS_CLIPPING_DARK" -> {
+                // Crimson newsroom kinetic light bars
+                for (i in 0..3) {
+                    val y = h * (0.18f + i * 0.18f)
+                    val xOff = ((t * 48f * (if (i % 2 == 0) 1f else -1f)) % w)
+                    fillPaint.color = Color.argb((alpha * 0.12f).toInt(), 225, 29, 72)
+                    canvas.drawRect((xOff + w) % w - w * 0.3f, y, (xOff + w) % w + w * 0.3f, y + h * 0.018f, fillPaint)
+                }
+            }
+            "BG_ROAST_FIRE_DARK" -> {
+                // Rising ember sparks + blazing crimson/orange floor glow
+                fillPaint.color = Color.argb((alpha * 0.28f).toInt(), 225, 29, 72)
+                canvas.drawCircle(w * 0.5f, h * 0.78f, minDim * 0.42f, fillPaint)
+                for (i in 0..8) {
+                    val px = w * ((0.08f + i * 0.11f + sin(t * 2f + i) * 0.04f) % 1f)
+                    val py = h * (0.90f - ((t * 0.24f + i * 0.11f) % 0.78f))
+                    fillPaint.color = Color.argb((alpha * 0.65f).toInt(), if (i % 2 == 0) 251 else 250, if (i % 2 == 0) 146 else 204, if (i % 2 == 0) 60 else 21)
+                    canvas.drawCircle(px, py, minDim * (0.008f + 0.005f * (i % 2)), fillPaint)
+                }
+            }
+            "BG_FUNNY_COMIC_POP" -> {
+                // Pop-art halftone polka dots + sunburst rings
+                val cols = 6
+                val rows = 5
+                val dx = w / (cols + 1f)
+                val dy = h / (rows + 1f)
+                for (rIdx in 1..rows) {
+                    for (cIdx in 1..cols) {
+                        val pop = 0.7f + 0.3f * abs(sin(t * 3f + rIdx + cIdx))
+                        fillPaint.color = Color.argb((alpha * 0.16f).toInt(), if ((rIdx + cIdx) % 2 == 0) 250 else 236, if ((rIdx + cIdx) % 2 == 0) 204 else 72, if ((rIdx + cIdx) % 2 == 0) 21 else 153)
+                        canvas.drawCircle(cIdx * dx, rIdx * dy, minDim * 0.022f * pop, fillPaint)
+                    }
+                }
+            }
+            "BG_MEME_NEON_GRID" -> {
+                // Synthwave neon horizon + cyan/magenta speed rings
+                strokePaint.color = Color.argb((alpha * 0.26f).toInt(), 6, 182, 212)
+                strokePaint.strokeWidth = 2f
+                val hy = h * 0.66f
+                canvas.drawLine(0f, hy, w.toFloat(), hy, strokePaint)
+                for (i in 0..5) {
+                    val y = hy + (h - hy) * ((i / 5f + (t * 0.35f) % 0.2f).coerceIn(0f, 1f))
+                    canvas.drawLine(0f, y, w.toFloat(), y, strokePaint)
+                }
+                fillPaint.color = Color.argb((alpha * 0.20f).toInt(), 236, 72, 153)
+                canvas.drawCircle(w * 0.5f, h * 0.36f, minDim * 0.26f, fillPaint)
+            }
+            "BG_INFO_CLEAN_SLATE" -> {
+                // Minimal modern explainer radial node sweep
+                strokePaint.color = Color.argb((alpha * 0.22f).toInt(), 56, 189, 248)
+                strokePaint.strokeWidth = 2f
+                canvas.drawCircle(w * 0.5f, h * 0.40f, minDim * (0.28f + 0.03f * sin(t * 2.2f)), strokePaint)
+                fillPaint.color = Color.argb((alpha * 0.12f).toInt(), 16, 185, 129)
+                canvas.drawCircle(w * 0.22f, h * 0.24f, minDim * 0.18f, fillPaint)
+                canvas.drawCircle(w * 0.80f, h * 0.58f, minDim * 0.20f, fillPaint)
+            }
+            "BG_DOC_ARCHIVE_SEPIA" -> {
+                // Vintage film grain scanlines + warm archival spotlight
+                fillPaint.color = Color.argb((alpha * 0.18f).toInt(), 217, 119, 6)
+                canvas.drawCircle(w * 0.5f, h * 0.42f, minDim * 0.34f, fillPaint)
+                strokePaint.color = Color.argb((alpha * 0.14f).toInt(), 245, 158, 11)
+                strokePaint.strokeWidth = 1.5f
+                val filmOffset = (t * 40f) % (h * 0.14f)
+                var fy = filmOffset
+                while (fy < h) {
+                    canvas.drawLine(0f, fy, w.toFloat(), fy, strokePaint)
+                    fy += h * 0.14f
+                }
+            }
+            "BG_MOTION_PRISM_2D" -> {
+                strokePaint.color = Color.argb((alpha * 0.30f).toInt(), 56, 189, 248)
+                strokePaint.strokeWidth = 2.5f
+                for (i in 0..4) {
+                    val cx = w * ((0.18f + i * 0.18f + 0.04f * sin(t + i)) % 1f)
+                    val cy = h * ((0.20f + (i * 0.15f) + 0.04f * cos(t * 1.2f + i)) % 0.80f)
+                    val rad = minDim * (0.07f + 0.02f * (i % 2))
+                    path.reset()
+                    for (k in 0..2) {
+                        val a = t * 1.1f + i + k * (2.0 * PI / 3.0)
+                        val px = cx + (cos(a) * rad).toFloat()
+                        val py = cy + (sin(a) * rad).toFloat()
+                        if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                    canvas.drawPath(path, strokePaint)
+                }
+            }
+            "BG_WAVE_GRADIENT_2D" -> {
+                for (layer in 0..3) {
+                    val baseY = h * (0.36f + layer * 0.12f)
+                    path.reset()
+                    path.moveTo(0f, h.toFloat())
+                    path.lineTo(0f, baseY)
+                    for (i in 0..10) {
+                        val px = (w * i) / 10f
+                        val py = baseY + sin(i * 0.8f + t * (1.8f + layer * 0.4f)) * (minDim * 0.04f)
+                        path.lineTo(px, py)
+                    }
+                    path.lineTo(w.toFloat(), h.toFloat())
+                    path.close()
+                    fillPaint.color = Color.argb((alpha * (0.14f + layer * 0.04f)).toInt(), if (layer % 2 == 0) 236 else 56, if (layer % 2 == 0) 72 else 189, if (layer % 2 == 0) 153 else 248)
+                    canvas.drawPath(path, fillPaint)
+                }
+            }
+            "BG_KINETIC_STRIPES_2D" -> {
+                val band = w * 0.22f
+                val off = (t * w * 0.18f) % band
+                for (i in -2..6) {
+                    val bx = i * band + off
+                    path.reset()
+                    path.moveTo(bx, 0f)
+                    path.lineTo(bx + band * 0.42f, 0f)
+                    path.lineTo(bx - w * 0.18f + band * 0.42f, h.toFloat())
+                    path.lineTo(bx - w * 0.18f, h.toFloat())
+                    path.close()
+                    fillPaint.color = Color.argb((alpha * 0.11f).toInt(), 250, 204, 21)
+                    canvas.drawPath(path, fillPaint)
+                }
+            }
+            "BG_PARTICLE_STARFIELD_2D" -> {
+                val cx = w * 0.5f
+                val cy = h * 0.44f
+                for (i in 0..15) {
+                    val ang = i * (2.0 * PI / 16.0) + t * 0.15
+                    val frac = ((t * 0.45f + i * 0.0625f) % 1f)
+                    val dist = frac * minDim * 0.62f
+                    fillPaint.color = Color.argb((alpha * (0.35f + 0.6f * frac)).toInt(), if (i % 2 == 0) 56 else 250, if (i % 2 == 0) 189 else 204, if (i % 2 == 0) 248 else 21)
+                    canvas.drawCircle(cx + (cos(ang) * dist).toFloat(), cy + (sin(ang) * dist).toFloat(), minDim * (0.005f + 0.010f * frac), fillPaint)
+                }
+            }
+            "BG_DUOTONE_STUDIO_2D" -> {
+                val rad1 = minDim * (0.30f + 0.04f * sin(t * 2.5f))
+                fillPaint.color = Color.argb((alpha * 0.18f).toInt(), 6, 182, 212)
+                canvas.drawCircle(w * 0.30f, h * 0.36f, rad1, fillPaint)
+                fillPaint.color = Color.argb((alpha * 0.18f).toInt(), 236, 72, 153)
+                canvas.drawCircle(w * 0.70f, h * 0.50f, rad1 * 0.9f, fillPaint)
             }
             else -> {
                 val pulse = 0.10f + 0.05f * sin(progress * PI).toFloat()

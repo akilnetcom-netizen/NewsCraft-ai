@@ -221,7 +221,8 @@ object AnimatedStickerCanvasRenderer {
         val t = (timeMs % 60_000L) / 1000f
         var offX = 0f
         var offY = 0f
-        var scale = 1f
+        var scaleX = 1f
+        var scaleY = 1f
         var rotDeg = 0f
 
         if (applyMotion) {
@@ -232,10 +233,14 @@ object AnimatedStickerCanvasRenderer {
                 }
                 StickerMotion.BOUNCE -> {
                     offY = -abs(sin(t * 4.2f)) * (sizePx * 0.12f)
-                    scale = 1f + 0.06f * abs(sin(t * 4.2f))
+                    val s = 1f + 0.06f * abs(sin(t * 4.2f))
+                    scaleX = s
+                    scaleY = s
                 }
                 StickerMotion.PULSE -> {
-                    scale = 1f + 0.11f * sin(t * 5.0f)
+                    val s = 1f + 0.11f * sin(t * 5.0f)
+                    scaleX = s
+                    scaleY = s
                 }
                 StickerMotion.FLY_ACROSS -> {
                     val phase = ((t * 0.42f) % 1f)
@@ -247,13 +252,60 @@ object AnimatedStickerCanvasRenderer {
                     offY = cos(t * 23f) * (sizePx * 0.03f)
                     rotDeg = sin(t * 19f) * 4.5f
                 }
+                StickerMotion.POP_SPRING -> {
+                    val cycle = (t * 0.85f) % 1f
+                    val spring = if (cycle < 0.25f) {
+                        val p = cycle / 0.25f
+                        0.72f + 0.42f * sin(p * PI.toFloat() * 0.85f)
+                    } else {
+                        1.0f + 0.04f * sin(t * 5.2f)
+                    }
+                    scaleX = spring
+                    scaleY = spring
+                }
+                StickerMotion.SPIN_ORBIT -> {
+                    offX = cos(t * 3.0f) * (sizePx * 0.045f)
+                    offY = sin(t * 3.0f) * (sizePx * 0.045f)
+                    rotDeg = sin(t * 2.4f) * 12f
+                }
+                StickerMotion.SWING_PENDULUM -> {
+                    rotDeg = sin(t * 4.4f) * 13f
+                    offX = sin(t * 4.4f) * (sizePx * 0.04f)
+                }
+                StickerMotion.ZOOM_SLAM -> {
+                    val phase = (t * 0.65f) % 1f
+                    val s = if (phase < 0.18f) 1.24f - (phase / 0.18f) * 0.24f else 1.0f + 0.03f * sin(t * 4f)
+                    scaleX = s
+                    scaleY = s
+                }
+                StickerMotion.HEARTBEAT_DOUBLE -> {
+                    val beat = (t * 1.4f) % 1f
+                    val bump = when {
+                        beat < 0.14f -> sin((beat / 0.14f) * PI.toFloat()) * 0.16f
+                        beat in 0.20f..0.34f -> sin(((beat - 0.20f) / 0.14f) * PI.toFloat()) * 0.11f
+                        else -> 0f
+                    }
+                    scaleX = 1f + bump
+                    scaleY = 1f + bump
+                }
+                StickerMotion.GLIDE_RISE -> {
+                    val p = ((t * 0.55f) % 1f)
+                    offY = (1f - p) * (sizePx * 0.10f) - (sizePx * 0.05f)
+                    rotDeg = cos(t * 2.5f) * 2.5f
+                }
+                StickerMotion.WIGGLE_JELLY -> {
+                    val sq = sin(t * 6.5f) * 0.10f
+                    scaleX = 1f + sq
+                    scaleY = 1f - sq * 0.85f
+                    rotDeg = cos(t * 6.5f) * 5f
+                }
             }
         }
 
         val r = sizePx * 0.5f
         canvas.save()
         canvas.translate(centerX + offX, centerY + offY)
-        canvas.scale(scale, scale)
+        canvas.scale(scaleX, scaleY)
         if (rotDeg != 0f) canvas.rotate(rotDeg)
 
         val catalogEntry = SocialAndCatalogRenderer.resolveEntry(catalogId)
@@ -320,6 +372,90 @@ object AnimatedStickerCanvasRenderer {
             AnimatedStickerKind.TECH_CHIP -> drawTechChip(canvas, r, t, alpha)
             AnimatedStickerKind.BREAKING_SIREN -> drawSirenAlert(canvas, r, t, alpha)
             AnimatedStickerKind.SUBSCRIBE_CTA -> drawSubscribeCta(canvas, r, t, alpha)
+            AnimatedStickerKind.BROWSER_SEARCH_BAR,
+            AnimatedStickerKind.QR_SCAN_CARD,
+            AnimatedStickerKind.CHECKLIST_PILLS,
+            AnimatedStickerKind.STEP_NUMBER_BADGE,
+            AnimatedStickerKind.GRID_MATRIX_COUNTER,
+            AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
+            AnimatedStickerKind.SERVER_RACK_STREAM,
+            AnimatedStickerKind.FILE_TRANSFER_LINK,
+            AnimatedStickerKind.IMAGE_RESIZE_FRAME,
+            AnimatedStickerKind.VERIFY_APPROVAL_STAMP,
+            AnimatedStickerKind.PROS_COMPARISON_ROW,
+            AnimatedStickerKind.FOLLOW_SUBSCRIBE_PILL -> AnimatedStickerExplainerShapes.drawExplainer(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
+            AnimatedStickerKind.DRONE_BORDER_FLEET,
+            AnimatedStickerKind.BORDER_COUNTRY_MAP,
+            AnimatedStickerKind.DEFENSE_SWEEP_RADAR,
+            AnimatedStickerKind.DAWN_TO_NOON_ARC,
+            AnimatedStickerKind.THOUGHT_QUESTION_MAN,
+            AnimatedStickerKind.MAGNIFY_INSPECT,
+            AnimatedStickerKind.INFO_STAMP_TABLE,
+            AnimatedStickerKind.SECURITY_GAUGE_DOME,
+            AnimatedStickerKind.PEACE_DIPLOMACY,
+            AnimatedStickerKind.URGENT_QUESTION_BANNER,
+            AnimatedStickerKind.NEWS_CLIPPING_3D,
+            AnimatedStickerKind.SPLIT_BORDER_FACEOFF -> AnimatedStickerGeopoliticsShapes.drawGeopolitics(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
+            AnimatedStickerKind.ROAST_FIRE_MIC,
+            AnimatedStickerKind.MEME_SHOCK_EYES,
+            AnimatedStickerKind.LAUGH_LOL_BURST,
+            AnimatedStickerKind.CLOWN_EXPOSE_BADGE,
+            AnimatedStickerKind.SARCASM_EYEROLL,
+            AnimatedStickerKind.CAP_LIE_DETECTOR,
+            AnimatedStickerKind.MEGA_TEXT_SLAM,
+            AnimatedStickerKind.QUOTE_CALLOUT_BOX,
+            AnimatedStickerKind.NUMBER_STAT_POP,
+            AnimatedStickerKind.SPOTLIGHT_TROPHY,
+            AnimatedStickerKind.BROKEN_HEART_DRAMA,
+            AnimatedStickerKind.BRAIN_GENIUS_GLOW -> AnimatedStickerComedyRoastShapes.drawComedyRoastKinetic(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
+            AnimatedStickerKind.NEON_RING_PULSE,
+            AnimatedStickerKind.LOADING_PROGRESS_BAR,
+            AnimatedStickerKind.SUBSCRIBE_BELL_SWING,
+            AnimatedStickerKind.THUMBS_UP_POP,
+            AnimatedStickerKind.PIN_DROP_MAP,
+            AnimatedStickerKind.MAGNET_VIRAL_PULL,
+            AnimatedStickerKind.BREAKING_TICKER_CUBE,
+            AnimatedStickerKind.STOPWATCH_CHRONO,
+            AnimatedStickerKind.WAVE_EQUALIZER_3D,
+            AnimatedStickerKind.ROCKET_ORBIT_LOOP,
+            AnimatedStickerKind.MAGIC_SPARKLE_STAR,
+            AnimatedStickerKind.CHECKMARK_SUCCESS_DRAW,
+            AnimatedStickerKind.MEGAPHONE_BLAST_WAVES,
+            AnimatedStickerKind.COIN_STACK_GROW,
+            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM,
+            AnimatedStickerKind.SOCIAL_SHARE_NETWORK -> AnimatedStickerMotion2DShapes.drawMotion2D(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
             else -> AnimatedStickerExtraShapes.drawExtra(
                 c = canvas,
                 kind = kind,

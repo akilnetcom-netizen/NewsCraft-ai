@@ -623,6 +623,39 @@ private fun SubtitlePresetCard(
                             }
                         }
                     }
+                    SubtitlePresetStyle.KINETIC_NEON -> {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF081421))
+                                .border(1.5.dp, Color(0xFF06B6D4), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("Kinetic", color = Color(0xFF38BDF8), fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+                    }
+                    SubtitlePresetStyle.MEME_IMPACT -> {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFFACC15))
+                                .border(1.5.dp, Color.Black, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("MEME!", color = Color(0xFF0A0D14), fontWeight = FontWeight.Black, fontSize = 13.sp)
+                        }
+                    }
+                    SubtitlePresetStyle.ROAST_CRIMSON -> {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFE11D48))
+                                .border(1.dp, Color(0xFFFACC15), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("ROAST", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+                    }
                 }
             }
         }

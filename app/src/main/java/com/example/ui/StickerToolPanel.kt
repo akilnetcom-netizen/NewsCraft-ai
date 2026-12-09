@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import com.example.engine.AnimatedStickerCanvasRenderer
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
+import com.example.model.AutoContentStyle
+import com.example.model.AutoSfxKind
 import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
 import com.example.model.StickerBadgeStyle
@@ -86,6 +88,7 @@ fun StickerToolPanel(
     onAddSticker: (AnimatedStickerKind) -> Unit,
     onAddCatalogSticker: (StickerCatalogEntry) -> Unit,
     onImportCustomGifSticker: () -> Unit,
+    onSelectContentStyle: (AutoContentStyle) -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoDocumentaryReel: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
@@ -157,10 +160,24 @@ fun StickerToolPanel(
                         )
                     }
                     Text(
-                        text = "স্ক্রিপ্ট বা অডিও/SRT থেকে দ্রুত মোশন গ্রাফিক্স ফটো কার্ড, মানানসই ব্যাকগ্রাউন্ড ও অ্যানিমেটেড দৃশ্য তৈরি হবে—একই ফুটেজ বারবার না এসে দ্রুত পরিবর্তন হবে।",
+                        text = "স্ক্রিপ্ট বা অডিও অনুযায়ী ডকুমেন্টারি, তথ্যবহুল, ফানি/মিম বা রোস্টিং নিউজ স্টাইলে অটো মোশন কার্ড, কাইনেটিক টেক্সট ও ব্যাকগ্রাউন্ড তৈরি হবে।",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AutoContentStyle.entries) { style ->
+                            FilterChip(
+                                selected = project.contentStyle == style,
+                                onClick = { onSelectContentStyle(style) },
+                                label = { Text("${style.bnLabel} (${style.label})", maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BroadcastCyan,
+                                    selectedLabelColor = StudioBlack
+                                ),
+                                modifier = Modifier.testTag("sticker_style_${style.name.lowercase()}")
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -340,6 +357,21 @@ fun StickerToolPanel(
                                             )
                                         }
                                     }
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(AutoSfxKind.entries) { sfx ->
+                                            FilterChip(
+                                                selected = selectedSticker.sfxKind == sfx,
+                                                onClick = {
+                                                    onUpdateSticker(selectedSticker.id, true) { it.copy(sfxKind = sfx) }
+                                                },
+                                                label = { Text("SFX: ${sfx.label}", maxLines = 1) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = BroadcastCyan,
+                                                    selectedLabelColor = StudioBlack
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
 
                                 Text("Size: ${(selectedSticker.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
@@ -410,6 +442,10 @@ fun StickerToolPanel(
 
                 val quickTopics = remember {
                     listOf(
+                        "2D Motion", "Ring", "Progress", "Bell", "Pin", "Sparkle", "Equalizer",
+                        "Roast", "Funny", "Meme", "Kinetic", "Stat", "Fact", "Quote", "Genius",
+                        "Airspace", "Radar", "Peace", "Headline", "Sovereignty",
+                        "QR", "Website", "Space", "Compare", "PDF",
                         "Arrow", "Doodle", "Glitch", "Ghost", "Army",
                         "চোর", "হুজুর", "Time", "Celebration", "ML",
                         "Business", "Tech", "Water", "Sky", "মানুষ", "চাকু", "মারামারি", "BG"

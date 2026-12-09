@@ -280,6 +280,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onClearVoiceover = vm::clearVoiceover,
                 onFitClipsToVoiceover = vm::fitClipDurationsToVoiceover,
                 onUpdateScript = vm::updateScriptText,
+                onSelectContentStyle = vm::updateContentStyle,
                 onSendScriptToTicker = vm::sendScriptToTickerAndHeadline,
                 onUploadBgm = {
                     bgmPicker.launch(arrayOf("audio/*"))

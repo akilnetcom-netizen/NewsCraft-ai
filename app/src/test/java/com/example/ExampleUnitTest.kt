@@ -7,6 +7,8 @@ import com.example.engine.SrtParser
 import com.example.engine.YuvConverter
 import com.example.model.AnimatedStickerKind
 import com.example.model.AudioConfig
+import com.example.model.AutoContentStyle
+import com.example.model.AutoSfxKind
 import com.example.model.ClipType
 import com.example.model.MediaClip
 import com.example.model.MotionCardStyle
@@ -16,6 +18,7 @@ import com.example.model.NewsTransition
 import com.example.model.PhotoMotionPreset
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
+import com.example.model.StickerMotion
 import com.example.model.SubtitleCue
 import com.example.model.SubtitlePresetStyle
 import org.junit.Assert.assertEquals
@@ -365,5 +368,203 @@ class ExampleUnitTest {
         assertTrue("Expected primary Motion Graphics Photo Cards on every beat", primaryCards.size >= board.sceneClips.size)
         assertTrue(primaryCards.all { it.cardSubtext.isNotBlank() && it.calloutBadge.isNotBlank() })
         assertEquals(0, primaryCards.zipWithNext().count { (a, b) -> a.motionCardStyle == b.motionCardStyle })
+    }
+
+    @Test
+    fun explainer_elements_and_auto_sfx_match_documentary_and_tutorial_scripts() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 2450+ stickers with Explainer pack, got ${all.size}", all.size >= 2450)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val explainerChecks = listOf(
+            "canva website browser search url" to AnimatedStickerKind.BROWSER_SEARCH_BAR,
+            "digital business card qr scan" to AnimatedStickerKind.QR_SCAN_CARD,
+            "বৈশিষ্ট্য তালিকা ও চেকলিস্ট টিপস" to AnimatedStickerKind.CHECKLIST_PILLS,
+            "প্রথম ধাপ নম্বর পয়েন্ট শুরু" to AnimatedStickerKind.STEP_NUMBER_BADGE,
+            "gpu matrix compute counter" to AnimatedStickerKind.GRID_MATRIX_COUNTER,
+            "spacex nvidia orbit solar beam" to AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
+            "supercomputer data center server rack" to AnimatedStickerKind.SERVER_RACK_STREAM,
+            "pairdrop wireless file transfer share" to AnimatedStickerKind.FILE_TRANSFER_LINK,
+            "iloveimg photo crop resize design" to AnimatedStickerKind.IMAGE_RESIZE_FRAME,
+            "verified fcc approved free pdf" to AnimatedStickerKind.VERIFY_APPROVAL_STAMP,
+            "সত্য বনাম মিথ্যা তুলনা পার্থক্য" to AnimatedStickerKind.PROS_COMPARISON_ROW,
+            "save bookmark follow share video" to AnimatedStickerKind.FOLLOW_SUBSCRIBE_PILL
+        )
+        explainerChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        // All 6 procedural SFX kinds must synthesize crisp non-silent PCM audio
+        val activeSfxKinds = listOf(
+            AutoSfxKind.WHOOSH_SWIPE,
+            AutoSfxKind.POP_BUBBLE,
+            AutoSfxKind.TECH_CHIME,
+            AutoSfxKind.ALERT_BUZZ,
+            AutoSfxKind.DATA_TICK,
+            AutoSfxKind.IMPACT_BOOM
+        )
+        activeSfxKinds.forEach { kind ->
+            val pcm = ProceduralBgmSynth.generateSfxPcm(kind)
+            assertTrue("SFX $kind should have > 2000 samples", pcm.size > 2000)
+            assertTrue("SFX $kind must be non-silent", pcm.any { abs(it.toInt()) > 500 })
+        }
+
+        // Storyboard + Auto SFX events should cover varied contextual sounds
+        val script = """
+            00:00 - 00:03 প্রথমে ওয়েবসাইট ও ব্রাউজার সার্চ করে ক্যানভা খুলুন
+            00:03 - 00:06 কিউআর কোড সহ ডিজিটাল কার্ড ও স্পেসএক্স কক্ষপথ স্যাটেলাইট এআই
+            00:06 - 00:09 ভুল বনাম সঠিক তুলনা এবং ফ্রি পিডিএফ ভেরিফায়েড অনুমোদন
+        """.trimIndent()
+        val cues = OfflineStoryboardEngine.parseScriptToTimedCues(script)
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT),
+            documentaryMode = true
+        )
+        val project = NewsProject(
+            clips = board.sceneClips,
+            animatedStickers = board.stickers,
+            audio = AudioConfig(sfxOnTransitions = true)
+        )
+        val sfxEvents = AudioMixEncoder.computeContextualSfxEvents(project)
+        assertTrue("Expected contextual SFX events across clips & stickers", sfxEvents.size >= board.sceneClips.size)
+        assertTrue("Expected varied SFX kinds beyond plain whoosh", sfxEvents.map { it.kind }.distinct().size >= 2)
+    }
+
+    @Test
+    fun geopolitics_newsroom_pack_adds_1200_plus_elements_and_matches_reference_scripts() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 3700+ total stickers with 1200+ new pack, got ${all.size}", all.size >= 3700)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val refChecks = listOf(
+            "বাংলাদেশের আকাশসীমায় ৯টি চালকবিহীন ড্রোন বহর" to AnimatedStickerKind.DRONE_BORDER_FLEET,
+            "বাংলাদেশ পশ্চিম সীমানা বর্ডারলাইন মানচিত্র" to AnimatedStickerKind.BORDER_COUNTRY_MAP,
+            "এয়ার ডিফেন্স রাডারে ধরা পড়ে সন্দেহজনক সংকেত" to AnimatedStickerKind.DEFENSE_SWEEP_RADAR,
+            "ভোর থেকে দুপুর পর্যন্ত আকাশপথ সময়রেখা" to AnimatedStickerKind.DAWN_TO_NOON_ARC,
+            "বিশ্লেষকের চিন্তা ও প্রশ্নবোধক কেন ঘটলো" to AnimatedStickerKind.THOUGHT_QUESTION_MAN,
+            "আতশকাঁচ দিয়ে অনুসন্ধান ও যাচাই-বাছাই চলছে" to AnimatedStickerKind.MAGNIFY_INSPECT,
+            "আইএসপিআর প্রতিবেদন তথ্যকার্ড ও জানা যায়নি" to AnimatedStickerKind.INFO_STAMP_TABLE,
+            "আকাশ প্রতিরক্ষা নিরাপত্তা মিটার ও সুরক্ষা বলয়" to AnimatedStickerKind.SECURITY_GAUGE_DOME,
+            "শান্তির পায়রা ও কূটনীতি সংঘাত নয় বন্ধুত্ব" to AnimatedStickerKind.PEACE_DIPLOMACY,
+            "দেশের সার্বভৌমত্ব প্রশ্নে কোনো আপস নয়" to AnimatedStickerKind.URGENT_QUESTION_BANNER,
+            "সংবাদপত্র কাটিং ও পাহাড় অশান্ত শিরোনাম" to AnimatedStickerKind.NEWS_CLIPPING_3D,
+            "দুই দেশের ভূরাজনীতি মুখোমুখি দ্বিপাক্ষিক সমীকরণ" to AnimatedStickerKind.SPLIT_BORDER_FACEOFF
+        )
+        refChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+    }
+
+    @Test
+    fun multigenre_roast_funny_informative_pack_over_5300_and_auto_style_engine() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 5300+ total stickers with 1500+ new pack, got ${all.size}", all.size >= 5300)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val newKindChecks = listOf(
+            "আজকের তীব্র রোস্ট এবং খোঁচা ও কটাক্ষ" to AnimatedStickerKind.ROAST_FIRE_MIC,
+            "শকড সারপ্রাইজ ও মাইন্ড ব্লোন অবাক" to AnimatedStickerKind.MEME_SHOCK_EYES,
+            "ফানি হাসি হাহা ও মিম কৌতুক" to AnimatedStickerKind.LAUGH_LOL_BURST,
+            "ক্লাউন জোকার ও ভাওতাবাজি এক্সপোজ" to AnimatedStickerKind.CLOWN_EXPOSE_BADGE,
+            "সাবাস বাহবা সার্কাজম তাচ্ছিল্য তালি" to AnimatedStickerKind.SARCASM_EYEROLL,
+            "ভুয়া দাবি চাপাবাজি ও ধাপ্পাবাজি মিথ্যাচার" to AnimatedStickerKind.CAP_LIE_DETECTOR,
+            "কাইনেটিক মেগা টেক্সট ও পাঞ্চলাইন স্ল্যাম" to AnimatedStickerKind.MEGA_TEXT_SLAM,
+            "গুরুত্বপূর্ণ উক্তি ও উদ্ধৃতি ভাইরাল উক্তি" to AnimatedStickerKind.QUOTE_CALLOUT_BOX,
+            "হিসাব কার্ড ও কোটি পরিসংখ্যান শতাংশ পপ" to AnimatedStickerKind.NUMBER_STAT_POP,
+            "চ্যাম্পিয়ন স্বর্ণপদক বীরত্ব ও সাফল্যগাথা" to AnimatedStickerKind.SPOTLIGHT_TROPHY,
+            "প্লট টুইস্ট বিশ্বাসঘাতকতা ও মন ভাঙা আক্ষেপ" to AnimatedStickerKind.BROKEN_HEART_DRAMA,
+            "২০০ আইকিউ মগজ ও বুদ্ধিমত্তা অবাক তথ্য" to AnimatedStickerKind.BRAIN_GENIUS_GLOW
+        )
+        newKindChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        // Script-adaptive genre detection
+        assertEquals(
+            AutoContentStyle.ROASTING_NEWS,
+            OfflineStoryboardEngine.detectContentStyle("ভণ্ডামি ও চাপাবাজি নিয়ে আজকের তীব্র রোস্টিং এবং মুখোশ উন্মোচন")
+        )
+        assertEquals(
+            AutoContentStyle.FUNNY_MEME,
+            OfflineStoryboardEngine.detectContentStyle("ফানি মিম প্র্যাঙ্ক ও হাহা কৌতুক দেখে দর্শক হাসিতে লুটোপুটি")
+        )
+        assertEquals(
+            AutoContentStyle.INFORMATIVE,
+            OfflineStoryboardEngine.detectContentStyle("জানেন কি অজানা তথ্য ও বিজ্ঞান গবেষণা অনুযায়ী পরিসংখ্যান")
+        )
+        assertEquals(
+            AutoContentStyle.DOCUMENTARY,
+            OfflineStoryboardEngine.detectContentStyle("সীমান্তে অতর্কিত হামলা ও রাষ্ট্রীয় মর্যাদায় তদন্ত ডকুমেন্টারি")
+        )
+
+        // End-to-end adaptive storyboard generation for Roasting News
+        val roastCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3000L, text = "নেতার চাপাবাজি ও ভাওতাবাজি রোস্ট করে মুখোশ উন্মোচন"),
+            SubtitleCue(index = 2, startMs = 3000L, endMs = 6000L, text = "ভুয়া দাবি ও মিথ্যাচার ধরে ফেলল লাই ডিটেক্টর")
+        )
+        val roastBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = roastCues,
+            transitionCycle = listOf(NewsTransition.GLITCH_SCAN, NewsTransition.ZOOM_CUT),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertEquals(AutoContentStyle.ROASTING_NEWS, roastBoard.detectedStyle)
+        assertEquals(SubtitlePresetStyle.ROAST_CRIMSON, roastBoard.recommendedSubPreset)
+        assertTrue(roastBoard.textOverlays.isNotEmpty())
+        assertTrue(roastBoard.stickers.any { it.motionCardStyle == MotionCardStyle.ROAST_MEME_CARD })
+
+        // End-to-end adaptive storyboard generation for Funny/Meme
+        val funnyCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3000L, text = "এই ফানি মিম ও হাসির প্র্যাঙ্ক দেখে সবাই অবাক")
+        )
+        val funnyBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = funnyCues,
+            transitionCycle = listOf(NewsTransition.FLASH_WHITE),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertEquals(AutoContentStyle.FUNNY_MEME, funnyBoard.detectedStyle)
+        assertEquals(SubtitlePresetStyle.MEME_IMPACT, funnyBoard.recommendedSubPreset)
+        assertTrue(funnyBoard.stickers.any { it.motionCardStyle == MotionCardStyle.COMIC_POP_CARD })
+    }
+
+    @Test
+    fun motion2d_pack_adds_2000_plus_elements_and_12_motion_physics() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 7400+ total stickers with 2000+ 2D motion pack, got ${all.size}", all.size >= 7400)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+        assertTrue("Expected >= 12 StickerMotion physics modes", StickerMotion.entries.size >= 12)
+
+        val motion2dChecks = listOf(
+            "ঘূর্ণায়মান বৃত্ত নিয়ন রিং পালস" to AnimatedStickerKind.NEON_RING_PULSE,
+            "শতাংশ মিটার প্রোগ্রেস বার লোডিং" to AnimatedStickerKind.LOADING_PROGRESS_BAR,
+            "নোটিফিকেশন বেল ঘণ্টা বাজানো" to AnimatedStickerKind.SUBSCRIBE_BELL_SWING,
+            "সমর্থন লাইক বাটন থাম্বস আপ" to AnimatedStickerKind.THUMBS_UP_POP,
+            "জিপিএস পিন ড্রপ অবস্থান চিহ্ন" to AnimatedStickerKind.PIN_DROP_MAP,
+            "ভাইরাল টান চুম্বক আকর্ষণ ম্যাগনেট" to AnimatedStickerKind.MAGNET_VIRAL_PULL,
+            "ঘূর্ণায়মান কিউব নিউজ কিউব স্টুডিও" to AnimatedStickerKind.BREAKING_TICKER_CUBE,
+            "দ্রুত টাইমার স্টপওয়াচ সময়ের হিসাব" to AnimatedStickerKind.STOPWATCH_CHRONO,
+            "অডিও বিট সাউন্ড ওয়েভ ইকুয়ালাইজার" to AnimatedStickerKind.WAVE_EQUALIZER_3D,
+            "কক্ষপথ ভ্রমণ মহাকাশ লুপ রকেট অরবিট" to AnimatedStickerKind.ROCKET_ORBIT_LOOP,
+            "তারকা আলো ঝিলিক স্পার্কেল" to AnimatedStickerKind.MAGIC_SPARKLE_STAR,
+            "সফল যাচাই সম্পন্ন টিক চিহ্ন" to AnimatedStickerKind.CHECKMARK_SUCCESS_DRAW,
+            "প্রচার হ্যান্ডমাইক মেগাফোন ঘোষণা" to AnimatedStickerKind.MEGAPHONE_BLAST_WAVES,
+            "টাকার স্তূপ আয় উন্নতি মুদ্রা বৃদ্ধি" to AnimatedStickerKind.COIN_STACK_GROW,
+            "মঞ্চ আলো স্পটলাইট রশ্মি স্টেজ লাইট" to AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM,
+            "সংযোগ গ্রাফ শেয়ার জাল নেটওয়ার্ক নোড" to AnimatedStickerKind.SOCIAL_SHARE_NETWORK
+        )
+        motion2dChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val bgIds = all.filter { it.category == StickerCategory.BACKGROUNDS }.map { it.sceneBgTheme }.toSet()
+        assertTrue("BG_MOTION_PRISM_2D" in bgIds)
+        assertTrue("BG_WAVE_GRADIENT_2D" in bgIds)
+        assertTrue("BG_KINETIC_STRIPES_2D" in bgIds)
+        assertTrue("BG_PARTICLE_STARFIELD_2D" in bgIds)
+        assertTrue("BG_DUOTONE_STUDIO_2D" in bgIds)
     }
 }
