@@ -122,6 +122,11 @@ object SocialAndCatalogRenderer {
             "BG_KINETIC_STRIPES_2D" -> Color.rgb(44, 14, 28) to Color.rgb(12, 16, 36)
             "BG_PARTICLE_STARFIELD_2D" -> Color.rgb(6, 14, 38) to Color.rgb(4, 8, 18)
             "BG_DUOTONE_STUDIO_2D" -> Color.rgb(10, 46, 62) to Color.rgb(18, 14, 38)
+            "BG_LUXURY_GOLD_OBSIDIAN" -> Color.rgb(42, 28, 10) to Color.rgb(10, 8, 8)
+            "BG_HOLO_CYBER_AURORA" -> Color.rgb(36, 12, 68) to Color.rgb(6, 22, 46)
+            "BG_CINEMA_NOIR_SPOTLIGHT" -> Color.rgb(22, 24, 34) to Color.rgb(5, 6, 10)
+            "BG_PODCAST_STUDIO_NEON" -> Color.rgb(44, 14, 62) to Color.rgb(8, 14, 28)
+            "BG_DOC_ARCHIVE_ROYAL" -> Color.rgb(26, 20, 46) to Color.rgb(12, 10, 14)
             else -> Color.rgb(20, 24, 48) to Color.rgb(8, 12, 22)
         }
 
@@ -603,6 +608,64 @@ object SocialAndCatalogRenderer {
                 canvas.drawCircle(w * 0.30f, h * 0.36f, rad1, fillPaint)
                 fillPaint.color = Color.argb((alpha * 0.18f).toInt(), 236, 72, 153)
                 canvas.drawCircle(w * 0.70f, h * 0.50f, rad1 * 0.9f, fillPaint)
+            }
+            "BG_LUXURY_GOLD_OBSIDIAN" -> {
+                fillPaint.color = Color.argb((alpha * 0.18f).toInt(), 245, 158, 11)
+                canvas.drawCircle(w * 0.5f, h * 0.38f, minDim * 0.34f, fillPaint)
+                for (i in 0..7) {
+                    val bx = w * ((0.10f + i * 0.12f + 0.03f * sin(t * 1.3f + i)) % 1f)
+                    val by = h * (0.85f - ((t * 0.16f + i * 0.12f) % 0.72f))
+                    fillPaint.color = Color.argb((alpha * 0.45f).toInt(), 253, 224, 71)
+                    canvas.drawCircle(bx, by, minDim * (0.010f + 0.008f * (i % 3)), fillPaint)
+                }
+            }
+            "BG_HOLO_CYBER_AURORA" -> {
+                for (layer in 0..2) {
+                    val baseY = h * (0.28f + layer * 0.14f)
+                    path.reset()
+                    path.moveTo(0f, baseY)
+                    for (i in 0..8) {
+                        val px = (w * i) / 8f
+                        val py = baseY + sin(i * 0.9f + t * (1.5f + layer * 0.4f)) * (h * 0.07f)
+                        path.lineTo(px, py)
+                    }
+                    strokePaint.color = Color.argb((alpha * 0.30f).toInt(), if (layer % 2 == 0) 56 else 236, if (layer % 2 == 0) 189 else 72, if (layer % 2 == 0) 248 else 153)
+                    strokePaint.strokeWidth = minDim * 0.025f
+                    canvas.drawPath(path, strokePaint)
+                }
+            }
+            "BG_CINEMA_NOIR_SPOTLIGHT" -> {
+                val sway = sin(t * 1.1f) * w * 0.14f
+                path.reset()
+                path.moveTo(w * 0.12f, 0f)
+                path.lineTo(w * 0.38f + sway, h.toFloat())
+                path.lineTo(w * 0.62f + sway, h.toFloat())
+                path.close()
+                fillPaint.color = Color.argb((alpha * 0.15f).toInt(), 255, 255, 255)
+                canvas.drawPath(path, fillPaint)
+                strokePaint.color = Color.argb((alpha * 0.22f).toInt(), 250, 204, 21)
+                strokePaint.strokeWidth = 2f
+                canvas.drawCircle(w * 0.5f, h * 0.42f, minDim * 0.30f, strokePaint)
+            }
+            "BG_PODCAST_STUDIO_NEON" -> {
+                val bars = 14
+                val bw = w / (bars * 1.7f)
+                fillPaint.color = Color.argb((alpha * 0.22f).toInt(), 236, 72, 153)
+                for (b in 0 until bars) {
+                    val bh = h * (0.05f + 0.11f * abs(sin(t * 4.5f + b * 0.65f)))
+                    val bx = w * 0.08f + b * (bw * 1.48f)
+                    canvas.drawRoundRect(bx, h * 0.56f - bh, bx + bw, h * 0.56f + bh * 0.35f, bw * 0.4f, bw * 0.4f, fillPaint)
+                }
+            }
+            "BG_DOC_ARCHIVE_ROYAL" -> {
+                strokePaint.color = Color.argb((alpha * 0.28f).toInt(), 250, 204, 21)
+                strokePaint.strokeWidth = 2f
+                val cx = w * 0.5f
+                val cy = h * 0.42f
+                canvas.drawCircle(cx, cy, minDim * 0.34f, strokePaint)
+                canvas.drawCircle(cx, cy, minDim * 0.22f, strokePaint)
+                val rot = t * 0.5f
+                canvas.drawLine(cx - cos(rot) * minDim * 0.36f, cy - sin(rot) * minDim * 0.36f, cx + cos(rot) * minDim * 0.36f, cy + sin(rot) * minDim * 0.36f, strokePaint)
             }
             else -> {
                 val pulse = 0.10f + 0.05f * sin(progress * PI).toFloat()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -72,17 +74,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.hypot
 import com.example.data.StudioSettings
 import com.example.engine.AnimatedStickerCanvasRenderer
 import com.example.engine.BitmapLoader
@@ -164,6 +172,7 @@ fun EditorScreen(
     ) -> Unit,
     onAddOverlay: (String, com.example.model.OverlayStyle) -> Unit,
     onRemoveOverlay: (String) -> Unit,
+    onToggleProgressBar: (Boolean) -> Unit,
     onUploadSrt: () -> Unit,
     onLoadSampleSrt: () -> Unit,
     onClearSubtitles: () -> Unit,
@@ -171,10 +180,13 @@ fun EditorScreen(
     onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
     onAddSticker: (AnimatedStickerKind) -> Unit,
     onAddCatalogSticker: (com.example.model.StickerCatalogEntry) -> Unit,
+    onToggleFavoriteCatalogItem: (String) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
     onUpdateSticker: (String, Boolean, (AnimatedStickerItem) -> AnimatedStickerItem) -> Unit,
+    onDuplicateSticker: (String) -> Unit,
+    onShuffleCardStyles: () -> Unit,
     onRemoveSticker: (String) -> Unit,
     onClearAllStickers: () -> Unit,
     onApplyTemplate: (NewsTemplate) -> Unit,
@@ -286,6 +298,9 @@ fun EditorScreen(
             onTogglePlayPause = onTogglePlayPause,
             onSeekTo = onSeekTo,
             onAutoAnimateAll = onAutoAnimateAll,
+            onUpdateStickerPosition = { stickerId, newX, newY ->
+                onUpdateSticker(stickerId, false) { it.copy(xNorm = newX, yNorm = newY) }
+            },
             stageModifier = Modifier
                 .fillMaxWidth()
                 .weight(0.38f)
@@ -485,14 +500,18 @@ fun EditorScreen(
                 )
                 EditorToolTab.STICKERS -> StickerToolPanel(
                     project = project,
+                    studioSettings = studioSettings,
                     onAddSticker = onAddSticker,
                     onAddCatalogSticker = onAddCatalogSticker,
+                    onToggleFavorite = onToggleFavoriteCatalogItem,
                     onImportCustomGifSticker = onImportCustomGifSticker,
                     onSelectContentStyle = onSelectContentStyle,
                     onAutoGenerateScenes = onAutoGenerateScenes,
                     onAutoDocumentaryReel = onAutoDocumentaryReel,
                     onAutoMatchStickersOnly = onAutoMatchStickersOnly,
                     onUpdateSticker = onUpdateSticker,
+                    onDuplicateSticker = onDuplicateSticker,
+                    onShuffleCardStyles = onShuffleCardStyles,
                     onRemoveSticker = onRemoveSticker,
                     onClearAllStickers = onClearAllStickers,
                     onSeekTo = onSeekTo
@@ -503,7 +522,8 @@ fun EditorScreen(
                         onUpdateNewsText(h, sub, tick, src, badge, showB, showL, showT, style)
                     },
                     onAddOverlay = onAddOverlay,
-                    onRemoveOverlay = onRemoveOverlay
+                    onRemoveOverlay = onRemoveOverlay,
+                    onToggleProgressBar = onToggleProgressBar
                 )
                 EditorToolTab.TEMPLATES -> TemplatesToolPanel(
                     project = project,
@@ -612,10 +632,16 @@ private fun PlaybackStageAndScrubber(
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onAutoAnimateAll: () -> Unit,
+    onUpdateStickerPosition: (String, Float, Float) -> Unit,
     stageModifier: Modifier = Modifier
 ) {
     val playheadMs by playheadFlow.collectAsStateWithLifecycle()
     val targetBitmapDim = if (lowRamMode) 480 else 640
+    var dragEditMode by remember { mutableStateOf(false) }
+    var stageSize by remember { mutableStateOf(IntSize(1, 1)) }
+    var activeDragStickerId by remember { mutableStateOf<String?>(null) }
+    var snapXActive by remember { mutableStateOf(false) }
+    var snapYActive by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = stageModifier
@@ -638,8 +664,72 @@ private fun PlaybackStageAndScrubber(
         Box(
             modifier = previewModifier
                 .clip(RoundedCornerShape(10.dp))
-                .border(1.dp, StudioOutline, RoundedCornerShape(10.dp))
-                .clickable(onClick = onTogglePlayPause)
+                .border(
+                    width = if (dragEditMode) 2.dp else 1.dp,
+                    color = if (dragEditMode) BroadcastCyan else StudioOutline,
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .onSizeChanged { stageSize = it }
+                .pointerInput(dragEditMode, project.animatedStickers, playheadMs, isPlaying) {
+                    if (!dragEditMode) return@pointerInput
+                    var curX = 0.5f
+                    var curY = 0.5f
+                    detectDragGestures(
+                        onDragStart = { startOffset ->
+                            val sw = stageSize.width.coerceAtLeast(1).toFloat()
+                            val sh = stageSize.height.coerceAtLeast(1).toFloat()
+                            val nx = (startOffset.x / sw).coerceIn(0f, 1f)
+                            val ny = (startOffset.y / sh).coerceIn(0f, 1f)
+                            val visible = project.animatedStickers.filter { playheadMs in it.startMs..it.endMs }
+                            val pool = visible.ifEmpty { project.animatedStickers }
+                            val target = pool.minByOrNull { st ->
+                                hypot(st.xNorm - nx, st.yNorm - ny)
+                            }
+                            activeDragStickerId = target?.id
+                            if (target != null) {
+                                curX = target.xNorm
+                                curY = target.yNorm
+                                if (isPlaying) onTogglePlayPause()
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            val id = activeDragStickerId ?: return@detectDragGestures
+                            change.consume()
+                            val sw = stageSize.width.coerceAtLeast(1).toFloat()
+                            val sh = stageSize.height.coerceAtLeast(1).toFloat()
+                            curX = (curX + dragAmount.x / sw).coerceIn(0.12f, 0.88f)
+                            curY = (curY + dragAmount.y / sh).coerceIn(0.14f, 0.80f)
+                            val sx = if (abs(curX - 0.50f) < 0.025f) {
+                                snapXActive = true
+                                0.50f
+                            } else {
+                                snapXActive = false
+                                curX
+                            }
+                            val sy = if (abs(curY - 0.50f) < 0.025f) {
+                                snapYActive = true
+                                0.50f
+                            } else {
+                                snapYActive = false
+                                curY
+                            }
+                            onUpdateStickerPosition(id, sx, sy)
+                        },
+                        onDragEnd = {
+                            snapXActive = false
+                            snapYActive = false
+                            activeDragStickerId = null
+                        },
+                        onDragCancel = {
+                            snapXActive = false
+                            snapYActive = false
+                            activeDragStickerId = null
+                        }
+                    )
+                }
+                .then(
+                    if (dragEditMode) Modifier else Modifier.clickable(onClick = onTogglePlayPause)
+                )
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width.toInt().coerceAtLeast(2)
@@ -652,6 +742,41 @@ private fun PlaybackStageAndScrubber(
                         project = project,
                         positionMs = playheadMs,
                         targetBitmapDim = targetBitmapDim
+                    )
+                }
+
+                if (dragEditMode) {
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                    drawLine(
+                        color = if (snapXActive) BroadcastCyan else BroadcastCyan.copy(alpha = 0.28f),
+                        start = Offset(size.width / 2f, 0f),
+                        end = Offset(size.width / 2f, size.height),
+                        strokeWidth = if (snapXActive) 3f else 1.5f,
+                        pathEffect = dash
+                    )
+                    drawLine(
+                        color = if (snapYActive) BroadcastCyan else BroadcastCyan.copy(alpha = 0.28f),
+                        start = Offset(0f, size.height / 2f),
+                        end = Offset(size.width, size.height / 2f),
+                        strokeWidth = if (snapYActive) 3f else 1.5f,
+                        pathEffect = dash
+                    )
+                }
+            }
+
+            if (dragEditMode) {
+                Surface(
+                    color = BroadcastCyan.copy(alpha = 0.90f),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
+                    Text(
+                        text = "DRAG STICKER MODE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioBlack,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -700,6 +825,19 @@ private fun PlaybackStageAndScrubber(
             style = MaterialTheme.typography.labelSmall,
             color = TextSecondary
         )
+
+        IconButton(
+            onClick = { dragEditMode = !dragEditMode },
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("stage_drag_mode_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.OpenWith,
+                contentDescription = if (dragEditMode) "Exit Sticker Drag Mode" else "Drag Stickers on Stage",
+                tint = if (dragEditMode) BroadcastCyan else TextSecondary
+            )
+        }
 
         IconButton(
             onClick = onAutoAnimateAll,

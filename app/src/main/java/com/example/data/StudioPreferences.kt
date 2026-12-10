@@ -32,7 +32,9 @@ data class StudioSettings(
     val defaultBgmPresetId: String? = null,
     val defaultBgmVolume: Float = 0.28f,
     val defaultResolution: ExportResolution = ExportResolution.HD_720P,
-    val lowRamMode: Boolean = false
+    val lowRamMode: Boolean = false,
+    val favoriteCatalogIds: Set<String> = emptySet(),
+    val recentCatalogIds: List<String> = emptyList()
 ) {
     fun toLogoConfig(): LogoConfig = LogoConfig(
         enabled = defaultLogoEnabled,
@@ -87,6 +89,8 @@ class StudioPreferences(private val context: Context) {
         val BGM_PRESET_ID = stringPreferencesKey("default_bgm_preset_id")
         val BGM_VOLUME = floatPreferencesKey("default_bgm_volume")
         val EXPORT_RES = stringPreferencesKey("default_export_res")
+        val FAVORITE_STICKER_IDS = stringPreferencesKey("favorite_sticker_ids")
+        val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
     }
 
     private val isDeviceLowRam: Boolean by lazy {
@@ -101,6 +105,9 @@ class StudioPreferences(private val context: Context) {
         val defaultRes = if (isDeviceLowRam) ExportResolution.FAST_480P else ExportResolution.HD_720P
         val resName = prefs[Keys.EXPORT_RES]
         val posName = prefs[Keys.LOGO_POSITION]
+
+        val favRaw = prefs[Keys.FAVORITE_STICKER_IDS].orEmpty()
+        val recRaw = prefs[Keys.RECENT_STICKER_IDS].orEmpty()
 
         StudioSettings(
             defaultLogoEnabled = prefs[Keys.LOGO_ENABLED] ?: true,
@@ -118,7 +125,9 @@ class StudioPreferences(private val context: Context) {
             defaultBgmVolume = prefs[Keys.BGM_VOLUME] ?: 0.28f,
             defaultResolution = resName?.let { runCatching { ExportResolution.valueOf(it) }.getOrNull() }
                 ?: defaultRes,
-            lowRamMode = isDeviceLowRam
+            lowRamMode = isDeviceLowRam,
+            favoriteCatalogIds = favRaw.split('|').filter { it.isNotBlank() }.toSet(),
+            recentCatalogIds = recRaw.split('|').filter { it.isNotBlank() }.take(16)
         )
     }
 
@@ -175,6 +184,37 @@ class StudioPreferences(private val context: Context) {
     suspend fun saveDefaultResolution(resolution: ExportResolution) {
         context.studioDataStore.edit { prefs ->
             prefs[Keys.EXPORT_RES] = resolution.name
+        }
+    }
+
+    suspend fun toggleFavoriteCatalogId(id: String) {
+        if (id.isBlank()) return
+        context.studioDataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_STICKER_IDS]
+                .orEmpty()
+                .split('|')
+                .filter { it.isNotBlank() }
+                .toMutableSet()
+            if (!current.add(id)) {
+                current.remove(id)
+            }
+            prefs[Keys.FAVORITE_STICKER_IDS] = current.joinToString("|")
+        }
+    }
+
+    suspend fun recordRecentCatalogId(id: String) {
+        if (id.isBlank()) return
+        context.studioDataStore.edit { prefs ->
+            val updated = buildList {
+                add(id)
+                prefs[Keys.RECENT_STICKER_IDS]
+                    .orEmpty()
+                    .split('|')
+                    .filter { it.isNotBlank() && it != id }
+                    .take(15)
+                    .forEach { add(it) }
+            }
+            prefs[Keys.RECENT_STICKER_IDS] = updated.joinToString("|")
         }
     }
 }

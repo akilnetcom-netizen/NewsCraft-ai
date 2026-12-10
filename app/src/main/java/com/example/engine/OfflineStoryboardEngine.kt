@@ -496,28 +496,34 @@ object OfflineStoryboardEngine {
                 MotionCardStyle.ROAST_MEME_CARD,
                 MotionCardStyle.COMIC_POP_CARD,
                 MotionCardStyle.EDITORIAL_FRAME,
-                MotionCardStyle.SPLIT_SPOTLIGHT_CARD
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
+                MotionCardStyle.NEON_GLASS_HOLO
             )
             AutoContentStyle.FUNNY_MEME -> listOf(
                 MotionCardStyle.COMIC_POP_CARD,
                 MotionCardStyle.ROAST_MEME_CARD,
                 MotionCardStyle.CYBER_KINETIC_CARD,
+                MotionCardStyle.NEON_GLASS_HOLO,
                 MotionCardStyle.GLASS_PHOTO_CARD
             )
             AutoContentStyle.INFORMATIVE -> listOf(
                 MotionCardStyle.CYBER_KINETIC_CARD,
+                MotionCardStyle.NEON_GLASS_HOLO,
                 MotionCardStyle.GLASS_PHOTO_CARD,
                 MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
                 MotionCardStyle.DOC_CHRONICLE_CARD
             )
             AutoContentStyle.DOCUMENTARY -> listOf(
                 MotionCardStyle.DOC_CHRONICLE_CARD,
+                MotionCardStyle.LUXURY_GOLD_CARD,
                 MotionCardStyle.TACTICAL_HUD_CARD,
                 MotionCardStyle.EDITORIAL_FRAME,
                 MotionCardStyle.GLASS_PHOTO_CARD
             )
             else -> listOf(
                 MotionCardStyle.GLASS_PHOTO_CARD,
+                MotionCardStyle.LUXURY_GOLD_CARD,
+                MotionCardStyle.NEON_GLASS_HOLO,
                 MotionCardStyle.EDITORIAL_FRAME,
                 MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
                 MotionCardStyle.TACTICAL_HUD_CARD
@@ -525,22 +531,24 @@ object OfflineStoryboardEngine {
         }
 
         val roastBgPool = listOf(
-            "BG_ROAST_FIRE_DARK", "BG_NEWS_CLIPPING_DARK", "BG_GLITCH_VHS",
-            "BG_MEME_NEON_GRID", "BG_COMIC_BURST", "BG_BREAKING_RED", "BG_FUNNY_COMIC_POP",
-            "BG_KINETIC_STRIPES_2D", "BG_DUOTONE_STUDIO_2D"
+            "BG_ROAST_FIRE_DARK", "BG_PODCAST_STUDIO_NEON", "BG_CINEMA_NOIR_SPOTLIGHT",
+            "BG_NEWS_CLIPPING_DARK", "BG_GLITCH_VHS", "BG_MEME_NEON_GRID", "BG_COMIC_BURST",
+            "BG_BREAKING_RED", "BG_FUNNY_COMIC_POP", "BG_KINETIC_STRIPES_2D", "BG_DUOTONE_STUDIO_2D"
         )
         val funnyBgPool = listOf(
-            "BG_FUNNY_COMIC_POP", "BG_MEME_NEON_GRID", "BG_CELEBRATION_PARTY",
+            "BG_FUNNY_COMIC_POP", "BG_PODCAST_STUDIO_NEON", "BG_MEME_NEON_GRID", "BG_CELEBRATION_PARTY",
             "BG_SOCIAL_NEON", "BG_COMIC_BURST", "BG_COSMOS_NEBULA", "BG_ROAST_FIRE_DARK",
             "BG_WAVE_GRADIENT_2D", "BG_KINETIC_STRIPES_2D"
         )
         val infoBgPool = listOf(
-            "BG_INFO_CLEAN_SLATE", "BG_COSMOS_NEBULA", "BG_DATA_MATRIX_DARK",
-            "BG_SPACE_ORBIT", "BG_TECH_CIRCUIT", "BG_GLASS_NAVY_RAYS", "BG_ML_NEURAL",
-            "BG_MOTION_PRISM_2D", "BG_PARTICLE_STARFIELD_2D"
+            "BG_INFO_CLEAN_SLATE", "BG_HOLO_CYBER_AURORA", "BG_LUXURY_GOLD_OBSIDIAN",
+            "BG_COSMOS_NEBULA", "BG_DATA_MATRIX_DARK", "BG_SPACE_ORBIT", "BG_TECH_CIRCUIT",
+            "BG_GLASS_NAVY_RAYS", "BG_ML_NEURAL", "BG_MOTION_PRISM_2D", "BG_PARTICLE_STARFIELD_2D"
         )
         val documentaryBgPool = listOf(
             "BG_DOC_ARCHIVE_SEPIA",
+            "BG_DOC_ARCHIVE_ROYAL",
+            "BG_CINEMA_NOIR_SPOTLIGHT",
             "BG_NIGHT_BORDER_PATROL",
             "BG_RADAR_OPS_DARK",
             "BG_NEWS_CLIPPING_DARK",
@@ -559,6 +567,7 @@ object OfflineStoryboardEngine {
             "BG_HILLS_MIST",
             "BG_BORDER_RADAR",
             "BG_MEMORIAL_GOLD",
+            "BG_LUXURY_GOLD_OBSIDIAN",
             "BG_STUDIO_DESK",
             "BG_TIME_VORTEX",
             "BG_CRIME_SIREN",
@@ -567,6 +576,11 @@ object OfflineStoryboardEngine {
         )
         val standardBgPool = listOf(
             "BG_INFO_CLEAN_SLATE",
+            "BG_LUXURY_GOLD_OBSIDIAN",
+            "BG_HOLO_CYBER_AURORA",
+            "BG_CINEMA_NOIR_SPOTLIGHT",
+            "BG_PODCAST_STUDIO_NEON",
+            "BG_DOC_ARCHIVE_ROYAL",
             "BG_ROAST_FIRE_DARK",
             "BG_FUNNY_COMIC_POP",
             "BG_MEME_NEON_GRID",
@@ -933,7 +947,9 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.SPOTLIGHT_TROPHY,
             AnimatedStickerKind.MEGAPHONE_BLAST_WAVES,
             AnimatedStickerKind.ROCKET_ORBIT_LOOP,
-            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM -> AutoSfxKind.IMPACT_BOOM
+            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM,
+            AnimatedStickerKind.CINEMA_CLAPPER_SLATE,
+            AnimatedStickerKind.GOLD_CROWN_VIP -> AutoSfxKind.IMPACT_BOOM
 
             AnimatedStickerKind.GRID_MATRIX_COUNTER,
             AnimatedStickerKind.STEP_NUMBER_BADGE,
@@ -949,7 +965,10 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.LOADING_PROGRESS_BAR,
             AnimatedStickerKind.STOPWATCH_CHRONO,
             AnimatedStickerKind.COIN_STACK_GROW,
-            AnimatedStickerKind.WAVE_EQUALIZER_3D -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.WAVE_EQUALIZER_3D,
+            AnimatedStickerKind.DNA_HELIX_SCIENCE,
+            AnimatedStickerKind.TIMELINE_MILESTONE_ARC,
+            AnimatedStickerKind.WEATHER_RADAR_DOPPLER -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
             AnimatedStickerKind.SERVER_RACK_STREAM,
@@ -965,7 +984,12 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.CHECKMARK_SUCCESS_DRAW,
             AnimatedStickerKind.SOCIAL_SHARE_NETWORK,
             AnimatedStickerKind.BREAKING_TICKER_CUBE,
-            AnimatedStickerKind.MAGIC_SPARKLE_STAR -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.MAGIC_SPARKLE_STAR,
+            AnimatedStickerKind.HOLO_GLOBE_WIRE,
+            AnimatedStickerKind.CYBER_LOCK_VAULT,
+            AnimatedStickerKind.CRYPTO_DIAMOND_GEM,
+            AnimatedStickerKind.MEDAL_RIBBON_HONOR,
+            AnimatedStickerKind.AUDIO_VINYL_SPIN -> AutoSfxKind.TECH_CHIME
 
             AnimatedStickerKind.BREAKING_SIREN,
             AnimatedStickerKind.FIGHT_CLASH,
@@ -980,7 +1004,9 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.CAP_LIE_DETECTOR,
             AnimatedStickerKind.BROKEN_HEART_DRAMA,
             AnimatedStickerKind.SUBSCRIBE_BELL_SWING,
-            AnimatedStickerKind.MAGNET_VIRAL_PULL -> AutoSfxKind.ALERT_BUZZ
+            AnimatedStickerKind.MAGNET_VIRAL_PULL,
+            AnimatedStickerKind.LIVE_STREAM_PULSE,
+            AnimatedStickerKind.PODCAST_STUDIO_MIC -> AutoSfxKind.ALERT_BUZZ
 
             else -> AutoSfxKind.POP_BUBBLE
         }
@@ -995,25 +1021,25 @@ object OfflineStoryboardEngine {
             StickerCategory.WAR_FIGHT ->
                 list.addAll(listOf("BG_AMBUSH_FOREST", "BG_BORDER_RADAR", "BG_CRIME_SIREN", "BG_BRAWL_IMPACT"))
             StickerCategory.CRIME_CONFLICT ->
-                list.addAll(listOf("BG_CRIME_SIREN", "BG_BRAWL_IMPACT", "BG_JUSTICE_SCALE", "BG_BREAKING_RED"))
+                list.addAll(listOf("BG_CRIME_SIREN", "BG_BRAWL_IMPACT", "BG_JUSTICE_SCALE", "BG_BREAKING_RED", "BG_CINEMA_NOIR_SPOTLIGHT"))
             StickerCategory.HEALTH_RESCUE ->
-                list.addAll(listOf("BG_MEDICAL_CLEAN", "BG_SEARCHLIGHT", "BG_HOSPITAL_PULSE", "BG_GLASS_NAVY_RAYS"))
+                list.addAll(listOf("BG_MEDICAL_CLEAN", "BG_SEARCHLIGHT", "BG_HOSPITAL_PULSE", "BG_GLASS_NAVY_RAYS", "BG_HOLO_CYBER_AURORA"))
             StickerCategory.FAMILY_LIFE ->
-                list.addAll(listOf("BG_MEMORIAL_GOLD", "BG_PEOPLE_COMMUNITY", "BG_VILLAGE_DAWN", "BG_COSMOS_NEBULA"))
+                list.addAll(listOf("BG_MEMORIAL_GOLD", "BG_PEOPLE_COMMUNITY", "BG_VILLAGE_DAWN", "BG_COSMOS_NEBULA", "BG_DOC_ARCHIVE_ROYAL"))
             StickerCategory.SOCIAL_BRANDS, StickerCategory.BACKGROUNDS ->
-                list.addAll(listOf("BG_MOTION_PRISM_2D", "BG_COSMOS_NEBULA", "BG_SOCIAL_NEON", "BG_DUOTONE_STUDIO_2D", "BG_GLASS_NAVY_RAYS", "BG_STUDIO_DESK"))
+                list.addAll(listOf("BG_MOTION_PRISM_2D", "BG_PODCAST_STUDIO_NEON", "BG_COSMOS_NEBULA", "BG_SOCIAL_NEON", "BG_DUOTONE_STUDIO_2D", "BG_GLASS_NAVY_RAYS", "BG_STUDIO_DESK"))
             StickerCategory.GOV_CARD ->
-                list.addAll(listOf("BG_GLASS_NAVY_RAYS", "BG_PARLIAMENT_GOLD", "BG_JUSTICE_SCALE", "BG_COURT_SLATE"))
+                list.addAll(listOf("BG_GLASS_NAVY_RAYS", "BG_PARLIAMENT_GOLD", "BG_DOC_ARCHIVE_ROYAL", "BG_JUSTICE_SCALE", "BG_COURT_SLATE"))
             StickerCategory.ENERGY_INDUSTRY ->
                 list.addAll(listOf("BG_POWER_GRID", "BG_CONSTRUCTION", "BG_HIGHWAY_CONVOY", "BG_SPACE_ORBIT"))
             StickerCategory.BUSINESS_CORP ->
-                list.addAll(listOf("BG_COSMOS_NEBULA", "BG_BUSINESS_TOWER", "BG_DUOTONE_STUDIO_2D", "BG_GLASS_NAVY_RAYS", "BG_STOCK_MATRIX"))
+                list.addAll(listOf("BG_LUXURY_GOLD_OBSIDIAN", "BG_COSMOS_NEBULA", "BG_BUSINESS_TOWER", "BG_DUOTONE_STUDIO_2D", "BG_GLASS_NAVY_RAYS", "BG_STOCK_MATRIX"))
             StickerCategory.WATER_SKY ->
-                list.addAll(listOf("BG_WATER_OCEAN", "BG_WAVE_GRADIENT_2D", "BG_FLOOD_STORM", "BG_SKY_AURORA"))
+                list.addAll(listOf("BG_WATER_OCEAN", "BG_WAVE_GRADIENT_2D", "BG_FLOOD_STORM", "BG_SKY_AURORA", "BG_CYCLONE_EYE"))
             StickerCategory.ISLAMIC_CULTURE ->
-                list.addAll(listOf("BG_ISLAMIC_NIGHT", "BG_MEMORIAL_GOLD", "BG_VILLAGE_DAWN"))
+                list.addAll(listOf("BG_ISLAMIC_NIGHT", "BG_MEMORIAL_GOLD", "BG_VILLAGE_DAWN", "BG_DOC_ARCHIVE_ROYAL"))
             StickerCategory.SPORTS_EDU ->
-                list.addAll(listOf("BG_SPORTS_ARENA", "BG_COSMOS_NEBULA", "BG_SKY_DAYLIGHT"))
+                list.addAll(listOf("BG_SPORTS_ARENA", "BG_LUXURY_GOLD_OBSIDIAN", "BG_COSMOS_NEBULA", "BG_SKY_DAYLIGHT"))
             StickerCategory.AIR_SKY ->
                 list.addAll(listOf("BG_NIGHT_BORDER_PATROL", "BG_PARTICLE_STARFIELD_2D", "BG_SPACE_ORBIT", "BG_SKY_DAYLIGHT", "BG_SKY_AURORA", "BG_MOUNTAIN_NIGHT"))
             StickerCategory.RIVER_BOAT ->
@@ -1023,17 +1049,17 @@ object OfflineStoryboardEngine {
             StickerCategory.HOUSE_NATURE, StickerCategory.ANIMALS ->
                 list.addAll(listOf("BG_SUNRISE_HORIZON_VILLAGE", "BG_HILLS_MIST", "BG_MOUNTAIN_NIGHT", "BG_VILLAGE_DAWN"))
             StickerCategory.PEOPLE_NEWS ->
-                list.addAll(listOf("BG_NEWS_CLIPPING_DARK", "BG_COSMOS_NEBULA", "BG_PEOPLE_COMMUNITY", "BG_PRESS_DESK", "BG_GLASS_NAVY_RAYS"))
+                list.addAll(listOf("BG_NEWS_CLIPPING_DARK", "BG_CINEMA_NOIR_SPOTLIGHT", "BG_PODCAST_STUDIO_NEON", "BG_COSMOS_NEBULA", "BG_PEOPLE_COMMUNITY", "BG_PRESS_DESK", "BG_GLASS_NAVY_RAYS"))
             StickerCategory.TECH_MONEY ->
-                list.addAll(listOf("BG_DATA_MATRIX_DARK", "BG_MOTION_PRISM_2D", "BG_SPACE_ORBIT", "BG_GLASS_NAVY_RAYS", "BG_TECH_CIRCUIT", "BG_AI_MATRIX"))
+                list.addAll(listOf("BG_DATA_MATRIX_DARK", "BG_HOLO_CYBER_AURORA", "BG_MOTION_PRISM_2D", "BG_SPACE_ORBIT", "BG_GLASS_NAVY_RAYS", "BG_TECH_CIRCUIT", "BG_AI_MATRIX"))
             StickerCategory.DOODLE_VFX ->
-                list.addAll(listOf("BG_MOTION_PRISM_2D", "BG_WAVE_GRADIENT_2D", "BG_KINETIC_STRIPES_2D", "BG_COSMOS_NEBULA", "BG_COMIC_BURST", "BG_GLITCH_VHS"))
+                list.addAll(listOf("BG_MOTION_PRISM_2D", "BG_HOLO_CYBER_AURORA", "BG_WAVE_GRADIENT_2D", "BG_KINETIC_STRIPES_2D", "BG_COSMOS_NEBULA", "BG_COMIC_BURST", "BG_GLITCH_VHS"))
             StickerCategory.CARTOON_SPOOKY ->
-                list.addAll(listOf("BG_SPOOKY_HAUNTED", "BG_DUOTONE_STUDIO_2D", "BG_COMIC_BURST", "BG_CELEBRATION_PARTY"))
+                list.addAll(listOf("BG_SPOOKY_HAUNTED", "BG_PODCAST_STUDIO_NEON", "BG_DUOTONE_STUDIO_2D", "BG_COMIC_BURST", "BG_CELEBRATION_PARTY"))
             StickerCategory.TIME_EVENT ->
-                list.addAll(listOf("BG_SUNRISE_HORIZON_VILLAGE", "BG_PARTICLE_STARFIELD_2D", "BG_COSMOS_NEBULA", "BG_TIME_VORTEX", "BG_GLASS_NAVY_RAYS"))
+                list.addAll(listOf("BG_DOC_ARCHIVE_ROYAL", "BG_SUNRISE_HORIZON_VILLAGE", "BG_PARTICLE_STARFIELD_2D", "BG_COSMOS_NEBULA", "BG_TIME_VORTEX", "BG_GLASS_NAVY_RAYS"))
             StickerCategory.ALERT_SOCIAL, StickerCategory.ALL ->
-                list.addAll(listOf("BG_KINETIC_STRIPES_2D", "BG_NEWS_CLIPPING_DARK", "BG_GLASS_NAVY_RAYS", "BG_COSMOS_NEBULA", "BG_BREAKING_RED", "BG_PRESS_DESK"))
+                list.addAll(listOf("BG_KINETIC_STRIPES_2D", "BG_CINEMA_NOIR_SPOTLIGHT", "BG_NEWS_CLIPPING_DARK", "BG_GLASS_NAVY_RAYS", "BG_COSMOS_NEBULA", "BG_BREAKING_RED", "BG_PRESS_DESK"))
         }
         return list.distinct()
     }

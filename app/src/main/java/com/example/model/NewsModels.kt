@@ -231,7 +231,9 @@ enum class MotionCardStyle(val label: String) {
     ROAST_MEME_CARD("Roast Frame"),
     COMIC_POP_CARD("Comic Pop Card"),
     DOC_CHRONICLE_CARD("Doc Chronicle"),
-    CYBER_KINETIC_CARD("Cyber Kinetic")
+    CYBER_KINETIC_CARD("Cyber Kinetic"),
+    LUXURY_GOLD_CARD("Luxury Gold"),
+    NEON_GLASS_HOLO("Holo Prism")
 }
 
 enum class AutoSfxKind(val label: String) {
@@ -488,6 +490,20 @@ enum class AnimatedStickerKind(
     SPOTLIGHT_STAGE_BEAM("2D Stage Spotlights", "২ডি স্টেজ স্পটলাইট রশ্মি", StickerCategory.CARTOON_SPOOKY, StickerMotion.SWING_PENDULUM, listOf("stage lights", "spotlight beams", "concert glow", "স্টেজ লাইট", "স্পটলাইট রশ্মি", "মঞ্চ আলো")),
     SOCIAL_SHARE_NETWORK("2D Share Network Nodes", "২ডি নেটওয়ার্ক শেয়ার নোড", StickerCategory.TECH_MONEY, StickerMotion.SPIN_ORBIT, listOf("network nodes", "share graph", "viral web", "নেটওয়ার্ক নোড", "শেয়ার জাল", "সংযোগ গ্রাফ")),
 
+    // Premium Broadcast, Holographic, Podcast, Science & Prestige Primitives (12 new primitives)
+    GOLD_CROWN_VIP("VIP Gold Crown", "ভিআইপি সোনার মুকুট", StickerCategory.BUSINESS_CORP, StickerMotion.POP_SPRING, listOf("vip crown", "gold crown", "royal premium", "সোনার মুকুট", "ভিআইপি", "সেরা মুকুট")),
+    CINEMA_CLAPPER_SLATE("Cinema Clapper Slate", "সিনেমা ক্ল্যাপার স্লেট", StickerCategory.PEOPLE_NEWS, StickerMotion.ZOOM_SLAM, listOf("clapperboard", "cinema slate", "film cut", "সিনেমা স্লেট", "ক্ল্যাপার", "শুটিং কাট")),
+    LIVE_STREAM_PULSE("Live Studio Broadcast", "লাইভ ব্রডকাস্ট পিল", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, listOf("live stream", "on air live", "live broadcast", "লাইভ স্ট্রিম", "সরাসরি প্রচার", "অন এয়ার")),
+    HOLO_GLOBE_WIRE("3D Wireframe Globe", "থ্রিডি ওয়্যারফ্রেম গ্লোব", StickerCategory.BUSINESS_CORP, StickerMotion.SPIN_ORBIT, listOf("wireframe globe", "3d world", "hologram earth", "গ্লোব ম্যাপ", "হলোগ্রাম বিশ্ব", "থ্রিডি পৃথিবী")),
+    DNA_HELIX_SCIENCE("Science DNA Helix", "ডিএনএ হেলিক্স বিজ্ঞান", StickerCategory.HEALTH_RESCUE, StickerMotion.FLOAT, listOf("dna helix", "genetics", "biotech", "ডিএনএ", "জিন বিজ্ঞান", "বায়োটেক")),
+    CYBER_LOCK_VAULT("Cyber Security Vault", "সাইবার সিকিউরিটি লক", StickerCategory.TECH_MONEY, StickerMotion.PULSE, listOf("cyber vault", "security padlock", "encryption", "সিকিউরিটি লক", "সাইবার তালা", "এনক্রিপশন")),
+    AUDIO_VINYL_SPIN("Podcast Vinyl Disc", "পডকাস্ট ভিনাইল ডিস্ক", StickerCategory.ALERT_SOCIAL, StickerMotion.SPIN_ORBIT, listOf("vinyl record", "music disc", "turntable", "ভিনাইল ডিস্ক", "মিউজিক রেকর্ড", "অডিও ডিস্ক")),
+    PODCAST_STUDIO_MIC("Pro Studio Condenser Mic", "প্রো স্টুডিও মাইক্রোফোন", StickerCategory.PEOPLE_NEWS, StickerMotion.WIGGLE_JELLY, listOf("podcast mic", "condenser mic", "studio voice", "পডকাস্ট মাইক", "স্টুডিও মাইক্রোফোন", "ভয়েস রেকর্ডিং")),
+    MEDAL_RIBBON_HONOR("Prestige Honor Medal", "সম্মাননা গোল্ড মেডেল", StickerCategory.SPORTS_EDU, StickerMotion.SWING_PENDULUM, listOf("gold medal", "honor ribbon", "merit badge", "গোল্ড মেডেল", "সম্মাননা পদক", "স্বর্ণ পদক")),
+    WEATHER_RADAR_DOPPLER("Doppler Weather Cyclone", "ডপলার আবহাওয়া রাডার", StickerCategory.WATER_SKY, StickerMotion.SPIN_ORBIT, listOf("doppler radar", "cyclone track", "weather map", "আবহাওয়া রাডার", "ঘূর্ণিঝড় ট্র্যাক", "ডপলার")),
+    CRYPTO_DIAMOND_GEM("Luxury Diamond Gem", "হীরার প্রিমিয়াম জেম", StickerCategory.BUSINESS_CORP, StickerMotion.POP_SPRING, listOf("diamond gem", "luxury jewel", "high value", "হীরা রত্ন", "প্রিমিয়াম জেম", "মূল্যবান হীরা")),
+    TIMELINE_MILESTONE_ARC("History Milestone Arc", "ইতিহাস মাইলফলক আর্ক", StickerCategory.TIME_EVENT, StickerMotion.GLIDE_RISE, listOf("milestone arc", "history curve", "era timeline", "মাইলফলক", "ইতিহাস রেখা", "সময় অধ্যায়")),
+
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 
@@ -602,6 +618,7 @@ data class NewsProject(
     val scriptText: String = "",
     val showLowerThird: Boolean = true,
     val showTicker: Boolean = true,
+    val showProgressBar: Boolean = false,
     val contentStyle: AutoContentStyle = AutoContentStyle.AUTO_DETECT,
     val clips: List<MediaClip> = emptyList(),
     val textOverlays: List<TextOverlayItem> = emptyList(),

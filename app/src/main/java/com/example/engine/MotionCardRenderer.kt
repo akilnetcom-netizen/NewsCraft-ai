@@ -146,6 +146,16 @@ object MotionCardRenderer {
                 Color.argb((animAlpha * 0.96f).toInt(), 6, 12, 26),
                 Color.rgb(6, 182, 212)
             )
+            MotionCardStyle.LUXURY_GOLD_CARD -> Triple(
+                Color.argb((animAlpha * 0.95f).toInt(), 38, 28, 12),
+                Color.argb((animAlpha * 0.98f).toInt(), 12, 10, 8),
+                Color.rgb(250, 204, 21)
+            )
+            MotionCardStyle.NEON_GLASS_HOLO -> Triple(
+                Color.argb((animAlpha * 0.91f).toInt(), 34, 16, 62),
+                Color.argb((animAlpha * 0.95f).toInt(), 8, 22, 46),
+                Color.rgb(236, 72, 153)
+            )
             MotionCardStyle.NONE -> Triple(
                 Color.argb(animAlpha, 14, 18, 28),
                 Color.argb(animAlpha, 8, 12, 20),
@@ -217,6 +227,25 @@ object MotionCardRenderer {
                 fillPaint.color = Color.argb((animAlpha * 0.18f).toInt(), 6, 182, 212)
                 canvas.drawCircle(cx, cy - cardH * 0.05f, cardW * 0.34f, fillPaint)
             }
+            MotionCardStyle.LUXURY_GOLD_CARD -> {
+                // Brushed gold aura + dual metallic side rules
+                fillPaint.color = Color.argb((animAlpha * 0.22f).toInt(), 250, 204, 21)
+                canvas.drawCircle(cx, cy - cardH * 0.05f, cardW * 0.34f, fillPaint)
+                fillPaint.color = Color.argb((animAlpha * 0.90f).toInt(), 245, 158, 11)
+                canvas.drawRect(left, top, left + cardW * 0.025f, bottom, fillPaint)
+                canvas.drawRect(right - cardW * 0.025f, top, right, bottom, fillPaint)
+            }
+            MotionCardStyle.NEON_GLASS_HOLO -> {
+                // Iridescent dual holo discs + sweeping prismatic scan line
+                fillPaint.color = Color.argb((animAlpha * 0.20f).toInt(), 236, 72, 153)
+                canvas.drawCircle(cx - cardW * 0.12f, cy - cardH * 0.08f, cardW * 0.28f, fillPaint)
+                fillPaint.color = Color.argb((animAlpha * 0.18f).toInt(), 6, 182, 212)
+                canvas.drawCircle(cx + cardW * 0.12f, cy + cardH * 0.02f, cardW * 0.28f, fillPaint)
+                val scanY = top + ((t * 0.72f) % 1f) * cardH
+                strokePaint.color = Color.argb((animAlpha * 0.42f).toInt(), 56, 189, 248)
+                strokePaint.strokeWidth = 2.5f
+                canvas.drawLine(left, scanY, right, scanY, strokePaint)
+            }
             else -> {
                 // Soft upper radial highlight behind photo-card subject
                 fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), 56, 189, 248)
@@ -235,6 +264,8 @@ object MotionCardRenderer {
             item.motionCardStyle == MotionCardStyle.COMIC_POP_CARD -> "COMEDY & MEME • POP"
             item.motionCardStyle == MotionCardStyle.DOC_CHRONICLE_CARD -> "DOC ARCHIVE • STORY"
             item.motionCardStyle == MotionCardStyle.CYBER_KINETIC_CARD -> "INFOGRAPHIC • DATA"
+            item.motionCardStyle == MotionCardStyle.LUXURY_GOLD_CARD -> "PREMIUM EDITION • VIP"
+            item.motionCardStyle == MotionCardStyle.NEON_GLASS_HOLO -> "HOLO PRISM • PRO"
             else -> "AUTO MOTION CARD"
         }
         fillPaint.color = Color.argb((animAlpha * 0.52f).toInt(), 6, 10, 18)
@@ -296,11 +327,13 @@ object MotionCardRenderer {
         strokePaint.strokeWidth = (cardW * 0.011f).coerceIn(1.6f, 4f)
         canvas.drawRoundRect(rectF, radius, radius, strokePaint)
 
-        // Viewfinder / Photo-Frame corner brackets for GLASS_PHOTO_CARD, TACTICAL_HUD_CARD, CYBER_KINETIC_CARD & DOC_CHRONICLE_CARD
+        // Viewfinder / Photo-Frame corner brackets for GLASS_PHOTO_CARD, TACTICAL_HUD_CARD, CYBER_KINETIC_CARD, DOC_CHRONICLE_CARD, LUXURY_GOLD_CARD & NEON_GLASS_HOLO
         if (item.motionCardStyle == MotionCardStyle.GLASS_PHOTO_CARD ||
             item.motionCardStyle == MotionCardStyle.TACTICAL_HUD_CARD ||
             item.motionCardStyle == MotionCardStyle.CYBER_KINETIC_CARD ||
-            item.motionCardStyle == MotionCardStyle.DOC_CHRONICLE_CARD
+            item.motionCardStyle == MotionCardStyle.DOC_CHRONICLE_CARD ||
+            item.motionCardStyle == MotionCardStyle.LUXURY_GOLD_CARD ||
+            item.motionCardStyle == MotionCardStyle.NEON_GLASS_HOLO
         ) {
             val brLen = cardW * 0.085f
             val inset = cardW * 0.03f

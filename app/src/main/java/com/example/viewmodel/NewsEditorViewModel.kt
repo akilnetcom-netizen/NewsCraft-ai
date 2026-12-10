@@ -30,6 +30,7 @@ import com.example.model.FitMode
 import com.example.model.LogoConfig
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
+import com.example.model.MotionCardStyle
 import com.example.model.NewsFilter
 import com.example.model.NewsProject
 import com.example.model.NewsTemplate
@@ -470,6 +471,10 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         updateProject(_currentProject.value.copy(contentStyle = style))
     }
 
+    fun toggleProgressBar(enabled: Boolean) {
+        updateProject(_currentProject.value.copy(showProgressBar = enabled))
+    }
+
     fun sendScriptToTickerAndHeadline() {
         val raw = _currentProject.value.scriptText.trim()
         if (raw.isBlank()) return
@@ -662,6 +667,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             motion = entry.motion
         )
         updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+        viewModelScope.launch {
+            prefs.recordRecentCatalogId(entry.id)
+        }
     }
 
     fun addCustomGifSticker(uri: Uri) {
@@ -702,6 +710,44 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     fun clearAllAnimatedStickers() {
         updateProject(_currentProject.value.copy(animatedStickers = emptyList()))
+    }
+
+    fun duplicateAnimatedSticker(stickerId: String) {
+        val project = _currentProject.value
+        val src = project.animatedStickers.firstOrNull { it.id == stickerId } ?: return
+        val copy = src.copy(
+            id = UUID.randomUUID().toString(),
+            xNorm = (src.xNorm + 0.06f).coerceIn(0.14f, 0.86f),
+            yNorm = (src.yNorm + 0.05f).coerceIn(0.16f, 0.78f)
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + copy))
+    }
+
+    fun shuffleAllStickerCardStyles() {
+        val project = _currentProject.value
+        if (project.animatedStickers.isEmpty()) return
+        val premiumCycle = listOf(
+            MotionCardStyle.LUXURY_GOLD_CARD,
+            MotionCardStyle.NEON_GLASS_HOLO,
+            MotionCardStyle.GLASS_PHOTO_CARD,
+            MotionCardStyle.CYBER_KINETIC_CARD,
+            MotionCardStyle.DOC_CHRONICLE_CARD,
+            MotionCardStyle.EDITORIAL_FRAME
+        )
+        val updated = project.animatedStickers.mapIndexed { idx, st ->
+            if (st.customGifUri == null) {
+                st.copy(motionCardStyle = premiumCycle[idx % premiumCycle.size])
+            } else {
+                st
+            }
+        }
+        updateProject(project.copy(animatedStickers = updated))
+    }
+
+    fun toggleFavoriteCatalogItem(catalogId: String) {
+        viewModelScope.launch {
+            prefs.toggleFavoriteCatalogId(catalogId)
+        }
     }
 
     fun generateAutoStoryboard(replaceClips: Boolean, useSampleIfEmpty: Boolean = false): Int {

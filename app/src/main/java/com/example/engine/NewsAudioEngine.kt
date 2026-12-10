@@ -610,7 +610,9 @@ object AudioMixEncoder {
             AnimatedStickerKind.SPOTLIGHT_TROPHY,
             AnimatedStickerKind.MEGAPHONE_BLAST_WAVES,
             AnimatedStickerKind.ROCKET_ORBIT_LOOP,
-            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM -> AutoSfxKind.IMPACT_BOOM
+            AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM,
+            AnimatedStickerKind.CINEMA_CLAPPER_SLATE,
+            AnimatedStickerKind.GOLD_CROWN_VIP -> AutoSfxKind.IMPACT_BOOM
 
             AnimatedStickerKind.GRID_MATRIX_COUNTER,
             AnimatedStickerKind.STEP_NUMBER_BADGE,
@@ -626,7 +628,10 @@ object AudioMixEncoder {
             AnimatedStickerKind.LOADING_PROGRESS_BAR,
             AnimatedStickerKind.STOPWATCH_CHRONO,
             AnimatedStickerKind.COIN_STACK_GROW,
-            AnimatedStickerKind.WAVE_EQUALIZER_3D -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.WAVE_EQUALIZER_3D,
+            AnimatedStickerKind.DNA_HELIX_SCIENCE,
+            AnimatedStickerKind.TIMELINE_MILESTONE_ARC,
+            AnimatedStickerKind.WEATHER_RADAR_DOPPLER -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
             AnimatedStickerKind.SERVER_RACK_STREAM,
@@ -642,7 +647,12 @@ object AudioMixEncoder {
             AnimatedStickerKind.CHECKMARK_SUCCESS_DRAW,
             AnimatedStickerKind.SOCIAL_SHARE_NETWORK,
             AnimatedStickerKind.BREAKING_TICKER_CUBE,
-            AnimatedStickerKind.MAGIC_SPARKLE_STAR -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.MAGIC_SPARKLE_STAR,
+            AnimatedStickerKind.HOLO_GLOBE_WIRE,
+            AnimatedStickerKind.CYBER_LOCK_VAULT,
+            AnimatedStickerKind.CRYPTO_DIAMOND_GEM,
+            AnimatedStickerKind.MEDAL_RIBBON_HONOR,
+            AnimatedStickerKind.AUDIO_VINYL_SPIN -> AutoSfxKind.TECH_CHIME
 
             AnimatedStickerKind.BREAKING_SIREN,
             AnimatedStickerKind.FIGHT_CLASH,
@@ -657,7 +667,9 @@ object AudioMixEncoder {
             AnimatedStickerKind.CAP_LIE_DETECTOR,
             AnimatedStickerKind.BROKEN_HEART_DRAMA,
             AnimatedStickerKind.SUBSCRIBE_BELL_SWING,
-            AnimatedStickerKind.MAGNET_VIRAL_PULL -> AutoSfxKind.ALERT_BUZZ
+            AnimatedStickerKind.MAGNET_VIRAL_PULL,
+            AnimatedStickerKind.LIVE_STREAM_PULSE,
+            AnimatedStickerKind.PODCAST_STUDIO_MIC -> AutoSfxKind.ALERT_BUZZ
 
             else -> AutoSfxKind.POP_BUBBLE
         }

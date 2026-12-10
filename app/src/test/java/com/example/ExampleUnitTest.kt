@@ -567,4 +567,46 @@ class ExampleUnitTest {
         assertTrue("BG_PARTICLE_STARFIELD_2D" in bgIds)
         assertTrue("BG_DUOTONE_STUDIO_2D" in bgIds)
     }
+
+    @Test
+    fun premium_pack_adds_3000_plus_elements_and_new_features() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 10500+ total stickers with 3000+ premium pack, got ${all.size}", all.size >= 10_500)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        assertTrue("Expected >= 11 MotionCardStyle options", MotionCardStyle.entries.size >= 11)
+        assertTrue(MotionCardStyle.LUXURY_GOLD_CARD in MotionCardStyle.entries)
+        assertTrue(MotionCardStyle.NEON_GLASS_HOLO in MotionCardStyle.entries)
+
+        val premiumChecks = listOf(
+            "vip crown gold crown royal premium" to AnimatedStickerKind.GOLD_CROWN_VIP,
+            "clapperboard cinema slate film cut" to AnimatedStickerKind.CINEMA_CLAPPER_SLATE,
+            "live stream on air live broadcast" to AnimatedStickerKind.LIVE_STREAM_PULSE,
+            "wireframe globe 3d world hologram earth" to AnimatedStickerKind.HOLO_GLOBE_WIRE,
+            "dna helix genetics biotech" to AnimatedStickerKind.DNA_HELIX_SCIENCE,
+            "cyber vault security padlock encryption" to AnimatedStickerKind.CYBER_LOCK_VAULT,
+            "vinyl record music disc turntable" to AnimatedStickerKind.AUDIO_VINYL_SPIN,
+            "podcast mic condenser mic studio voice" to AnimatedStickerKind.PODCAST_STUDIO_MIC,
+            "gold medal honor ribbon merit badge" to AnimatedStickerKind.MEDAL_RIBBON_HONOR,
+            "doppler radar cyclone track weather map" to AnimatedStickerKind.WEATHER_RADAR_DOPPLER,
+            "diamond gem luxury jewel high value" to AnimatedStickerKind.CRYPTO_DIAMOND_GEM,
+            "milestone arc history curve era timeline" to AnimatedStickerKind.TIMELINE_MILESTONE_ARC
+        )
+        premiumChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val bgIds = all.filter { it.category == StickerCategory.BACKGROUNDS }.map { it.sceneBgTheme }.toSet()
+        assertTrue("BG_LUXURY_GOLD_OBSIDIAN" in bgIds)
+        assertTrue("BG_HOLO_CYBER_AURORA" in bgIds)
+        assertTrue("BG_CINEMA_NOIR_SPOTLIGHT" in bgIds)
+        assertTrue("BG_PODCAST_STUDIO_NEON" in bgIds)
+        assertTrue("BG_DOC_ARCHIVE_ROYAL" in bgIds)
+
+        val defaultProj = NewsProject()
+        assertFalse(defaultProj.showProgressBar)
+        val enabledProj = defaultProj.copy(showProgressBar = true)
+        assertTrue(enabledProj.showProgressBar)
+    }
 }

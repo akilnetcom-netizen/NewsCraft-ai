@@ -456,6 +456,26 @@ object AnimatedStickerCanvasRenderer {
                 labelText = labelText,
                 typeface = typeface
             )
+            AnimatedStickerKind.GOLD_CROWN_VIP,
+            AnimatedStickerKind.CINEMA_CLAPPER_SLATE,
+            AnimatedStickerKind.LIVE_STREAM_PULSE,
+            AnimatedStickerKind.HOLO_GLOBE_WIRE,
+            AnimatedStickerKind.DNA_HELIX_SCIENCE,
+            AnimatedStickerKind.CYBER_LOCK_VAULT,
+            AnimatedStickerKind.AUDIO_VINYL_SPIN,
+            AnimatedStickerKind.PODCAST_STUDIO_MIC,
+            AnimatedStickerKind.MEDAL_RIBBON_HONOR,
+            AnimatedStickerKind.WEATHER_RADAR_DOPPLER,
+            AnimatedStickerKind.CRYPTO_DIAMOND_GEM,
+            AnimatedStickerKind.TIMELINE_MILESTONE_ARC -> AnimatedStickerPremiumShapes.drawPremium(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
             else -> AnimatedStickerExtraShapes.drawExtra(
                 c = canvas,
                 kind = kind,

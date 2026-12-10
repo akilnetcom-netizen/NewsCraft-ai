@@ -25,9 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -37,11 +40,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.StudioSettings
 import com.example.engine.AnimatedStickerCanvasRenderer
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
@@ -85,19 +91,24 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun StickerToolPanel(
     project: NewsProject,
+    studioSettings: StudioSettings,
     onAddSticker: (AnimatedStickerKind) -> Unit,
     onAddCatalogSticker: (StickerCatalogEntry) -> Unit,
+    onToggleFavorite: (String) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onSelectContentStyle: (AutoContentStyle) -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoDocumentaryReel: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
     onUpdateSticker: (String, Boolean, (AnimatedStickerItem) -> AnimatedStickerItem) -> Unit,
+    onDuplicateSticker: (String) -> Unit,
+    onShuffleCardStyles: () -> Unit,
     onRemoveSticker: (String) -> Unit,
     onClearAllStickers: () -> Unit,
     onSeekTo: (Long) -> Unit
 ) {
     var selectedCategory by remember { mutableStateOf(StickerCategory.ALL) }
+    var showFavoritesOnly by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedStickerId by remember(project.animatedStickers.size) {
         mutableStateOf(project.animatedStickers.lastOrNull()?.id)
@@ -118,12 +129,16 @@ fun StickerToolPanel(
 
     val allCatalog = remember { StickerCatalogRegistry.allEntries }
     val searchBlobs = remember { StickerCatalogRegistry.searchBlobById }
-    val filteredEntries = remember(selectedCategory, searchQuery, allCatalog) {
+    val recentEntries = remember(studioSettings.recentCatalogIds) {
+        studioSettings.recentCatalogIds.mapNotNull { StickerCatalogRegistry.findById(it) }
+    }
+    val filteredEntries = remember(selectedCategory, showFavoritesOnly, studioSettings.favoriteCatalogIds, searchQuery, allCatalog) {
         val q = searchQuery.trim().lowercase()
         allCatalog.filter { entry ->
+            val favOk = !showFavoritesOnly || (entry.id in studioSettings.favoriteCatalogIds)
             val catOk = selectedCategory == StickerCategory.ALL || entry.category == selectedCategory
             val qOk = q.isEmpty() || (searchBlobs[entry.id]?.contains(q) == true)
-            catOk && qOk
+            favOk && catOk && qOk
         }
     }
     val entryPairs = remember(filteredEntries) { filteredEntries.chunked(2) }
@@ -235,8 +250,18 @@ fun StickerToolPanel(
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary
                         )
-                        TextButton(onClick = onClearAllStickers) {
-                            Text("Clear All", color = NewsCrimson)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = onShuffleCardStyles,
+                                modifier = Modifier.testTag("shuffle_card_styles_button")
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Upgrade Cards", color = BreakingAmber)
+                            }
+                            TextButton(onClick = onClearAllStickers) {
+                                Text("Clear All", color = NewsCrimson)
+                            }
                         }
                     }
 
@@ -282,11 +307,21 @@ fun StickerToolPanel(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    IconButton(
-                                        onClick = { onRemoveSticker(selectedSticker.id) },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Remove sticker", tint = NewsCrimson, modifier = Modifier.size(18.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        IconButton(
+                                            onClick = { onDuplicateSticker(selectedSticker.id) },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("duplicate_sticker_button")
+                                        ) {
+                                            Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate sticker", tint = BreakingAmber, modifier = Modifier.size(18.dp))
+                                        }
+                                        IconButton(
+                                            onClick = { onRemoveSticker(selectedSticker.id) },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove sticker", tint = NewsCrimson, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                 }
 
@@ -374,6 +409,45 @@ fun StickerToolPanel(
                                     }
                                 }
 
+                                Text("Timing Trim (${formatMs(selectedSticker.startMs)} - ${formatMs(selectedSticker.endMs)})", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                val projDur = project.totalDurationMs.coerceAtLeast(selectedSticker.endMs).coerceAtLeast(2000L).toFloat()
+                                RangeSlider(
+                                    value = selectedSticker.startMs.toFloat().coerceIn(0f, projDur - 400f)..selectedSticker.endMs.toFloat().coerceIn(400f, projDur),
+                                    onValueChange = { range ->
+                                        val s = range.start.toLong().coerceAtLeast(0L)
+                                        val e = range.endInclusive.toLong().coerceAtLeast(s + 400L)
+                                        onUpdateSticker(selectedSticker.id, false) { it.copy(startMs = s, endMs = e) }
+                                    },
+                                    valueRange = 0f..projDur,
+                                    colors = SliderDefaults.colors(thumbColor = BreakingAmber, activeTrackColor = BreakingAmber)
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            onUpdateSticker(selectedSticker.id, true) {
+                                                it.copy(endMs = (it.endMs + 2000L).coerceAtMost(projDur.toLong()))
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier.testTag("sticker_plus_2s_button")
+                                    ) {
+                                        Text("+2s", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            onUpdateSticker(selectedSticker.id, true) {
+                                                it.copy(startMs = 0L, endMs = projDur.toLong())
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier.testTag("sticker_full_duration_button")
+                                    ) {
+                                        Text("Full Video", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+
                                 Text("Size: ${(selectedSticker.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 Slider(
                                     value = selectedSticker.scale,
@@ -442,9 +516,10 @@ fun StickerToolPanel(
 
                 val quickTopics = remember {
                     listOf(
+                        "VIP", "Crown", "Live", "Podcast", "Holo", "DNA", "Lock", "Radar", "Diamond",
                         "2D Motion", "Ring", "Progress", "Bell", "Pin", "Sparkle", "Equalizer",
                         "Roast", "Funny", "Meme", "Kinetic", "Stat", "Fact", "Quote", "Genius",
-                        "Airspace", "Radar", "Peace", "Headline", "Sovereignty",
+                        "Airspace", "Peace", "Headline", "Sovereignty",
                         "QR", "Website", "Space", "Compare", "PDF",
                         "Arrow", "Doodle", "Glitch", "Ghost", "Army",
                         "চোর", "হুজুর", "Time", "Celebration", "ML",
@@ -466,7 +541,45 @@ fun StickerToolPanel(
                     }
                 }
 
+                if (recentEntries.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Recent Used (${recentEntries.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BroadcastCyan
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(recentEntries, key = { "recent_${it.id}" }) { rec ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onAddCatalogSticker(rec) },
+                                    label = { Text(rec.bnTitle, maxLines = 1) }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "favorites_filter") {
+                        FilterChip(
+                            selected = showFavoritesOnly,
+                            onClick = { showFavoritesOnly = !showFavoritesOnly },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (showFavoritesOnly) Icons.Default.Star else Icons.Default.StarBorder,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = { Text("Favorites (${studioSettings.favoriteCatalogIds.size})", maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BreakingAmber,
+                                selectedLabelColor = StudioBlack
+                            ),
+                            modifier = Modifier.testTag("favorites_filter_chip")
+                        )
+                    }
                     items(StickerCategory.entries) { cat ->
                         FilterChip(
                             selected = selectedCategory == cat,
@@ -482,7 +595,7 @@ fun StickerToolPanel(
             }
         }
 
-        // 4. Virtualized 2-column Animated Pack Grid (renders only visible rows -> smooth 60fps for 610+ items!)
+        // 4. Virtualized 2-column Animated Pack Grid (renders only visible rows -> smooth 60fps for 10,600+ items!)
         items(
             items = entryPairs,
             key = { pair -> pair.first().id }
@@ -492,9 +605,12 @@ fun StickerToolPanel(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 pair.forEach { entry ->
+                    val isFav = entry.id in studioSettings.favoriteCatalogIds
                     CatalogStickerPackCard(
                         entry = entry,
+                        isFavorite = isFav,
                         clockMs = previewClockMs,
+                        onToggleFavorite = { onToggleFavorite(entry.id) },
                         onUse = {
                             if (entry.id == "ui_dynamic_keyword") {
                                 onAddSticker(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD)
@@ -514,14 +630,16 @@ fun StickerToolPanel(
 @Composable
 private fun CatalogStickerPackCard(
     entry: StickerCatalogEntry,
+    isFavorite: Boolean,
     clockMs: Long,
+    onToggleFavorite: () -> Unit,
     onUse: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
         color = Color(0xFF161B26),
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, StudioOutline),
+        border = BorderStroke(1.dp, if (isFavorite) BreakingAmber.copy(alpha = 0.65f) else StudioOutline),
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onUse)
@@ -556,6 +674,21 @@ private fun CatalogStickerPackCard(
                             catalogId = entry.id
                         )
                     }
+                }
+
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .minimumInteractiveComponentSize()
+                        .testTag("fav_toggle_${entry.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                        contentDescription = if (isFavorite) "Remove ${entry.title} from favorites" else "Save ${entry.title} to favorites",
+                        tint = if (isFavorite) BreakingAmber else TextSecondary.copy(alpha = 0.65f),
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
 
                 Box(

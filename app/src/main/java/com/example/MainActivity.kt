@@ -305,6 +305,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onAddOverlay = vm::addTextOverlay,
                 onRemoveOverlay = vm::removeTextOverlay,
+                onToggleProgressBar = vm::toggleProgressBar,
                 onUploadSrt = {
                     srtPicker.launch(arrayOf("*/*"))
                 },
@@ -314,6 +315,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onUpdateSubtitleConfig = vm::updateSubtitleConfig,
                 onAddSticker = vm::addAnimatedSticker,
                 onAddCatalogSticker = vm::addCatalogSticker,
+                onToggleFavoriteCatalogItem = vm::toggleFavoriteCatalogItem,
                 onImportCustomGifSticker = {
                     gifStickerPicker.launch(arrayOf("image/gif", "image/*"))
                 },
@@ -326,6 +328,8 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     Toast.makeText(context, "$count keyword-matched stickers added!", Toast.LENGTH_SHORT).show()
                 },
                 onUpdateSticker = vm::updateAnimatedSticker,
+                onDuplicateSticker = vm::duplicateAnimatedSticker,
+                onShuffleCardStyles = vm::shuffleAllStickerCardStyles,
                 onRemoveSticker = vm::removeAnimatedSticker,
                 onClearAllStickers = vm::clearAllAnimatedStickers,
                 onApplyTemplate = vm::applyTemplateToCurrentProject,

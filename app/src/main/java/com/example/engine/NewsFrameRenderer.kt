@@ -642,6 +642,20 @@ class NewsFrameRenderer(
                 }
             }
         }
+
+        // Sleek Cinematic Top Story Progress Bar (opt-in feature)
+        if (project.showProgressBar) {
+            val totalDur = project.totalDurationMs.coerceAtLeast(1000L).toFloat()
+            val overallFrac = (positionMs / totalDur).coerceIn(0f, 1f)
+            val barH = (minDim * 0.011f).coerceIn(4f, 9f)
+            solidPaint.color = Color.argb(95, 10, 14, 24)
+            canvas.drawRect(0f, 0f, w.toFloat(), barH, solidPaint)
+            solidPaint.color = accent
+            canvas.drawRect(0f, 0f, w * overallFrac, barH, solidPaint)
+            // Glowing tip pip
+            solidPaint.color = Color.WHITE
+            canvas.drawCircle((w * overallFrac).coerceIn(barH, w - barH), barH * 0.5f, barH * 0.72f, solidPaint)
+        }
     }
 
     private fun drawChannelLogo(

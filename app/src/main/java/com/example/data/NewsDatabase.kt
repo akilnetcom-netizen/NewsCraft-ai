@@ -131,6 +131,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             put("scriptText", p.scriptText)
             put("showLowerThird", p.showLowerThird)
             put("showTicker", p.showTicker)
+            put("showProgressBar", p.showProgressBar)
             put("contentStyle", p.contentStyle.name)
             put("updatedAtMs", p.updatedAtMs)
 
@@ -406,6 +407,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             scriptText = root.optString("scriptText", ""),
             showLowerThird = root.optBoolean("showLowerThird", true),
             showTicker = root.optBoolean("showTicker", true),
+            showProgressBar = root.optBoolean("showProgressBar", false),
             contentStyle = enumOrDefault(root.optString("contentStyle"), AutoContentStyle.AUTO_DETECT),
             clips = clips,
             textOverlays = overlays,

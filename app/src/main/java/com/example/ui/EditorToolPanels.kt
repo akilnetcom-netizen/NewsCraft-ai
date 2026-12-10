@@ -738,7 +738,8 @@ fun TextToolPanel(
         style: LowerThirdStyle
     ) -> Unit,
     onAddOverlay: (String, OverlayStyle) -> Unit,
-    onRemoveOverlay: (String) -> Unit
+    onRemoveOverlay: (String) -> Unit,
+    onToggleProgressBar: (Boolean) -> Unit
 ) {
     var showAddOverlayDialog by remember { mutableStateOf(false) }
 
@@ -854,6 +855,19 @@ fun TextToolPanel(
                         project.liveBadgeLabel, it, project.showLowerThird, it, project.lowerThirdStyle
                     )
                 }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Top Story Progress Bar", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            Switch(
+                checked = project.showProgressBar,
+                onCheckedChange = onToggleProgressBar,
+                modifier = Modifier.testTag("progress_bar_switch")
             )
         }
 
