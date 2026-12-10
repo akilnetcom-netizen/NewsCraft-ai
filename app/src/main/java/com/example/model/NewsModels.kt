@@ -64,6 +64,7 @@ enum class NewsTransition(val label: String, val durationMs: Long) {
     SHUTTER_BLIND("Shutter", 440L),
     GLITCH_SCAN("Signal Cut", 300L),
     DIP_BLACK("Dip Black", 500L),
+    IRIS_CIRCLE("Iris Circle", 480L),
     HARD_CUT("Hard Cut", 0L)
 }
 
@@ -98,7 +99,11 @@ enum class OverlayStyle(val label: String) {
     CLEAN_SHADOW("Clean White"),
     AMBER_TAG("Alert Tag"),
     NEON_SLAM("Neon Slam"),
-    ROAST_STAMP("Roast Stamp")
+    ROAST_STAMP("Roast Stamp"),
+    DOC_HEADLINE_OCHRE("Doc Headline"),
+    DOC_FACT_CHIP("Fact Chip"),
+    DOC_SPEAKER_CARD("Speaker Lower-3rd"),
+    DOC_QUOTE_CREAM("Quote Parchment")
 }
 
 enum class AutoContentStyle(val label: String, val bnLabel: String) {
@@ -134,7 +139,8 @@ enum class SubtitlePresetStyle(
     DOC_WORD_BOX("Doc Word Box", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF0A0D14L),
     KINETIC_NEON("Kinetic Neon", true, 0xFFFFFFFFL, 0xFF06B6D4L, 0xFF05070BL),
     MEME_IMPACT("Meme Impact", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF000000L),
-    ROAST_CRIMSON("Roast Crimson", true, 0xFFFFFFFFL, 0xFFE11D48L, 0xFF09050AL)
+    ROAST_CRIMSON("Roast Crimson", true, 0xFFFFFFFFL, 0xFFE11D48L, 0xFF09050AL),
+    DOC_YELLOW_STROKE("Doc Yellow Stroke", false, 0xFFFFE14DL, 0xFFE8A548L, 0xFF101A19L)
 }
 
 enum class SubtitleFontOption(val label: String) {
@@ -233,7 +239,8 @@ enum class MotionCardStyle(val label: String) {
     DOC_CHRONICLE_CARD("Doc Chronicle"),
     CYBER_KINETIC_CARD("Cyber Kinetic"),
     LUXURY_GOLD_CARD("Luxury Gold"),
-    NEON_GLASS_HOLO("Holo Prism")
+    NEON_GLASS_HOLO("Holo Prism"),
+    DOC_EDITORIAL_CLEAN("Doc Clean Scene")
 }
 
 enum class AutoSfxKind(val label: String) {
@@ -503,6 +510,12 @@ enum class AnimatedStickerKind(
     WEATHER_RADAR_DOPPLER("Doppler Weather Cyclone", "ডপলার আবহাওয়া রাডার", StickerCategory.WATER_SKY, StickerMotion.SPIN_ORBIT, listOf("doppler radar", "cyclone track", "weather map", "আবহাওয়া রাডার", "ঘূর্ণিঝড় ট্র্যাক", "ডপলার")),
     CRYPTO_DIAMOND_GEM("Luxury Diamond Gem", "হীরার প্রিমিয়াম জেম", StickerCategory.BUSINESS_CORP, StickerMotion.POP_SPRING, listOf("diamond gem", "luxury jewel", "high value", "হীরা রত্ন", "প্রিমিয়াম জেম", "মূল্যবান হীরা")),
     TIMELINE_MILESTONE_ARC("History Milestone Arc", "ইতিহাস মাইলফলক আর্ক", StickerCategory.TIME_EVENT, StickerMotion.GLIDE_RISE, listOf("milestone arc", "history curve", "era timeline", "মাইলফলক", "ইতিহাস রেখা", "সময় অধ্যায়")),
+
+    // Narrative Documentary Storytelling Primitives (4 new primitives)
+    STARBURST_CALLOUT("Starburst Alert Badge", "তারকা অ্যালার্ট ব্যাজ", StickerCategory.ALERT_SOCIAL, StickerMotion.POP_SPRING, listOf("starburst", "alert badge", "panic", "fear", "mystery", "আতংক", "ভীতিকর", "রহস্যজনক", "সতর্কতা")),
+    EVIDENCE_POINTER_SCENE("Evidence Macro Lab", "আলামত ও প্রমাণ চিহ্ন", StickerCategory.CRIME_CONFLICT, StickerMotion.PULSE, listOf("evidence", "clue", "straw doll", "ritual", "খড়ের পুতুল", "বেলকাঁটা", "পুতুল", "আটা", "ময়দা", "কাফন", "আগরবাতি", "আলামত", "লাল রং", "গোলাপ জল")),
+    TALKING_CITIZEN_FIG("Talking Witness Figure", "প্রত্যক্ষদর্শী ও নাগরিক", StickerCategory.PEOPLE_NEWS, StickerMotion.FLOAT, listOf("witness", "resident", "citizen", "villager", "প্রত্যক্ষদর্শী", "বাসিন্দা", "সমর্থক", "ফোরাম", "সম্পাদক", "গ্রামের", "সৌদি")),
+    MIGRATION_TRAVEL_ARC("Travel & Migration Arc", "প্রবাস ও যাত্রা রুট", StickerCategory.TIME_EVENT, StickerMotion.GLIDE_RISE, listOf("travel arc", "migration", "abroad", "decade", "প্রবাস", "সৌদি প্রবাস", "যাত্রা", "বিদেশ", "দশ বছর")),
 
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }

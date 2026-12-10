@@ -888,8 +888,14 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             fileName = workingProject.subtitles.fileName.ifBlank { "Auto_Doc_Captions" },
             preset = targetPreset,
             animation = generated.recommendedSubAnim,
-            lineMode = if (targetPreset.isMultilinePreferred) SubtitleLineMode.MULTILINE else workingProject.subtitles.lineMode,
-            yNorm = 0.78f,
+            lineMode = if (targetPreset == SubtitlePresetStyle.DOC_YELLOW_STROKE) {
+                SubtitleLineMode.MONOLINE
+            } else if (targetPreset.isMultilinePreferred) {
+                SubtitleLineMode.MULTILINE
+            } else {
+                workingProject.subtitles.lineMode
+            },
+            yNorm = if (targetPreset == SubtitlePresetStyle.DOC_YELLOW_STROKE) 0.85f else 0.78f,
             textColorArgb = targetPreset.defaultTextArgb,
             highlightColorArgb = targetPreset.defaultHighlightArgb,
             strokeColorArgb = targetPreset.defaultStrokeArgb,
@@ -908,6 +914,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 showLowerThird = false,
                 showTicker = false,
                 showLiveBadge = false,
+                showProgressBar = true,
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,

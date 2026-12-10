@@ -93,6 +93,7 @@ object OfflineStoryboardEngine {
     private val documentarySignals = listOf(
         "সীমান্ত", "আর্কাইভ", "মরদেহ", "নিহত", "অতর্কিত", "তদন্ত", "বিচার", "ন্যায়বিচার", "রাডার", "সেনাবাহিনী",
         "নৌবাহিনী", "কূটনীতি", "মামলা", "বিজিবি", "মুক্তিযুদ্ধ", "শহীদ", "গোলাগুলি", "রাষ্ট্রীয় মর্যাদা",
+        "থানা", "ভারপ্রাপ্ত", "আতংক", "আতঙ্ক", "রহস্য", "উদঘাটন", "গ্রাম", "ফটক", "পুতুল", "আলামত",
         "documentary", "archive", "border", "investigation", "verdict", "geopolitics", "chronicle", "tragedy"
     )
 
@@ -482,8 +483,13 @@ object OfflineStoryboardEngine {
                 listOf(NewsTransition.ZOOM_CUT, NewsTransition.GLITCH_SCAN, NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT)
             AutoContentStyle.INFORMATIVE ->
                 listOf(NewsTransition.SLIDE_LEFT, NewsTransition.WIPE_BAR, NewsTransition.ZOOM_CUT, NewsTransition.CROSSFADE)
-            AutoContentStyle.DOCUMENTARY ->
-                listOf(NewsTransition.CROSSFADE, NewsTransition.DIP_BLACK, NewsTransition.WIPE_BAR, NewsTransition.SLIDE_RIGHT)
+            AutoContentStyle.DOCUMENTARY -> listOf(
+                NewsTransition.IRIS_CIRCLE,
+                NewsTransition.WIPE_BAR,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.CROSSFADE
+            )
             else -> if (transitionCycle.isNotEmpty()) {
                 transitionCycle
             } else {
@@ -514,11 +520,11 @@ object OfflineStoryboardEngine {
                 MotionCardStyle.DOC_CHRONICLE_CARD
             )
             AutoContentStyle.DOCUMENTARY -> listOf(
+                MotionCardStyle.DOC_EDITORIAL_CLEAN,
                 MotionCardStyle.DOC_CHRONICLE_CARD,
-                MotionCardStyle.LUXURY_GOLD_CARD,
-                MotionCardStyle.TACTICAL_HUD_CARD,
                 MotionCardStyle.EDITORIAL_FRAME,
-                MotionCardStyle.GLASS_PHOTO_CARD
+                MotionCardStyle.LUXURY_GOLD_CARD,
+                MotionCardStyle.TACTICAL_HUD_CARD
             )
             else -> listOf(
                 MotionCardStyle.GLASS_PHOTO_CARD,
@@ -545,7 +551,17 @@ object OfflineStoryboardEngine {
             "BG_COSMOS_NEBULA", "BG_DATA_MATRIX_DARK", "BG_SPACE_ORBIT", "BG_TECH_CIRCUIT",
             "BG_GLASS_NAVY_RAYS", "BG_ML_NEURAL", "BG_MOTION_PRISM_2D", "BG_PARTICLE_STARFIELD_2D"
         )
-        val documentaryBgPool = listOf(
+        val storyDioramaPool = listOf(
+            "BG_STORY_SCHEMATIC_MAP",
+            "BG_STORY_VILLAGE_DUSK",
+            "BG_STORY_VILLAGE_MORNING",
+            "BG_STORY_EVIDENCE_MACRO",
+            "BG_STORY_TRAVEL_ARC",
+            "BG_STORY_CROWD_INQUIRY",
+            "BG_STORY_POLICE_PATROL",
+            "BG_STORY_NIGHT_SEARCHLIGHT"
+        )
+        val documentaryBgPool = storyDioramaPool + listOf(
             "BG_DOC_ARCHIVE_SEPIA",
             "BG_DOC_ARCHIVE_ROYAL",
             "BG_CINEMA_NOIR_SPOTLIGHT",
@@ -662,6 +678,10 @@ object OfflineStoryboardEngine {
             else -> OverlayStyle.RED_PILL
         }
 
+        var lastParentCueText = ""
+        var activeCueStartMs = 0L
+        var activeCueEndMs = 0L
+
         beats.forEachIndexed { idx, beat ->
             val rawDur = (beat.endMs - beat.startMs).coerceAtLeast(1000L)
             val gapBefore = (beat.startMs - timelineCursorMs).coerceAtLeast(0L)
@@ -691,8 +711,15 @@ object OfflineStoryboardEngine {
             val primaryCat = primaryEntry?.category ?: StickerCategory.ALERT_SOCIAL
             val candidateBgs = contextualBgsForCategory(primaryCat, primaryEntry?.sceneBgTheme)
             val lastBg = recentBgs.lastOrNull()
-            val chosenBg = when (resolvedStyle) {
-                AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME, AutoContentStyle.INFORMATIVE ->
+            val storyPreferredBg = if (resolvedStyle == AutoContentStyle.DOCUMENTARY || documentaryMode) {
+                inferDocumentaryDioramaBg(beat.text, beat.parentCueText)
+            } else {
+                null
+            }
+            val chosenBg = when {
+                storyPreferredBg != null && storyPreferredBg != lastBg && storyPreferredBg !in recentBgs ->
+                    storyPreferredBg
+                resolvedStyle == AutoContentStyle.ROASTING_NEWS || resolvedStyle == AutoContentStyle.FUNNY_MEME || resolvedStyle == AutoContentStyle.INFORMATIVE ->
                     bgRotationPool.firstOrNull { it != lastBg && it !in recentBgs }
                         ?: candidateBgs.firstOrNull { it != lastBg && it !in recentBgs }
                         ?: bgRotationPool.filter { it != lastBg }.minByOrNull { bgUsageCounts[it] ?: 0 }
@@ -832,8 +859,89 @@ object OfflineStoryboardEngine {
                 lastCategory = StickerCategory.ALERT_SOCIAL
             }
 
-            // Inject punchy kinetic upper-zone floating TextOverlay callouts on rhythmic beats
-            if (idx % 2 == 0 && overlays.size < 8) {
+            // Editorial documentary staggered headline + fact chips + speaker lower-third overlays
+            if (resolvedStyle == AutoContentStyle.DOCUMENTARY || documentaryMode) {
+                val isNewCue = beat.parentCueText != lastParentCueText
+                if (isNewCue) {
+                    lastParentCueText = beat.parentCueText
+                    activeCueStartMs = beat.startMs
+                    activeCueEndMs = cues.firstOrNull { beat.startMs in it.startMs..it.endMs }?.endMs
+                        ?: (beat.endMs + 1800L)
+
+                    val headlineLabel = extractCalloutBadge(beat.parentCueText, primaryEntry?.bnTitle ?: "প্রতিবেদন")
+                    if (headlineLabel.length >= 2) {
+                        overlays.add(
+                            TextOverlayItem(
+                                text = headlineLabel,
+                                startMs = activeCueStartMs,
+                                endMs = activeCueEndMs,
+                                xNorm = 0.05f,
+                                yNorm = 0.085f,
+                                scale = 0.96f,
+                                style = OverlayStyle.DOC_HEADLINE_OCHRE,
+                                textColorArgb = 0xFFFFFFFFL
+                            )
+                        )
+                    }
+
+                    val speakerAndRole = extractSpeakerAndRole(beat.parentCueText)
+                    if (speakerAndRole != null) {
+                        val speakerText = if (speakerAndRole.second.isNotBlank()) {
+                            "${speakerAndRole.first} | ${speakerAndRole.second}"
+                        } else {
+                            speakerAndRole.first
+                        }
+                        overlays.add(
+                            TextOverlayItem(
+                                text = speakerText,
+                                startMs = (activeCueStartMs + 450L).coerceAtMost(activeCueEndMs - 300L),
+                                endMs = activeCueEndMs,
+                                xNorm = 0.05f,
+                                yNorm = 0.72f,
+                                scale = 0.94f,
+                                style = OverlayStyle.DOC_SPEAKER_CARD,
+                                textColorArgb = 0xFFFFFFFFL
+                            )
+                        )
+                    } else {
+                        val claimQuote = extractQuoteStatement(beat.parentCueText)
+                        if (claimQuote != null) {
+                            overlays.add(
+                                TextOverlayItem(
+                                    text = claimQuote,
+                                    startMs = (activeCueStartMs + 500L).coerceAtMost(activeCueEndMs - 300L),
+                                    endMs = activeCueEndMs,
+                                    xNorm = 0.05f,
+                                    yNorm = 0.72f,
+                                    scale = 0.90f,
+                                    style = OverlayStyle.DOC_QUOTE_CREAM,
+                                    textColorArgb = 0xFF101A19L
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // Staggered warm parchment fact pill on alternating beats
+                if (idx % 2 == 1) {
+                    val chipText = extractCalloutBadge(beat.text, primaryEntry?.bnTitle ?: "")
+                    if (chipText.length >= 2) {
+                        overlays.add(
+                            TextOverlayItem(
+                                text = chipText,
+                                startMs = beat.startMs,
+                                endMs = beat.endMs,
+                                xNorm = 0.05f,
+                                yNorm = 0.165f,
+                                scale = 0.92f,
+                                style = OverlayStyle.DOC_FACT_CHIP,
+                                textColorArgb = 0xFF101A19L
+                            )
+                        )
+                    }
+                }
+            } else if (idx % 2 == 0 && overlays.size < 8) {
+                // Inject punchy kinetic upper-zone floating TextOverlay callouts on rhythmic beats
                 val hookText = extractCalloutBadge(beat.text, primaryEntry?.bnTitle ?: "FOCUS").uppercase()
                 if (hookText.length >= 2) {
                     overlays.add(
@@ -856,19 +964,122 @@ object OfflineStoryboardEngine {
             AutoContentStyle.ROASTING_NEWS -> SubtitlePresetStyle.ROAST_CRIMSON to SubtitleAnimation.GLITCH_FLICKER
             AutoContentStyle.FUNNY_MEME -> SubtitlePresetStyle.MEME_IMPACT to SubtitleAnimation.BOUNCE_WORD
             AutoContentStyle.INFORMATIVE -> SubtitlePresetStyle.KINETIC_NEON to SubtitleAnimation.WORD_HIGHLIGHT
-            AutoContentStyle.DOCUMENTARY -> SubtitlePresetStyle.DOC_WORD_BOX to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.DOCUMENTARY -> SubtitlePresetStyle.DOC_YELLOW_STROKE to SubtitleAnimation.POP_IN
             else -> SubtitlePresetStyle.HIGHLIGHTER_PEN to SubtitleAnimation.POP_IN
+        }
+
+        val finalCues = if (resolvedStyle == AutoContentStyle.DOCUMENTARY || documentaryMode) {
+            subdivideCuesForDynamicCaptions(cues)
+        } else {
+            cues
         }
 
         return GeneratedStoryboardResult(
             sceneClips = clips,
             stickers = stickers,
-            cues = cues,
+            cues = finalCues,
             textOverlays = overlays,
             detectedStyle = resolvedStyle,
             recommendedSubPreset = subPreset,
             recommendedSubAnim = subAnim
         )
+    }
+
+    private fun subdivideCuesForDynamicCaptions(cues: List<SubtitleCue>): List<SubtitleCue> {
+        val out = mutableListOf<SubtitleCue>()
+        for (cue in cues) {
+            val words = cue.text.replace('\n', ' ').trim()
+                .split(Regex("""\s+"""))
+                .filter { it.isNotBlank() }
+            if (words.size <= 2) {
+                out.add(cue.copy(index = out.size + 1))
+                continue
+            }
+            val totalChars = words.sumOf { it.length.coerceAtLeast(1) }.toDouble()
+            val dur = (cue.endMs - cue.startMs).coerceAtLeast(words.size * 180L)
+            var charCursor = 0L
+            val wordTimed = words.map { w ->
+                val sMs = cue.startMs + ((dur * charCursor) / totalChars).toLong()
+                charCursor += w.length.coerceAtLeast(1)
+                val eMs = cue.startMs + ((dur * charCursor) / totalChars).toLong()
+                Triple(w, sMs, eMs)
+            }
+            var i = 0
+            while (i < wordTimed.size) {
+                val a = wordTimed[i]
+                val b = wordTimed.getOrNull(i + 1)
+                if (b != null && (a.first.length + b.first.length) <= 12) {
+                    out.add(
+                        SubtitleCue(
+                            index = out.size + 1,
+                            startMs = a.second,
+                            endMs = b.third.coerceAtLeast(a.second + 160L),
+                            text = "${a.first} ${b.first}"
+                        )
+                    )
+                    i += 2
+                } else {
+                    out.add(
+                        SubtitleCue(
+                            index = out.size + 1,
+                            startMs = a.second,
+                            endMs = a.third.coerceAtLeast(a.second + 160L),
+                            text = a.first
+                        )
+                    )
+                    i += 1
+                }
+            }
+        }
+        return out
+    }
+
+    private fun inferDocumentaryDioramaBg(beatText: String, parentText: String): String {
+        val combined = "$beatText $parentText".lowercase()
+        return when {
+            listOf("থানা", "পুলিশ", "ভারপ্রাপ্ত", "ঘটনাস্থলে", "গ্রেপ্তার", "টহল", "police", "patrol", "station").any { combined.contains(it) } ->
+                "BG_STORY_POLICE_PATROL"
+            listOf("পুতুল", "খড়", "বেলকাঁটা", "কাফন", "ময়দা", "আটা", "লাল রং", "গোলাপ জল", "আগরবাতি", "আলামত", "doll", "evidence").any { combined.contains(it) } ->
+                "BG_STORY_EVIDENCE_MACRO"
+            listOf("প্রবাস", "সৌদি", "বিদেশ", "দশ বছর", "যাত্রা", "বিমান", "abroad", "saudi", "migration").any { combined.contains(it) } ->
+                "BG_STORY_TRAVEL_ARC"
+            listOf("মানচিত্র", "ম্যাপ", "উপজেলা", "জেলা", "সীমান্ত", "গাজীপুর", "শ্রীপুর", "বান্দরবান", "রুমা", "map", "district", "border").any { combined.contains(it) } ->
+                "BG_STORY_SCHEMATIC_MAP"
+            listOf("বাসিন্দা", "নাগরিক", "ফোরাম", "জনতা", "উদঘাটন", "প্রতিবাদ", "crowd", "forum", "resident").any { combined.contains(it) } ->
+                "BG_STORY_CROWD_INQUIRY"
+            listOf("খতিয়ে", "জড়িত", "পেছনে কারা", "তদন্ত", "অনুসন্ধান", "রহস্যজনক", "searchlight", "investigat").any { combined.contains(it) } ->
+                "BG_STORY_NIGHT_SEARCHLIGHT"
+            listOf("সকাল", "সকালে", "রোববার", "ভোর", "নামক", "নামের", "morning", "sunrise", "witness").any { combined.contains(it) } ->
+                "BG_STORY_VILLAGE_MORNING"
+            else -> "BG_STORY_VILLAGE_DUSK"
+        }
+    }
+
+    private fun extractSpeakerAndRole(sentence: String): Pair<String, String>? {
+        val verbs = listOf("জানিয়েছেন", "জানিয়েছেন", "বলেছেন", "জানান", "উল্লেখ করে", "দাবি করেছেন", "দাবি জানিয়েছেন")
+        val verbIdx = verbs.mapNotNull { v ->
+            val idx = sentence.indexOf(v)
+            if (idx > 4) idx else null
+        }.minOrNull() ?: return null
+
+        val prefix = sentence.substring(0, verbIdx).trim()
+        val words = prefix.split(Regex("""\s+""")).filter { it.isNotBlank() }
+        if (words.size < 2) return null
+
+        val filtered = words.dropLastWhile { it in setOf("তিনি", "ওই", "ব্যক্তি", "ঘটনাটিকে", "ভীতিকর", "নিয়ে") }
+        if (filtered.size < 2) return null
+
+        val name = filtered.takeLast(2).joinToString(" ").trim(',', '।', ' ')
+        if (name.length < 4) return null
+        val roleWords = filtered.dropLast(2).takeLast(5).joinToString(" ").trim(',', '।', ' ')
+        return name to roleWords
+    }
+
+    private fun extractQuoteStatement(sentence: String): String? {
+        val markers = listOf("জানিয়েছেন", "জানিয়েছেন", "বলেছেন", "দেখেন")
+        val found = markers.firstOrNull { sentence.contains(it) } ?: return null
+        val tail = sentence.substringAfter(found).trim(',', ' ', '।', ':')
+        return if (tail.length >= 10) tail.take(48) else null
     }
 
     private fun styleSubtextTag(style: AutoContentStyle, category: StickerCategory): String = when (style) {
@@ -890,7 +1101,8 @@ object OfflineStoryboardEngine {
             contentStyle == AutoContentStyle.ROASTING_NEWS && idx % 2 == 0 -> MotionCardStyle.ROAST_MEME_CARD
             contentStyle == AutoContentStyle.FUNNY_MEME && idx % 2 == 0 -> MotionCardStyle.COMIC_POP_CARD
             contentStyle == AutoContentStyle.INFORMATIVE && idx % 2 == 0 -> MotionCardStyle.CYBER_KINETIC_CARD
-            contentStyle == AutoContentStyle.DOCUMENTARY && idx % 2 == 0 -> MotionCardStyle.DOC_CHRONICLE_CARD
+            contentStyle == AutoContentStyle.DOCUMENTARY && idx % 2 == 0 -> MotionCardStyle.DOC_EDITORIAL_CLEAN
+            contentStyle == AutoContentStyle.DOCUMENTARY -> MotionCardStyle.DOC_CHRONICLE_CARD
             category == StickerCategory.MILITARY_BORDER || category == StickerCategory.FORCES_DEFENSE || category == StickerCategory.WAR_FIGHT ->
                 MotionCardStyle.TACTICAL_HUD_CARD
             category == StickerCategory.CRIME_CONFLICT || category == StickerCategory.ALERT_SOCIAL || category == StickerCategory.GOV_CARD ->
@@ -949,7 +1161,8 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.ROCKET_ORBIT_LOOP,
             AnimatedStickerKind.SPOTLIGHT_STAGE_BEAM,
             AnimatedStickerKind.CINEMA_CLAPPER_SLATE,
-            AnimatedStickerKind.GOLD_CROWN_VIP -> AutoSfxKind.IMPACT_BOOM
+            AnimatedStickerKind.GOLD_CROWN_VIP,
+            AnimatedStickerKind.STARBURST_CALLOUT -> AutoSfxKind.IMPACT_BOOM
 
             AnimatedStickerKind.GRID_MATRIX_COUNTER,
             AnimatedStickerKind.STEP_NUMBER_BADGE,
@@ -968,7 +1181,8 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.WAVE_EQUALIZER_3D,
             AnimatedStickerKind.DNA_HELIX_SCIENCE,
             AnimatedStickerKind.TIMELINE_MILESTONE_ARC,
-            AnimatedStickerKind.WEATHER_RADAR_DOPPLER -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.WEATHER_RADAR_DOPPLER,
+            AnimatedStickerKind.EVIDENCE_POINTER_SCENE -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
             AnimatedStickerKind.SERVER_RACK_STREAM,
@@ -989,7 +1203,8 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.CYBER_LOCK_VAULT,
             AnimatedStickerKind.CRYPTO_DIAMOND_GEM,
             AnimatedStickerKind.MEDAL_RIBBON_HONOR,
-            AnimatedStickerKind.AUDIO_VINYL_SPIN -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.AUDIO_VINYL_SPIN,
+            AnimatedStickerKind.MIGRATION_TRAVEL_ARC -> AutoSfxKind.TECH_CHIME
 
             AnimatedStickerKind.BREAKING_SIREN,
             AnimatedStickerKind.FIGHT_CLASH,

@@ -82,12 +82,63 @@ object MotionCardRenderer {
         val enterSlideY = (1f - enterP) * minDim * 0.045f
 
         val baseScale = item.scale.coerceIn(0.6f, 1.85f)
-        val cardW = (minDim * 0.62f * baseScale).coerceIn(minDim * 0.36f, w * 0.86f)
-        val cardH = (cardW * 0.82f).coerceIn(minDim * 0.30f, h * 0.56f)
-
         val floatY = sin(t * 2.7f) * minDim * 0.010f
         val cx = w * item.xNorm.coerceIn(0.18f, 0.82f)
         val cy = h * item.yNorm.coerceIn(0.18f, 0.72f) + enterSlideY + floatY
+
+        if (item.motionCardStyle == MotionCardStyle.DOC_EDITORIAL_CLEAN) {
+            val visualSize = (minDim * 0.30f * baseScale).coerceIn(minDim * 0.20f, minDim * 0.44f)
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+            // Soft subtle backdrop aura so vector reads crisply without hiding the full-frame diorama
+            fillPaint.color = Color.argb((animAlpha * 0.28f).toInt(), 16, 26, 25)
+            canvas.drawCircle(cx, cy, visualSize * 0.62f, fillPaint)
+            strokePaint.color = Color.argb((animAlpha * 0.38f).toInt(), 232, 165, 72)
+            strokePaint.strokeWidth = (minDim * 0.004f).coerceAtLeast(1.8f)
+            canvas.drawCircle(cx, cy, visualSize * 0.62f, strokePaint)
+
+            drawInnerVisual(cx, cy, visualSize * 0.90f, localMs, animAlpha)
+
+            val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+            if (footerText.isNotBlank()) {
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.032f).coerceIn(11f, 34f)
+                val maxW = w * 0.68f
+                val m = textPaint.measureText(footerText)
+                if (m > maxW && m > 1f) textPaint.textSize *= (maxW / m)
+                val padH = textPaint.textSize * 0.68f
+                val padV = textPaint.textSize * 0.32f
+                val pillW = textPaint.measureText(footerText) + padH * 2f
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.62f).coerceAtMost(h * 0.72f)
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.92f).toInt(), 16, 26, 25)
+                canvas.drawRoundRect(rectF, pillH * 0.22f, pillH * 0.22f, fillPaint)
+                fillPaint.color = Color.argb(animAlpha, 232, 165, 72)
+                canvas.drawRect(rectF.left, rectF.top, rectF.left + (minDim * 0.012f).coerceAtLeast(4f), rectF.bottom, fillPaint)
+                textPaint.color = Color.argb(animAlpha, 241, 236, 224)
+                canvas.drawText(footerText, cx + minDim * 0.004f, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
+            if (item.isNegated) {
+                val rx = (cx + visualSize * 0.44f).coerceAtMost(w - minDim * 0.07f)
+                val ry = (cy - visualSize * 0.44f).coerceAtLeast(minDim * 0.07f)
+                val badgeR = (visualSize * 0.18f).coerceIn(12f, minDim * 0.065f)
+                fillPaint.color = Color.argb(animAlpha, 179, 38, 30)
+                canvas.drawCircle(rx, ry, badgeR, fillPaint)
+                strokePaint.color = Color.argb(animAlpha, 255, 255, 255)
+                strokePaint.strokeWidth = (badgeR * 0.24f).coerceAtLeast(2f)
+                val arm = badgeR * 0.45f
+                canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+                canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+            }
+            canvas.restore()
+            return
+        }
+
+        val cardW = (minDim * 0.62f * baseScale).coerceIn(minDim * 0.36f, w * 0.86f)
+        val cardH = (cardW * 0.82f).coerceIn(minDim * 0.30f, h * 0.56f)
 
         canvas.save()
         canvas.scale(animScale, animScale, cx, cy)

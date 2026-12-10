@@ -656,6 +656,27 @@ private fun SubtitlePresetCard(
                             Text("ROAST", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
                     }
+                    SubtitlePresetStyle.DOC_YELLOW_STROKE -> {
+                        Box {
+                            Text(
+                                "Story",
+                                style = TextStyle(
+                                    color = Color(preset.defaultStrokeArgb),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 15.sp,
+                                    drawStyle = Stroke(width = 5.5f, join = StrokeJoin.Round)
+                                )
+                            )
+                            Text(
+                                "Story",
+                                style = TextStyle(
+                                    color = Color(preset.defaultTextArgb),
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 15.sp
+                                )
+                            )
+                        }
+                    }
                 }
             }
         }

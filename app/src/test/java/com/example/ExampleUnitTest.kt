@@ -15,6 +15,7 @@ import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
 import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
+import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
@@ -608,5 +609,79 @@ class ExampleUnitTest {
         assertFalse(defaultProj.showProgressBar)
         val enabledProj = defaultProj.copy(showProgressBar = true)
         assertTrue(enabledProj.showProgressBar)
+    }
+
+    @Test
+    fun documentary_diorama_story_scenes_and_editorial_overlays() {
+        assertTrue(NewsTransition.IRIS_CIRCLE in NewsTransition.entries)
+        assertTrue(SubtitlePresetStyle.DOC_YELLOW_STROKE in SubtitlePresetStyle.entries)
+        assertTrue(MotionCardStyle.DOC_EDITORIAL_CLEAN in MotionCardStyle.entries)
+        assertTrue(OverlayStyle.DOC_HEADLINE_OCHRE in OverlayStyle.entries)
+        assertTrue(OverlayStyle.DOC_SPEAKER_CARD in OverlayStyle.entries)
+
+        val bgIds = StickerCatalogRegistry.allEntries
+            .filter { it.category == StickerCategory.BACKGROUNDS }
+            .map { it.sceneBgTheme }
+            .toSet()
+        listOf(
+            "BG_STORY_SCHEMATIC_MAP",
+            "BG_STORY_VILLAGE_DUSK",
+            "BG_STORY_VILLAGE_MORNING",
+            "BG_STORY_EVIDENCE_MACRO",
+            "BG_STORY_TRAVEL_ARC",
+            "BG_STORY_CROWD_INQUIRY",
+            "BG_STORY_POLICE_PATROL",
+            "BG_STORY_NIGHT_SEARCHLIGHT"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in catalog", expectedBg in bgIds)
+        }
+
+        val storyChecks = listOf(
+            "গ্রামে আতংক ও ভীতিকর সতর্কতা" to AnimatedStickerKind.STARBURST_CALLOUT,
+            "খড়ের পুতুল বেলকাঁটা কাফন ও লাল রং আলামত" to AnimatedStickerKind.EVIDENCE_POINTER_SCENE,
+            "সচেতন নাগরিক ফোরামের বাসিন্দা ও প্রত্যক্ষদর্শী" to AnimatedStickerKind.TALKING_CITIZEN_FIG,
+            "সৌদি প্রবাস থেকে দশ বছর পর বিদেশ যাত্রা" to AnimatedStickerKind.MIGRATION_TRAVEL_ARC
+        )
+        storyChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val sripurScript = """
+            00:00 - 00:08 গাজীপুরের শ্রীপুরে এক বিএনপি সমর্থকের বাড়ির ফটকের সামনে খড়ের পুতুল ও বেলকাঁটা রেখে যাওয়ার ঘটনায় গ্রামে আতংক ছড়িয়ে পড়েছে।
+            00:08 - 00:16 রোববার সকালে মাওনা ইউনিয়নের শিরিশগুড়ি গ্রামে আলী হোসেন নামের ওই ব্যক্তির বাড়ির সামনে এই ঘটনা ঘটে বলে তিনি জানিয়েছেন।
+            00:16 - 00:25 সকালে গেট খুলে তিনি দেখেন আটা বা ময়দার গোল বৃত্তের ভেতর খড়ের পুতুলকে কাফনের কাপড় পরিয়ে বুকে পনেরো থেকে কুড়িটি বেলকাঁটা গেঁথে রাখা হয়েছে।
+            00:34 - 00:44 দীর্ঘদিন সৌদি প্রবাসে থাকার পর প্রায় দশ বছর ধরে বাড়িতে থাকা আলী হোসেন জানিয়েছেন কারও সঙ্গে তাঁর শত্রুতা নেই।
+            00:45 - 00:53 স্থানীয় বাসিন্দা ও সচেতন নাগরিক ফোরামের সাধারণ সম্পাদক খোরশেদ আলম ঘটনাটিকে ভীতিকর উল্লেখ করে রহস্য উদঘাটনের দাবি জানিয়েছেন।
+            00:53 - 01:02 শ্রীপুর থানার ভারপ্রাপ্ত কর্মকর্তা মাজহারুল ইসলাম জানিয়েছেন খবর পেয়ে ঘটনাস্থলে পুলিশ পাঠানো হচ্ছে এবং তদন্তের পর বিষয়টি জানা যাবে।
+            01:02 - 01:09 এ ধরনের রহস্যজনক ও ভীতিকর কর্মকাণ্ডের পেছনে কারা জড়িত তা খতিয়ে দেখা জরুরি হয়ে উঠেছে।
+        """.trimIndent()
+
+        val cues = OfflineStoryboardEngine.parseScriptToTimedCues(sripurScript)
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.IRIS_CIRCLE, NewsTransition.WIPE_BAR),
+            documentaryMode = true,
+            contentStyle = AutoContentStyle.DOCUMENTARY
+        )
+
+        assertEquals(AutoContentStyle.DOCUMENTARY, board.detectedStyle)
+        assertEquals(SubtitlePresetStyle.DOC_YELLOW_STROKE, board.recommendedSubPreset)
+
+        // Diorama full-screen scenes chosen contextually across the story
+        val storyThemesUsed = board.sceneClips.map { it.sceneThemeId }.toSet()
+        assertTrue("Expected multiple BG_STORY_* dioramas, got $storyThemesUsed", storyThemesUsed.any { it.startsWith("BG_STORY_") })
+        assertEquals(0, board.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId })
+        assertEquals(0, board.sceneClips.zipWithNext().count { (a, b) -> a.transitionOut == b.transitionOut })
+
+        // Editorial top headline, cream fact chips, and crimson speaker cards generated automatically
+        assertTrue(board.textOverlays.any { it.style == OverlayStyle.DOC_HEADLINE_OCHRE })
+        assertTrue(board.textOverlays.any { it.style == OverlayStyle.DOC_FACT_CHIP })
+        assertTrue(board.textOverlays.any { it.style == OverlayStyle.DOC_SPEAKER_CARD })
+        assertTrue(board.textOverlays.any { it.style == OverlayStyle.DOC_SPEAKER_CARD && it.text.contains("খোরশেদ আলম") })
+        assertTrue(board.textOverlays.any { it.style == OverlayStyle.DOC_SPEAKER_CARD && it.text.contains("মাজহারুল ইসলাম") })
+
+        // Captions chunked into crisp short cues for dynamic pop-in readability
+        assertTrue("Expected dynamic short caption cues > original cue count", board.cues.size > cues.size)
     }
 }

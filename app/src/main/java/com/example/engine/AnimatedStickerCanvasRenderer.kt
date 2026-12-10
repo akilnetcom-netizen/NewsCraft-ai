@@ -467,7 +467,11 @@ object AnimatedStickerCanvasRenderer {
             AnimatedStickerKind.MEDAL_RIBBON_HONOR,
             AnimatedStickerKind.WEATHER_RADAR_DOPPLER,
             AnimatedStickerKind.CRYPTO_DIAMOND_GEM,
-            AnimatedStickerKind.TIMELINE_MILESTONE_ARC -> AnimatedStickerPremiumShapes.drawPremium(
+            AnimatedStickerKind.TIMELINE_MILESTONE_ARC,
+            AnimatedStickerKind.STARBURST_CALLOUT,
+            AnimatedStickerKind.EVIDENCE_POINTER_SCENE,
+            AnimatedStickerKind.TALKING_CITIZEN_FIG,
+            AnimatedStickerKind.MIGRATION_TRAVEL_ARC -> AnimatedStickerPremiumShapes.drawPremium(
                 c = canvas,
                 kind = kind,
                 r = r,

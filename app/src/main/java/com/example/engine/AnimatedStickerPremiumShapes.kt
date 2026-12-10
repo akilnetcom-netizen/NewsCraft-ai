@@ -54,6 +54,10 @@ object AnimatedStickerPremiumShapes {
             AnimatedStickerKind.WEATHER_RADAR_DOPPLER -> drawDopplerRadar(c, r, t, alpha)
             AnimatedStickerKind.CRYPTO_DIAMOND_GEM -> drawDiamondGem(c, r, t, alpha)
             AnimatedStickerKind.TIMELINE_MILESTONE_ARC -> drawTimelineArc(c, r, t, alpha, labelText, typeface)
+            AnimatedStickerKind.STARBURST_CALLOUT -> drawStarburstCallout(c, r, t, alpha, labelText, typeface)
+            AnimatedStickerKind.EVIDENCE_POINTER_SCENE -> drawEvidencePointerScene(c, r, t, alpha)
+            AnimatedStickerKind.TALKING_CITIZEN_FIG -> drawTalkingCitizenFig(c, r, t, alpha)
+            AnimatedStickerKind.MIGRATION_TRAVEL_ARC -> drawMigrationTravelArc(c, r, t, alpha)
             else -> Unit
         }
     }
@@ -426,6 +430,148 @@ object AnimatedStickerPremiumShapes {
             textPaint.textSize = r * 0.24f
             c.drawText(labelText.take(14), 0f, r * 0.48f, textPaint)
         }
+    }
+
+    private fun drawStarburstCallout(
+        c: Canvas,
+        r: Float,
+        t: Float,
+        alpha: Int,
+        labelText: String,
+        typeface: Typeface?
+    ) {
+        val scale = 0.94f + 0.06f * abs(sin(t * 4.5f))
+        c.save()
+        c.rotate(-6f)
+        c.scale(scale, scale)
+
+        // 18-point jagged editorial starburst in Ochre #E8A548 with dark ink outline
+        val points = 18
+        path.reset()
+        for (i in 0 until points * 2) {
+            val rad = if (i % 2 == 0) r * 0.88f else r * 0.62f
+            val ang = -PI / 2 + i * (PI / points)
+            val px = (cos(ang) * rad).toFloat()
+            val py = (sin(ang) * rad * 0.86f).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+
+        fillPaint.color = Color.argb(alpha, 232, 165, 72)
+        c.drawPath(path, fillPaint)
+        strokePaint.color = Color.argb(alpha, 16, 26, 25)
+        strokePaint.strokeWidth = r * 0.055f
+        c.drawPath(path, strokePaint)
+
+        val display = labelText.ifBlank { "আতংক" }.take(14)
+        textPaint.typeface = typeface ?: Typeface.DEFAULT_BOLD
+        textPaint.color = Color.argb(alpha, 16, 26, 25)
+        textPaint.textSize = (r * 0.32f).coerceAtLeast(10f)
+        val measured = textPaint.measureText(display)
+        if (measured > r * 1.15f && measured > 1f) {
+            textPaint.textSize *= ((r * 1.15f) / measured)
+        }
+        c.drawText(display, 0f, textPaint.textSize * 0.34f, textPaint)
+        c.restore()
+    }
+
+    private fun drawEvidencePointerScene(c: Canvas, r: Float, t: Float, alpha: Int) {
+        // Outer cream parchment ring + earthy charcoal center
+        rectF.set(-r * 0.82f, -r * 0.58f, r * 0.82f, r * 0.58f)
+        fillPaint.color = Color.argb(alpha, 241, 236, 224)
+        c.drawOval(rectF, fillPaint)
+        rectF.set(-r * 0.72f, -r * 0.50f, r * 0.72f, r * 0.50f)
+        fillPaint.color = Color.argb(alpha, 43, 36, 27)
+        c.drawOval(rectF, fillPaint)
+
+        // Crimson evidence specks
+        val dots = floatArrayOf(-0.42f, -0.22f, 0.36f, -0.26f, -0.32f, 0.28f, 0.40f, 0.24f)
+        for (i in dots.indices step 2) {
+            fillPaint.color = Color.argb((alpha * 0.86f).toInt(), 179, 38, 30)
+            c.drawCircle(r * dots[i], r * dots[i + 1], r * 0.065f, fillPaint)
+        }
+
+        // Wrapped object & thorn pins
+        rectF.set(-r * 0.42f, -r * 0.20f, r * 0.42f, r * 0.20f)
+        fillPaint.color = Color.argb(alpha, 247, 243, 234)
+        c.drawRoundRect(rectF, r * 0.14f, r * 0.14f, fillPaint)
+        fillPaint.color = Color.argb((alpha * 0.85f).toInt(), 179, 38, 30)
+        c.drawCircle(-r * 0.08f, 0f, r * 0.13f, fillPaint)
+
+        strokePaint.color = Color.argb(alpha, 216, 198, 144)
+        strokePaint.strokeWidth = r * 0.045f
+        for (pIdx in -2..2) {
+            val px = pIdx * r * 0.14f
+            val bob = sin(t * 4f + pIdx) * r * 0.02f
+            c.drawLine(px, -r * 0.05f + bob, px + r * 0.05f, -r * 0.26f + bob, strokePaint)
+        }
+
+        // Golden pointer line to upper-right label dot
+        strokePaint.color = Color.argb(alpha, 232, 165, 72)
+        strokePaint.strokeWidth = r * 0.045f
+        c.drawLine(0f, -r * 0.18f, r * 0.56f, -r * 0.68f, strokePaint)
+        fillPaint.color = Color.argb(alpha, 232, 165, 72)
+        c.drawCircle(0f, -r * 0.18f, r * 0.07f, fillPaint)
+    }
+
+    private fun drawTalkingCitizenFig(c: Canvas, r: Float, t: Float, alpha: Int) {
+        val bobY = sin(t * 2.8f) * r * 0.04f
+        c.save()
+        c.translate(0f, bobY)
+
+        fillPaint.color = Color.argb(alpha, 16, 32, 29)
+        // Torso
+        path.reset()
+        path.moveTo(-r * 0.36f, -r * 0.06f)
+        path.quadTo(0f, -r * 0.20f, r * 0.36f, -r * 0.06f)
+        path.lineTo(r * 0.44f, r * 0.72f)
+        path.lineTo(-r * 0.44f, r * 0.72f)
+        path.close()
+        c.drawPath(path, fillPaint)
+        c.drawCircle(0f, -r * 0.40f, r * 0.26f, fillPaint)
+
+        strokePaint.color = Color.argb(alpha, 111, 179, 165)
+        strokePaint.strokeWidth = r * 0.04f
+        c.drawPath(path, strokePaint)
+        c.drawCircle(0f, -r * 0.40f, r * 0.26f, strokePaint)
+
+        // Eyes & animated talking mouth
+        fillPaint.color = Color.argb(alpha, 241, 236, 224)
+        c.drawCircle(-r * 0.09f, -r * 0.46f, r * 0.036f, fillPaint)
+        c.drawCircle(r * 0.09f, -r * 0.46f, r * 0.036f, fillPaint)
+        val mouthH = r * (0.035f + 0.045f * abs(sin(t * 9.5f)))
+        rectF.set(-r * 0.07f, -r * 0.34f - mouthH * 0.5f, r * 0.07f, -r * 0.34f + mouthH * 0.5f)
+        c.drawRoundRect(rectF, mouthH * 0.4f, mouthH * 0.4f, fillPaint)
+
+        c.restore()
+    }
+
+    private fun drawMigrationTravelArc(c: Canvas, r: Float, t: Float, alpha: Int) {
+        // Curved travel route from left golden node to right parchment home node
+        path.reset()
+        path.moveTo(-r * 0.66f, r * 0.22f)
+        path.quadTo(0f, -r * 0.68f, r * 0.66f, r * 0.22f)
+
+        strokePaint.color = Color.argb((alpha * 0.30f).toInt(), 241, 236, 224)
+        strokePaint.strokeWidth = r * 0.06f
+        c.drawPath(path, strokePaint)
+
+        // Sweeping progress dot along quadratic arc
+        val u = (t * 0.6f) % 1f
+        val oneMinusU = 1f - u
+        val dotX = oneMinusU * oneMinusU * (-r * 0.66f) + 2f * oneMinusU * u * 0f + u * u * (r * 0.66f)
+        val dotY = oneMinusU * oneMinusU * (r * 0.22f) + 2f * oneMinusU * u * (-r * 0.68f) + u * u * (r * 0.22f)
+
+        strokePaint.color = Color.argb(alpha, 232, 165, 72)
+        c.drawPath(path, strokePaint)
+
+        fillPaint.color = Color.argb(alpha, 232, 165, 72)
+        c.drawCircle(-r * 0.66f, r * 0.22f, r * 0.14f, fillPaint)
+        fillPaint.color = Color.argb(alpha, 241, 236, 224)
+        c.drawCircle(r * 0.66f, r * 0.22f, r * 0.14f, fillPaint)
+
+        fillPaint.color = Color.argb(alpha, 255, 225, 77)
+        c.drawCircle(dotX, dotY, r * 0.11f, fillPaint)
     }
 
     private fun applyAlpha(argb: Int, alpha: Int): Int {

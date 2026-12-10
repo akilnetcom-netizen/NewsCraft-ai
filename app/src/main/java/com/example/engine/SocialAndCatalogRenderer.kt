@@ -53,6 +53,9 @@ object SocialAndCatalogRenderer {
         alpha: Int
     ): Boolean {
         if (!themeId.startsWith("BG_")) return false
+        if (DocumentaryDioramaRenderer.drawStoryDiorama(canvas, w, h, themeId, progress, localMs, alpha)) {
+            return true
+        }
         val t = localMs / 1000f
         val minDim = minOf(w, h).toFloat()
 
