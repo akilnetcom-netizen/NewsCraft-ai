@@ -114,6 +114,7 @@ fun SubtitleToolPanel(
     subtitles: SubtitleStyleConfig,
     onUploadSrt: () -> Unit,
     onLoadSampleSrt: () -> Unit,
+    onLoadSampleJson: () -> Unit = {},
     onClearSubtitles: () -> Unit,
     onSeekToCue: (Long) -> Unit,
     onSelectPreset: (SubtitlePresetStyle) -> Unit,
@@ -157,7 +158,7 @@ fun SubtitleToolPanel(
                         Spacer(Modifier.width(6.dp))
                         Column {
                             Text(
-                                text = if (subtitles.cues.isEmpty()) "SRT Subtitles / Captions" else subtitles.fileName,
+                                text = if (subtitles.cues.isEmpty()) "SRT / JSON Timed Captions" else subtitles.fileName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = TextPrimary,
                                 maxLines = 1,
@@ -165,7 +166,7 @@ fun SubtitleToolPanel(
                             )
                             Text(
                                 text = if (subtitles.cues.isEmpty()) {
-                                    "Upload .srt file for styled Bengali/English captions"
+                                    "Upload .srt or .json file for styled Bengali/English captions & auto footage"
                                 } else {
                                     "${subtitles.cues.size} cues active • ${subtitles.preset.label}"
                                 },
@@ -179,7 +180,7 @@ fun SubtitleToolPanel(
                         IconButton(onClick = onClearSubtitles, modifier = Modifier.size(32.dp)) {
                             Icon(
                                 Icons.Default.Delete,
-                                contentDescription = "Clear SRT",
+                                contentDescription = "Clear SRT/JSON",
                                 tint = NewsCrimson,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -207,18 +208,18 @@ fun SubtitleToolPanel(
                     ) {
                         Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (subtitles.cues.isEmpty()) "Upload .SRT File" else "Replace .SRT", maxLines = 1)
+                        Text(if (subtitles.cues.isEmpty()) "Upload .SRT / .JSON" else "Replace File", maxLines = 1)
                     }
                     if (subtitles.cues.isEmpty()) {
                         OutlinedButton(
-                            onClick = onLoadSampleSrt,
+                            onClick = onLoadSampleJson,
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.6f)),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("load_sample_srt_button")
                         ) {
-                            Text("Sample বাংলা SRT", color = BroadcastCyan, maxLines = 1)
+                            Text("Sample .JSON", color = BroadcastCyan, maxLines = 1)
                         }
                     } else {
                         OutlinedButton(

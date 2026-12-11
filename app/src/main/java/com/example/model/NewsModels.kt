@@ -110,6 +110,7 @@ enum class AutoContentStyle(val label: String, val bnLabel: String) {
     AUTO_DETECT("Auto Detect", "অটো ডিটেক্ট"),
     DOCUMENTARY("Documentary", "ডকুমেন্টারি"),
     INFORMATIVE("Informative", "তথ্যবহুল"),
+    SOCIAL_LIFESTYLE("Society & Basic Needs", "পেশা খাদ্য বস্ত্র আবাস"),
     FUNNY_MEME("Funny / Meme", "ফানি ও মিম"),
     ROASTING_NEWS("Roasting News", "রোস্টিং নিউজ"),
     BREAKING_NEWS("Breaking News", "ব্রেকিং নিউজ")
@@ -517,6 +518,24 @@ enum class AnimatedStickerKind(
     TALKING_CITIZEN_FIG("Talking Witness Figure", "প্রত্যক্ষদর্শী ও নাগরিক", StickerCategory.PEOPLE_NEWS, StickerMotion.FLOAT, listOf("witness", "resident", "citizen", "villager", "প্রত্যক্ষদর্শী", "বাসিন্দা", "সমর্থক", "ফোরাম", "সম্পাদক", "গ্রামের", "সৌদি")),
     MIGRATION_TRAVEL_ARC("Travel & Migration Arc", "প্রবাস ও যাত্রা রুট", StickerCategory.TIME_EVENT, StickerMotion.GLIDE_RISE, listOf("travel arc", "migration", "abroad", "decade", "প্রবাস", "সৌদি প্রবাস", "যাত্রা", "বিদেশ", "দশ বছর")),
 
+    // Profession, Food, Letter, Clothing, Housing & Roasting Stage Primitives (6 new primitives)
+    WORK_TOOLS_PROFESSION("Profession & Work", "পেশা ও কর্মক্ষেত্র", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("profession", "occupation", "career", "workplace", "freelance", "artisan", "পেশা", "কর্ম", "কর্মসংস্থান", "কর্মজীবী", "পেশাজীবী", "শ্রম", "ফ্রিল্যান্সিং", "দক্ষতা", "কারিগর", "অফিস কর্ম")),
+    FOOD_BASKET_RICE("Food & Ration Basket", "খাদ্য, চাল ও বাজার", StickerCategory.TECH_MONEY, StickerMotion.BOUNCE, listOf("food", "ration", "grain", "wheat", "grocery", "nutrition", "khaddo", "খাদ্য", "চাল", "ডাল", "আটা", "রেশন", "খাদ্যদ্রব্য", "পুষ্টি", "শস্য", "খাদ্য নিরাপত্তা", "বাজারদর")),
+    LETTER_NEWSPAPER_SEAL("Letter & Official Mail", "পত্র, চিঠি ও দলিল", StickerCategory.GOV_CARD, StickerMotion.FLOAT, listOf("letter", "envelope", "mail", "petition", "gazette", "postal", "document", "পত্র", "চিঠি", "খাম", "আবেদনপত্র", "দরখাস্ত", "দলিল", "অভিযোগপত্র", "স্মারকলিপি", "নিয়োগপত্র", "ডাক")),
+    CLOTHING_TEXTILE_GARMENT("Clothing & Textiles", "বস্ত্র, পোশাক ও তাঁত", StickerCategory.BUSINESS_CORP, StickerMotion.PULSE, listOf("clothing", "garment", "textile", "apparel", "loom", "fabric", "dress", "বস্ত্র", "পোশাক", "কাপড়", "তাঁত", "শাড়ি", "পাঞ্জাবি", "বস্ত্রশিল্প", "শীতবস্ত্র", "টেক্সটাইল")),
+    HOUSING_HOME_BLUEPRINT("Housing & Shelter", "আবাসস্থান ও গৃহায়ণ", StickerCategory.HOUSE_NATURE, StickerMotion.GLIDE_RISE, listOf("housing", "shelter", "residence", "home", "apartment", "rent", "dwelling", "আবাসস্থান", "বাসস্থান", "গৃহায়ণ", "আশ্রয়", "আশ্রয়ণ", "বাড়িভাড়া", "বসতবাড়ি", "বাসগৃহ", "আবাসন")),
+    ROAST_MIC_SPOTLIGHT("Roast Stage Spotlight", "রোস্টিং স্টেজ ও স্যাটায়ার", StickerCategory.CARTOON_SPOOKY, StickerMotion.SHAKE, listOf("roast stage", "roasting style", "satire mic", "standup roast", "burn alert", "রোস্টিং স্টাইল", "রোস্ট স্টেজ", "ব্যঙ্গ মঞ্চ", "কড়া রোস্ট", "ট্রল", "খোঁচামারা", "স্যাতায়ার")),
+
+    // Missing Real-World Traffic, Climate, Culture, Migration, Civic, Cyber Scam, Agro Supply & Mental Health Primitives (8 new primitives)
+    TRAFFIC_CONGESTION_JAM("Traffic & Gridlock", "যানজট ও সড়ক সিগন্যাল", StickerCategory.CITY_ROAD, StickerMotion.SHAKE, listOf("traffic jam", "gridlock", "toll plaza", "signal jam", "যানজট", "ট্রাফিক জ্যাম", "টোল প্লাজা", "সিগন্যাল জট", "রাস্তায় জট")),
+    CLIMATE_ENVIRONMENT("Climate & Air AQI", "জলবায়ু ও পরিবেশ দূষণ", StickerCategory.HOUSE_NATURE, StickerMotion.FLOAT, listOf("climate change", "air pollution", "aqi", "smog", "carbon", "plastic waste", "জলবায়ু", "বায়ুদূষণ", "পরিবেশ দূষণ", "প্লাস্টিক বর্জ্য", "বৈশ্বিক উষ্ণতা")),
+    CULTURE_HERITAGE_FEST("Culture & Book Fair", "বইমেলা, সংস্কৃতি ও ঐতিহ্য", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("book fair", "heritage fest", "pohela boishakh", "folk culture", "একুশে বইমেলা", "বইমেলা", "পহেলা বৈশাখ", "লোকসংস্কৃতি", "সংস্কৃতি", "শহীদ মিনার")),
+    PASSPORT_REMITTANCE("Passport & Remittance", "পাসপোর্ট, ভিসা ও রেমিট্যান্স", StickerCategory.AIR_SKY, StickerMotion.FLY_ACROSS, listOf("remittance", "passport office", "visa queue", "immigration", "nrb diaspora", "রেমিট্যান্স", "প্রবাসী আয়", "পাসপোর্ট অফিস", "ইমিগ্রেশন", "ভিসা জট", "জনশক্তি রপ্তানি")),
+    VILLAGE_PANCHAYAT_CIVIC("Civic Utilities & Ward", "পৌরসভা, ওয়াসা ও নাগরিক সেবা", StickerCategory.GOV_CARD, StickerMotion.PULSE, listOf("municipality", "drainage", "dengue drive", "ward council", "utility bill", "পৌরসভা", "সিটি কর্পোরেশন", "ড্রেনেজ", "জলাবদ্ধ নর্দমা", "মশক নিধন", "ডেঙ্গু অভিযান", "ইউনিয়ন পরিষদ")),
+    SCAM_CYBER_AWARENESS("Scam & Cyber Phishing", "অনলাইন প্রতারণা ও ফিশিং", StickerCategory.TECH_MONEY, StickerMotion.SHAKE, listOf("otp scam", "phishing link", "deepfake", "ponzi fraud", "fake loan", "ওটিপি প্রতারণা", "ফিশিং লিংক", "ডিপফেক", "অনলাইন প্রতারণা", "হ্যাকিং ফাঁদ", "ভুয়া অ্যাপ")),
+    AGRICULTURE_SUPPLY_CHAIN("Agro Supply & Syndicate", "সার-বীজ ও কৃষি সিন্ডিকেট", StickerCategory.HOUSE_NATURE, StickerMotion.GLIDE_RISE, listOf("fertilizer", "agro syndicate", "irrigation", "seed bank", "mandi", "সার সংকট", "সেচ পাম্প", "বীজ ভান্ডার", "কৃষি সিন্ডিকেট", "পাইকারি আড়ত", "মধ্যস্বত্বভোগী")),
+    PSYCHOLOGY_MINDSET_STORY("Mindset & Mental Health", "মানসিক স্বাস্থ্য ও মনস্তত্ত্ব", StickerCategory.FAMILY_LIFE, StickerMotion.HEARTBEAT_DOUBLE, listOf("mental health", "burnout", "screen addiction", "exam stress", "mindfulness", "মানসিক স্বাস্থ্য", "অবসাদ", "মনস্তত্ত্ব", "আসক্তি", "চাপ ও হতাশা", "প্যারেন্টিং")),
+
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 
@@ -525,6 +544,8 @@ data class AnimatedStickerItem(
     val kind: AnimatedStickerKind = AnimatedStickerKind.BREAKING_SIREN,
     val catalogId: String = "",
     val customGifUri: String? = null,
+    val customImageUri: String? = null,
+    val customImageIsPortrait: Boolean = false,
     val label: String = kind.title,
     val calloutBadge: String = "",
     val cardSubtext: String = "",

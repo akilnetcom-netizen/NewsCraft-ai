@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +100,10 @@ import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
 import com.example.model.ClipType
+import com.example.model.CustomAssetRole
+import com.example.model.CustomTaggedAsset
 import com.example.model.FitMode
+import com.example.model.StickerMotion
 import com.example.model.MediaClip
 import com.example.model.NewsProject
 import com.example.model.NewsTemplate
@@ -135,6 +139,7 @@ fun EditorScreen(
     recordingSeconds: Int,
     exportState: ExportUiState,
     studioSettings: StudioSettings,
+    customAssets: List<CustomTaggedAsset>,
     bitmapLoader: BitmapLoader,
     frameRenderer: NewsFrameRenderer,
     onBack: () -> Unit,
@@ -175,12 +180,19 @@ fun EditorScreen(
     onToggleProgressBar: (Boolean) -> Unit,
     onUploadSrt: () -> Unit,
     onLoadSampleSrt: () -> Unit,
+    onLoadSampleJson: () -> Unit,
     onClearSubtitles: () -> Unit,
     onSelectSubtitlePreset: (SubtitlePresetStyle) -> Unit,
     onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
     onAddSticker: (AnimatedStickerKind) -> Unit,
     onAddCatalogSticker: (com.example.model.StickerCatalogEntry) -> Unit,
     onToggleFavoriteCatalogItem: (String) -> Unit,
+    onSaveCustomAsset: (
+        String?, android.net.Uri?, String?, String, String, CustomAssetRole, String, StickerMotion, Boolean, (Boolean) -> Unit
+    ) -> Unit,
+    onToggleCustomAssetEnabled: (CustomTaggedAsset) -> Unit,
+    onDeleteCustomAsset: (CustomTaggedAsset) -> Unit,
+    onInsertCustomAsset: (CustomTaggedAsset) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
@@ -430,8 +442,11 @@ fun EditorScreen(
                     Icon(Icons.Default.MusicNote, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = when {
-                            project.subtitles.cues.isNotEmpty() -> "SRT: ${project.subtitles.cues.size} cues"
+                    text = when {
+                            project.subtitles.cues.isNotEmpty() -> {
+                                val fmt = if (project.subtitles.fileName.endsWith(".json", ignoreCase = true)) "JSON" else "SRT"
+                                "$fmt: ${project.subtitles.cues.size} cues"
+                            }
                             project.audio.bgmUri != null -> project.audio.bgmName
                             project.audio.bgmPresetId != null -> "News Bed"
                             else -> "No BGM"
@@ -476,7 +491,11 @@ fun EditorScreen(
                     onToggleRecordVoiceover = onToggleRecordVoiceover,
                     onClearVoiceover = onClearVoiceover,
                     onFitClipsToVoiceover = onFitClipsToVoiceover,
-                    onUpdateScript = onUpdateScript,
+                    onUploadTranscript = onUploadSrt,
+                    onLoadSampleJson = onLoadSampleJson,
+                    onLoadSampleSrt = onLoadSampleSrt,
+                    onClearTranscript = onClearSubtitles,
+                    onSeekTo = onSeekTo,
                     onSelectContentStyle = onSelectContentStyle,
                     onSendScriptToTicker = onSendScriptToTicker,
                     onAutoGenerateScenes = onAutoGenerateScenes,
@@ -492,6 +511,7 @@ fun EditorScreen(
                     subtitles = project.subtitles,
                     onUploadSrt = onUploadSrt,
                     onLoadSampleSrt = onLoadSampleSrt,
+                    onLoadSampleJson = onLoadSampleJson,
                     onClearSubtitles = onClearSubtitles,
                     onSeekToCue = onSeekTo,
                     onSelectPreset = onSelectSubtitlePreset,
@@ -501,6 +521,12 @@ fun EditorScreen(
                 EditorToolTab.STICKERS -> StickerToolPanel(
                     project = project,
                     studioSettings = studioSettings,
+                    customAssets = customAssets,
+                    bitmapLoader = bitmapLoader,
+                    onSaveCustomAsset = onSaveCustomAsset,
+                    onToggleCustomAssetEnabled = onToggleCustomAssetEnabled,
+                    onDeleteCustomAsset = onDeleteCustomAsset,
+                    onInsertCustomAsset = onInsertCustomAsset,
                     onAddSticker = onAddSticker,
                     onAddCatalogSticker = onAddCatalogSticker,
                     onToggleFavorite = onToggleFavoriteCatalogItem,
@@ -642,6 +668,9 @@ private fun PlaybackStageAndScrubber(
     var activeDragStickerId by remember { mutableStateOf<String?>(null) }
     var snapXActive by remember { mutableStateOf(false) }
     var snapYActive by remember { mutableStateOf(false) }
+    val latestPlayheadMs by rememberUpdatedState(playheadMs)
+    val latestStickers by rememberUpdatedState(project.animatedStickers)
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
 
     BoxWithConstraints(
         modifier = stageModifier
@@ -670,7 +699,7 @@ private fun PlaybackStageAndScrubber(
                     shape = RoundedCornerShape(10.dp)
                 )
                 .onSizeChanged { stageSize = it }
-                .pointerInput(dragEditMode, project.animatedStickers, playheadMs, isPlaying) {
+                .pointerInput(dragEditMode) {
                     if (!dragEditMode) return@pointerInput
                     var curX = 0.5f
                     var curY = 0.5f
@@ -680,8 +709,10 @@ private fun PlaybackStageAndScrubber(
                             val sh = stageSize.height.coerceAtLeast(1).toFloat()
                             val nx = (startOffset.x / sw).coerceIn(0f, 1f)
                             val ny = (startOffset.y / sh).coerceIn(0f, 1f)
-                            val visible = project.animatedStickers.filter { playheadMs in it.startMs..it.endMs }
-                            val pool = visible.ifEmpty { project.animatedStickers }
+                            val curPlayhead = latestPlayheadMs
+                            val stickersPool = latestStickers
+                            val visible = stickersPool.filter { curPlayhead in it.startMs..it.endMs }
+                            val pool = visible.ifEmpty { stickersPool }
                             val target = pool.minByOrNull { st ->
                                 hypot(st.xNorm - nx, st.yNorm - ny)
                             }
@@ -689,7 +720,7 @@ private fun PlaybackStageAndScrubber(
                             if (target != null) {
                                 curX = target.xNorm
                                 curY = target.yNorm
-                                if (isPlaying) onTogglePlayPause()
+                                if (latestIsPlaying) onTogglePlayPause()
                             }
                         },
                         onDrag = { change, dragAmount ->

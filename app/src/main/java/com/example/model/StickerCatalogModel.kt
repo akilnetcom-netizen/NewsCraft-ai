@@ -107,58 +107,77 @@ internal fun bgEntry(
  */
 object StickerCatalogRegistry {
     val allEntries: List<StickerCatalogEntry> by lazy {
-        StickerCatalogPart1.entries +
-            StickerCatalogPart2.entries +
-            StickerCatalogPart3.entries +
-            StickerCatalogPart4.entries +
-            StickerCatalogPart5.entries +
-            StickerCatalogPart6.entries +
-            StickerCatalogPart7.entries +
-            StickerCatalogPart8.entries +
-            StickerCatalogPart9.entries +
-            StickerCatalogPart10.entries +
-            StickerCatalogPart11.entries +
-            StickerCatalogPart12.entries +
-            StickerCatalogPart13.entries +
-            StickerCatalogPart14.entries +
-            StickerCatalogPart15.entries +
-            StickerCatalogPart16.entries +
-            StickerCatalogPart17.entries +
-            StickerCatalogPart18.entries +
-            StickerCatalogPart19.entries +
-            StickerCatalogPart20.entries +
-            StickerCatalogPart21.entries +
-            StickerCatalogPart22.entries +
-            StickerCatalogPart23.entries +
-            StickerCatalogPart24.entries +
-            StickerCatalogPart25.entries +
-            StickerCatalogPart26.entries +
-            StickerCatalogPart27.entries +
-            StickerCatalogPart28.entries +
-            StickerCatalogPart29.entries +
-            StickerCatalogPart30.entries +
-            StickerCatalogPart31.entries +
-            StickerCatalogPart32.entries
-    }
-
-    val searchBlobById: Map<String, String> by lazy {
-        allEntries.associate { e ->
-            e.id to buildString(96) {
-                append(e.title.lowercase())
-                append(' ')
-                append(e.bnTitle.lowercase())
-                append(' ')
-                append(e.emblem.lowercase())
-                e.keywords.forEach { k ->
-                    append(' ')
-                    append(k.lowercase())
-                }
-            }
+        ArrayList<StickerCatalogEntry>(19_000).apply {
+            addAll(StickerCatalogPart1.entries)
+            addAll(StickerCatalogPart2.entries)
+            addAll(StickerCatalogPart3.entries)
+            addAll(StickerCatalogPart4.entries)
+            addAll(StickerCatalogPart5.entries)
+            addAll(StickerCatalogPart6.entries)
+            addAll(StickerCatalogPart7.entries)
+            addAll(StickerCatalogPart8.entries)
+            addAll(StickerCatalogPart9.entries)
+            addAll(StickerCatalogPart10.entries)
+            addAll(StickerCatalogPart11.entries)
+            addAll(StickerCatalogPart12.entries)
+            addAll(StickerCatalogPart13.entries)
+            addAll(StickerCatalogPart14.entries)
+            addAll(StickerCatalogPart15.entries)
+            addAll(StickerCatalogPart16.entries)
+            addAll(StickerCatalogPart17.entries)
+            addAll(StickerCatalogPart18.entries)
+            addAll(StickerCatalogPart19.entries)
+            addAll(StickerCatalogPart20.entries)
+            addAll(StickerCatalogPart21.entries)
+            addAll(StickerCatalogPart22.entries)
+            addAll(StickerCatalogPart23.entries)
+            addAll(StickerCatalogPart24.entries)
+            addAll(StickerCatalogPart25.entries)
+            addAll(StickerCatalogPart26.entries)
+            addAll(StickerCatalogPart27.entries)
+            addAll(StickerCatalogPart28.entries)
+            addAll(StickerCatalogPart29.entries)
+            addAll(StickerCatalogPart30.entries)
+            addAll(StickerCatalogPart31.entries)
+            addAll(StickerCatalogPart32.entries)
+            addAll(StickerCatalogPart33.entries)
+            addAll(StickerCatalogPart34.entries)
+            addAll(StickerCatalogPart35.entries)
+            addAll(StickerCatalogPart36.entries)
+            addAll(StickerCatalogPart37.entries)
+            addAll(StickerCatalogPart38.entries)
         }
     }
 
+    val byCategoryMap: Map<StickerCategory, List<StickerCatalogEntry>> by lazy {
+        allEntries.groupBy { it.category }
+    }
+
+    fun entriesForCategory(category: StickerCategory): List<StickerCatalogEntry> {
+        return if (category == StickerCategory.ALL) {
+            allEntries
+        } else {
+            byCategoryMap[category].orEmpty()
+        }
+    }
+
+    /** Zero-allocation case-insensitive search matcher across title, bnTitle, emblem, and keywords. */
+    fun matchesSearchTokens(entry: StickerCatalogEntry, tokens: List<String>): Boolean {
+        for (i in tokens.indices) {
+            val tok = tokens[i]
+            val hit = entry.title.contains(tok, ignoreCase = true) ||
+                entry.bnTitle.contains(tok, ignoreCase = true) ||
+                (entry.emblem.isNotEmpty() && entry.emblem.contains(tok, ignoreCase = true)) ||
+                entry.keywords.any { it.contains(tok, ignoreCase = true) }
+            if (!hit) return false
+        }
+        return true
+    }
+
     private val byIdMap: Map<String, StickerCatalogEntry> by lazy {
-        allEntries.associateBy { it.id }
+        HashMap<String, StickerCatalogEntry>(allEntries.size * 4 / 3 + 16).apply {
+            for (e in allEntries) put(e.id, e)
+        }
     }
 
     private val bnNormSuffix = Regex("(গুলোর|গুলি|গুলো|দেরকে|দের|গুলোয়|টিতে|টির|টিকে|য়|তে|কে|ের|র)$")
@@ -177,10 +196,10 @@ object StickerCatalogRegistry {
     }
 
     /**
-     * Inverted keyword -> entries index built lazily once (~0.4MB) for O(1) matching across 1,680+ items.
+     * Inverted keyword -> entries index built lazily once for O(1) storyboard matching across 18,000+ items.
      */
     val keywordIndex: Map<String, List<StickerCatalogEntry>> by lazy {
-        val map = HashMap<String, LinkedHashSet<StickerCatalogEntry>>(4096)
+        val map = HashMap<String, LinkedHashSet<StickerCatalogEntry>>(16_384)
         for (entry in allEntries) {
             if (entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD ||
                 entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE
@@ -207,7 +226,7 @@ object StickerCatalogRegistry {
                 }
             }
         }
-        map.mapValues { it.value.toList() }
+        map.mapValues { ArrayList(it.value) }
     }
 
     /** Entries with multi-character keywords >= 5 chars for compound-word substring scanning fallback. */

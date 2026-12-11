@@ -118,7 +118,7 @@ object DocumentaryDioramaRenderer {
                 showEvidenceRing = true,
                 showMagnifier = true
             )
-            else -> return false
+            else -> return DocumentaryDioramaExtras.drawExtendedDiorama(canvas, w, h, themeId, p, t, alpha)
         }
         return true
     }

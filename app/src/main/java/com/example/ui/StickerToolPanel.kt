@@ -49,13 +49,17 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,12 +70,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.net.Uri
 import com.example.data.StudioSettings
 import com.example.engine.AnimatedStickerCanvasRenderer
+import com.example.engine.BitmapLoader
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AutoContentStyle
 import com.example.model.AutoSfxKind
+import com.example.model.CustomAssetRole
+import com.example.model.CustomTaggedAsset
 import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
 import com.example.model.StickerBadgeStyle
@@ -92,6 +100,23 @@ import com.example.ui.theme.TextSecondary
 fun StickerToolPanel(
     project: NewsProject,
     studioSettings: StudioSettings,
+    customAssets: List<CustomTaggedAsset>,
+    bitmapLoader: BitmapLoader,
+    onSaveCustomAsset: (
+        existingId: String?,
+        pickedSourceUri: Uri?,
+        existingImageUri: String?,
+        name: String,
+        subtitle: String,
+        role: CustomAssetRole,
+        rawTags: String,
+        motion: StickerMotion,
+        enabled: Boolean,
+        onResult: (Boolean) -> Unit
+    ) -> Unit,
+    onToggleCustomAssetEnabled: (CustomTaggedAsset) -> Unit,
+    onDeleteCustomAsset: (CustomTaggedAsset) -> Unit,
+    onInsertCustomAsset: (CustomTaggedAsset) -> Unit,
     onAddSticker: (AnimatedStickerKind) -> Unit,
     onAddCatalogSticker: (StickerCatalogEntry) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -110,38 +135,62 @@ fun StickerToolPanel(
     var selectedCategory by remember { mutableStateOf(StickerCategory.ALL) }
     var showFavoritesOnly by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var showVaultManager by remember { mutableStateOf(false) }
+    var showAssetEditor by remember { mutableStateOf(false) }
+    var editingAsset by remember { mutableStateOf<CustomTaggedAsset?>(null) }
     var selectedStickerId by remember(project.animatedStickers.size) {
         mutableStateOf(project.animatedStickers.lastOrNull()?.id)
     }
     val listState = rememberLazyListState()
 
-    // Throttled ~15fps preview clock that pauses while scrolling for butter-smooth mobile performance
-    var previewClockMs by remember { mutableLongStateOf(0L) }
+    // Draw-phase-only ~14fps preview clock State (read inside Canvas only -> zero Compose recomposition!)
+    val previewClockState = remember { mutableLongStateOf(0L) }
     LaunchedEffect(listState) {
         val start = System.currentTimeMillis()
         while (isActive) {
             if (!listState.isScrollInProgress) {
-                previewClockMs = System.currentTimeMillis() - start
+                previewClockState.longValue = System.currentTimeMillis() - start
             }
-            delay(65L)
+            delay(72L)
         }
     }
 
     val allCatalog = remember { StickerCatalogRegistry.allEntries }
-    val searchBlobs = remember { StickerCatalogRegistry.searchBlobById }
     val recentEntries = remember(studioSettings.recentCatalogIds) {
         studioSettings.recentCatalogIds.mapNotNull { StickerCatalogRegistry.findById(it) }
     }
-    val filteredEntries = remember(selectedCategory, showFavoritesOnly, studioSettings.favoriteCatalogIds, searchQuery, allCatalog) {
-        val q = searchQuery.trim().lowercase()
-        allCatalog.filter { entry ->
-            val favOk = !showFavoritesOnly || (entry.id in studioSettings.favoriteCatalogIds)
-            val catOk = selectedCategory == StickerCategory.ALL || entry.category == selectedCategory
-            val qOk = q.isEmpty() || (searchBlobs[entry.id]?.contains(q) == true)
-            favOk && catOk && qOk
+    val favFilterKey = if (showFavoritesOnly) studioSettings.favoriteCatalogIds else emptySet<String>()
+    val filteredEntries by produceState<List<StickerCatalogEntry>>(
+        initialValue = StickerCatalogRegistry.entriesForCategory(selectedCategory),
+        selectedCategory,
+        showFavoritesOnly,
+        favFilterKey,
+        searchQuery
+    ) {
+        val baseList = StickerCatalogRegistry.entriesForCategory(selectedCategory)
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty() && !showFavoritesOnly) {
+            value = baseList
+        } else {
+            if (trimmed.isNotEmpty()) delay(65L)
+            value = withContext(Dispatchers.Default) {
+                val tokens = if (trimmed.isEmpty()) {
+                    emptyList()
+                } else {
+                    trimmed.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+                }
+                val result = ArrayList<StickerCatalogEntry>(minOf(baseList.size, 512))
+                for (i in baseList.indices) {
+                    val entry = baseList[i]
+                    if (showFavoritesOnly && entry.id !in favFilterKey) continue
+                    if (tokens.isNotEmpty() && !StickerCatalogRegistry.matchesSearchTokens(entry, tokens)) continue
+                    result.add(entry)
+                }
+                result
+            }
         }
     }
-    val entryPairs = remember(filteredEntries) { filteredEntries.chunked(2) }
+    val rowCount = (filteredEntries.size + 1) / 2
 
     LazyColumn(
         state = listState,
@@ -234,6 +283,24 @@ fun StickerToolPanel(
                     }
                 }
             }
+        }
+
+        // 1b. Offline Custom Tagged Photos & Logos Vault (priority auto-matching)
+        item(key = "custom_asset_vault") {
+            CustomAssetVaultStrip(
+                customAssets = customAssets,
+                bitmapLoader = bitmapLoader,
+                onAddClick = {
+                    editingAsset = null
+                    showAssetEditor = true
+                },
+                onManageAllClick = { showVaultManager = true },
+                onInsertAsset = onInsertCustomAsset,
+                onEditAsset = { asset ->
+                    editingAsset = asset
+                    showAssetEditor = true
+                }
+            )
         }
 
         // 2. Active Stickers Placed on Timeline
@@ -516,14 +583,12 @@ fun StickerToolPanel(
 
                 val quickTopics = remember {
                     listOf(
-                        "VIP", "Crown", "Live", "Podcast", "Holo", "DNA", "Lock", "Radar", "Diamond",
-                        "2D Motion", "Ring", "Progress", "Bell", "Pin", "Sparkle", "Equalizer",
-                        "Roast", "Funny", "Meme", "Kinetic", "Stat", "Fact", "Quote", "Genius",
-                        "Airspace", "Peace", "Headline", "Sovereignty",
-                        "QR", "Website", "Space", "Compare", "PDF",
-                        "Arrow", "Doodle", "Glitch", "Ghost", "Army",
-                        "চোর", "হুজুর", "Time", "Celebration", "ML",
-                        "Business", "Tech", "Water", "Sky", "মানুষ", "চাকু", "মারামারি", "BG"
+                        "পেশা", "খাদ্য", "পত্র", "বস্ত্র", "আবাসস্থান", "যানজট", "জলবায়ু", "বইমেলা", "রেমিট্যান্স", "প্রতারণা",
+                        "Traffic", "Climate", "Culture", "Remittance", "Civic", "Scam", "Agro", "Mindset",
+                        "Roast", "Funny", "Meme", "Kinetic", "Stat", "Fact", "VIP", "Crown", "Live", "Podcast",
+                        "Holo", "DNA", "Lock", "Radar", "2D Motion", "Ring", "Bell", "Pin", "Equalizer",
+                        "Airspace", "Peace", "QR", "Website", "Space", "Compare", "PDF",
+                        "Arrow", "Doodle", "Glitch", "Ghost", "Army", "চোর", "হুজুর", "Time", "ML", "BG"
                     )
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -595,35 +660,90 @@ fun StickerToolPanel(
             }
         }
 
-        // 4. Virtualized 2-column Animated Pack Grid (renders only visible rows -> smooth 60fps for 10,600+ items!)
+        // 4. Virtualized 2-column Animated Pack Grid (zero pair-list allocations + draw-phase clock -> 60fps for 18,000+ items!)
         items(
-            items = entryPairs,
-            key = { pair -> pair.first().id }
-        ) { pair ->
+            count = rowCount,
+            key = { rowIdx ->
+                val leftIdx = rowIdx * 2
+                if (leftIdx < filteredEntries.size) filteredEntries[leftIdx].id else "row_$rowIdx"
+            }
+        ) { rowIdx ->
+            val leftIdx = rowIdx * 2
+            val rightIdx = leftIdx + 1
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                pair.forEach { entry ->
-                    val isFav = entry.id in studioSettings.favoriteCatalogIds
+                if (leftIdx < filteredEntries.size) {
+                    val left = filteredEntries[leftIdx]
                     CatalogStickerPackCard(
-                        entry = entry,
-                        isFavorite = isFav,
-                        clockMs = previewClockMs,
-                        onToggleFavorite = { onToggleFavorite(entry.id) },
+                        entry = left,
+                        isFavorite = left.id in studioSettings.favoriteCatalogIds,
+                        clockState = previewClockState,
+                        onToggleFavorite = { onToggleFavorite(left.id) },
                         onUse = {
-                            if (entry.id == "ui_dynamic_keyword") {
+                            if (left.id == "ui_dynamic_keyword") {
                                 onAddSticker(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD)
                             } else {
-                                onAddCatalogSticker(entry)
+                                onAddCatalogSticker(left)
                             }
                         },
                         modifier = Modifier.weight(1f)
                     )
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                if (rightIdx < filteredEntries.size) {
+                    val right = filteredEntries[rightIdx]
+                    CatalogStickerPackCard(
+                        entry = right,
+                        isFavorite = right.id in studioSettings.favoriteCatalogIds,
+                        clockState = previewClockState,
+                        onToggleFavorite = { onToggleFavorite(right.id) },
+                        onUse = {
+                            if (right.id == "ui_dynamic_keyword") {
+                                onAddSticker(AnimatedStickerKind.DYNAMIC_KEYWORD_CARD)
+                            } else {
+                                onAddCatalogSticker(right)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
+    }
+
+    if (showVaultManager) {
+        CustomAssetVaultManagerDialog(
+            customAssets = customAssets,
+            bitmapLoader = bitmapLoader,
+            onDismiss = { showVaultManager = false },
+            onAddClick = {
+                editingAsset = null
+                showAssetEditor = true
+            },
+            onEditAsset = { asset ->
+                editingAsset = asset
+                showAssetEditor = true
+            },
+            onToggleEnabled = onToggleCustomAssetEnabled,
+            onDeleteAsset = onDeleteCustomAsset,
+            onInsertAsset = onInsertCustomAsset
+        )
+    }
+
+    if (showAssetEditor) {
+        CustomAssetEditorDialog(
+            initialAsset = editingAsset,
+            bitmapLoader = bitmapLoader,
+            onDismiss = {
+                showAssetEditor = false
+                editingAsset = null
+            },
+            onSave = onSaveCustomAsset,
+            onDelete = if (editingAsset != null) onDeleteCustomAsset else null
+        )
     }
 }
 
@@ -631,7 +751,7 @@ fun StickerToolPanel(
 private fun CatalogStickerPackCard(
     entry: StickerCatalogEntry,
     isFavorite: Boolean,
-    clockMs: Long,
+    clockState: LongState,
     onToggleFavorite: () -> Unit,
     onUse: () -> Unit,
     modifier: Modifier = Modifier
@@ -659,6 +779,7 @@ private fun CatalogStickerPackCard(
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.size(62.dp)) {
+                    val clockMs = clockState.longValue
                     drawIntoCanvas { canvas ->
                         AnimatedStickerCanvasRenderer.drawSticker(
                             canvas = canvas.nativeCanvas,

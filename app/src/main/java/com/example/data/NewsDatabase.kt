@@ -1,6 +1,9 @@
 package com.example.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -10,8 +13,12 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
+import com.example.model.CustomAssetRole
+import com.example.model.CustomTaggedAsset
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
@@ -36,10 +43,15 @@ import com.example.model.SubtitleLineMode
 import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
 import com.example.model.TextOverlayItem
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 @Entity(tableName = "news_projects")
 data class NewsProjectEntity(
@@ -65,11 +77,62 @@ interface NewsProjectDao {
     suspend fun deleteById(id: String)
 }
 
-@Database(entities = [NewsProjectEntity::class], version = 1, exportSchema = false)
+@Entity(tableName = "custom_tagged_assets")
+data class CustomTaggedAssetEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val subtitle: String,
+    val imageUri: String,
+    val role: String,
+    val tagsJson: String,
+    val preferredMotion: String,
+    val enabled: Boolean,
+    val createdAtMs: Long
+)
+
+@Dao
+interface CustomTaggedAssetDao {
+    @Query("SELECT * FROM custom_tagged_assets ORDER BY createdAtMs DESC")
+    fun observeAll(): Flow<List<CustomTaggedAssetEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: CustomTaggedAssetEntity)
+
+    @Query("DELETE FROM custom_tagged_assets WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Database(
+    entities = [NewsProjectEntity::class, CustomTaggedAssetEntity::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class NewsCutDatabase : RoomDatabase() {
     abstract fun projectDao(): NewsProjectDao
+    abstract fun customAssetDao(): CustomTaggedAssetDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `custom_tagged_assets` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `subtitle` TEXT NOT NULL,
+                        `imageUri` TEXT NOT NULL,
+                        `role` TEXT NOT NULL,
+                        `tagsJson` TEXT NOT NULL,
+                        `preferredMotion` TEXT NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: NewsCutDatabase? = null
 
@@ -79,9 +142,148 @@ abstract class NewsCutDatabase : RoomDatabase() {
                     context.applicationContext,
                     NewsCutDatabase::class.java,
                     "newscut_studio.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
+    }
+}
+
+class CustomTaggedAssetRepository(
+    private val dao: CustomTaggedAssetDao,
+    private val context: Context
+) {
+    private val vaultDir: File
+        get() = File(context.filesDir, "custom_assets").apply { if (!exists()) mkdirs() }
+
+    val assets: Flow<List<CustomTaggedAsset>> = dao.observeAll().map { list ->
+        list.mapNotNull { entity -> runCatching { entity.toModel() }.getOrNull() }
+    }
+
+    /**
+     * Copies a picked photo/logo into private app storage (downscaling huge photos to <= 1024px
+     * to keep phone storage & RAM fast while preserving transparent PNGs and animated GIFs).
+     */
+    suspend fun importImageToVault(sourceUri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolver = context.contentResolver
+            val mime = (resolver.getType(sourceUri) ?: "").lowercase()
+            val rawStr = sourceUri.toString().lowercase()
+
+            if (mime.contains("gif") || rawStr.endsWith(".gif")) {
+                val outFile = File(vaultDir, "asset_${UUID.randomUUID()}.gif")
+                resolver.openInputStream(sourceUri)?.use { input ->
+                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                } ?: return@withContext null
+                return@withContext Uri.fromFile(outFile).toString()
+            }
+
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            val maxDim = 1024
+            var sample = 1
+            while ((bounds.outWidth / 2) / sample >= maxDim && (bounds.outHeight / 2) / sample >= maxDim) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = resolver.openInputStream(sourceUri)?.use {
+                BitmapFactory.decodeStream(it, null, decodeOpts)
+            } ?: return@withContext null
+
+            val maxSide = maxOf(decoded.width, decoded.height)
+            val finalBmp = if (maxSide > maxDim) {
+                val ratio = maxDim.toFloat() / maxSide.toFloat()
+                val scaled = Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * ratio).toInt().coerceAtLeast(1),
+                    (decoded.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            } else {
+                decoded
+            }
+
+            val keepAlpha = mime.contains("png") || mime.contains("webp") ||
+                rawStr.endsWith(".png") || rawStr.endsWith(".webp") || finalBmp.hasAlpha()
+            val outFile = File(vaultDir, "asset_${UUID.randomUUID()}.${if (keepAlpha) "png" else "jpg"}")
+            FileOutputStream(outFile).use { out ->
+                if (keepAlpha) {
+                    finalBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } else {
+                    finalBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                }
+            }
+            finalBmp.recycle()
+            Uri.fromFile(outFile).toString()
+        }.getOrNull()
+    }
+
+    suspend fun saveAsset(asset: CustomTaggedAsset) {
+        dao.upsert(asset.toEntity())
+    }
+
+    suspend fun deleteAsset(asset: CustomTaggedAsset) {
+        dao.deleteById(asset.id)
+        deleteManagedFileIfOwned(asset.imageUri)
+    }
+
+    suspend fun deleteManagedFileIfOwned(imageUri: String?) = withContext(Dispatchers.IO) {
+        if (imageUri.isNullOrBlank()) return@withContext
+        runCatching {
+            val parsed = Uri.parse(imageUri)
+            if (parsed.scheme == "file" && !parsed.path.isNullOrBlank()) {
+                val target = File(parsed.path!!)
+                val root = vaultDir.canonicalFile
+                if (target.exists() && target.canonicalFile.parentFile == root) {
+                    target.delete()
+                }
+            }
+        }
+    }
+
+    private fun CustomTaggedAsset.toEntity(): CustomTaggedAssetEntity {
+        val arr = JSONArray()
+        tags.forEach { arr.put(it) }
+        return CustomTaggedAssetEntity(
+            id = id,
+            name = name,
+            subtitle = subtitle,
+            imageUri = imageUri,
+            role = role.name,
+            tagsJson = arr.toString(),
+            preferredMotion = preferredMotion.name,
+            enabled = enabled,
+            createdAtMs = createdAtMs
+        )
+    }
+
+    private fun CustomTaggedAssetEntity.toModel(): CustomTaggedAsset {
+        val arr = runCatching { JSONArray(tagsJson) }.getOrNull() ?: JSONArray()
+        val parsedTags = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) {
+            val t = arr.optString(i).trim()
+            if (t.isNotEmpty()) parsedTags.add(t)
+        }
+        return CustomTaggedAsset(
+            id = id,
+            name = name,
+            subtitle = subtitle,
+            imageUri = imageUri,
+            role = runCatching { CustomAssetRole.valueOf(role) }.getOrDefault(CustomAssetRole.LOGO_BADGE),
+            tags = parsedTags,
+            preferredMotion = runCatching { StickerMotion.valueOf(preferredMotion) }.getOrDefault(StickerMotion.POP_SPRING),
+            enabled = enabled,
+            createdAtMs = createdAtMs
+        )
     }
 }
 
@@ -166,6 +368,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("kind", st.kind.name)
                         put("catalogId", st.catalogId)
                         put("customGifUri", st.customGifUri ?: "")
+                        put("customImageUri", st.customImageUri ?: "")
+                        put("customImageIsPortrait", st.customImageIsPortrait)
                         put("label", st.label)
                         put("calloutBadge", st.calloutBadge)
                         put("cardSubtext", st.cardSubtext)
@@ -292,6 +496,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         kind = kind,
                         catalogId = o.optString("catalogId", ""),
                         customGifUri = o.optString("customGifUri").ifBlank { null },
+                        customImageUri = o.optString("customImageUri").ifBlank { null },
+                        customImageIsPortrait = o.optBoolean("customImageIsPortrait", false),
                         label = o.optString("label", kind.title),
                         calloutBadge = o.optString("calloutBadge", ""),
                         cardSubtext = o.optString("cardSubtext", ""),

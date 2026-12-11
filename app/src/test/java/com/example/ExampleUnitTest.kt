@@ -10,13 +10,20 @@ import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
 import com.example.model.AutoSfxKind
 import com.example.model.ClipType
+import com.example.model.CustomAssetRole
+import com.example.model.CustomTaggedAsset
 import com.example.model.MediaClip
+import com.example.model.parseCustomAssetTags
 import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
 import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerCatalogPart35
+import com.example.model.StickerCatalogPart36
+import com.example.model.StickerCatalogPart37
+import com.example.model.StickerCatalogPart38
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
@@ -683,5 +690,204 @@ class ExampleUnitTest {
 
         // Captions chunked into crisp short cues for dynamic pop-in readability
         assertTrue("Expected dynamic short caption cues > original cue count", board.cues.size > cues.size)
+    }
+
+    @Test
+    fun jsonTranscript_preserves_exact_timestamps_and_lifestyle_roast_2000_pack() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected >= 12650 total stickers with 2000+ lifestyle & roast pack, got ${all.size}", all.size >= 12_650)
+        assertEquals("Duplicate catalog IDs found", all.size, all.map { it.id }.distinct().size)
+
+        val bgIds = all.filter { it.category == StickerCategory.BACKGROUNDS }.map { it.sceneBgTheme }.toSet()
+        listOf(
+            "BG_STORY_PROFESSION_WORK",
+            "BG_STORY_FOOD_MARKET",
+            "BG_STORY_DOCUMENT_LETTER",
+            "BG_STORY_CLOTHING_TEXTILE",
+            "BG_STORY_HOUSING_SHELTER",
+            "BG_STORY_ROAST_STAGE"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in catalog", expectedBg in bgIds)
+        }
+
+        val lifestyleRoastChecks = listOf(
+            "পেশা ও কর্মসংস্থান বাড়াতে ফ্রিল্যান্সিং ও কারিগর প্রশিক্ষণ" to AnimatedStickerKind.WORK_TOOLS_PROFESSION,
+            "খাদ্য নিরাপত্তা ও চাল ডাল রেশন বাজারদর" to AnimatedStickerKind.FOOD_BASKET_RICE,
+            "সরকারি আবেদনপত্র স্মারকলিপি ও জমির দলিল চিঠি" to AnimatedStickerKind.LETTER_NEWSPAPER_SEAL,
+            "বস্ত্রশিল্প ও তাঁতের শাড়ি পাঞ্জাবি শীতবস্ত্র পোশাক" to AnimatedStickerKind.CLOTHING_TEXTILE_GARMENT,
+            "নিরাপদ আবাসস্থান গৃহায়ণ ও আশ্রয়ণ বাড়িভাড়া প্রকল্প" to AnimatedStickerKind.HOUSING_HOME_BLUEPRINT,
+            "রোস্টিং স্টাইল মঞ্চে কড়া রোস্ট ও ব্যঙ্গ স্যাটায়ার" to AnimatedStickerKind.ROAST_MIC_SPOTLIGHT
+        )
+        lifestyleRoastChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        // Whisper-style JSON with leading 1.5s offset & mid-track 1.2s pause gap (seconds)
+        val whisperJson = """
+            {
+              "segments": [
+                {"start": 1.5, "end": 4.0, "text": "পেশা ও কর্মসংস্থান নিয়ে নতুন প্রতিবেদন"},
+                {"start": 4.0, "end": 6.8, "text": "খাদ্য বাজারে চাল ডাল ও পুষ্টি সরবরাহ"},
+                {"start": 8.0, "end": 10.5, "text": "বস্ত্র ও পোশাক রপ্তানি এবং আবাসস্থান প্রকল্প"}
+              ]
+            }
+        """.trimIndent()
+        val parsedWhisper = SrtParser.parseTranscript(whisperJson, "audio.json")
+        assertEquals("JSON", parsedWhisper.formatLabel)
+        assertEquals(3, parsedWhisper.cues.size)
+        assertEquals(1500L, parsedWhisper.cues[0].startMs)
+        assertEquals(4000L, parsedWhisper.cues[0].endMs)
+        assertEquals(8000L, parsedWhisper.cues[2].startMs)
+        assertEquals(10500L, parsedWhisper.cues[2].endMs)
+
+        // Millisecond JSON array format
+        val msJson = """
+            [
+              {"startMs": 0, "endMs": 2200, "text": "রোস্টিং স্টাইল নিয়ে ভণ্ডামি এক্সপোজ"},
+              {"startMs": 2200, "endMs": 4500, "text": "চিঠি ও প্রজ্ঞাপন পত্র প্রকাশ"}
+            ]
+        """.trimIndent()
+        val parsedMs = SrtParser.parseTranscript(msJson, "captions.json")
+        assertEquals(2, parsedMs.cues.size)
+        assertEquals(0L, parsedMs.cues[0].startMs)
+        assertEquals(2200L, parsedMs.cues[0].endMs)
+        assertEquals(4500L, parsedMs.cues[1].endMs)
+
+        // Exact timeline sync check: total clip duration must match last cue endMs (10500ms) including leading & mid gaps!
+        val lifestyleBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = parsedWhisper.cues,
+            transitionCycle = listOf(NewsTransition.IRIS_CIRCLE, NewsTransition.WIPE_BAR),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertEquals(AutoContentStyle.SOCIAL_LIFESTYLE, lifestyleBoard.detectedStyle)
+        val totalTimelineMs = lifestyleBoard.sceneClips.sumOf { it.durationMs }
+        assertEquals(10500L, totalTimelineMs)
+        assertEquals(0, lifestyleBoard.sceneClips.zipWithNext().count { (a, b) -> a.sceneThemeId == b.sceneThemeId })
+
+        // Roasting Style storyboard should route to BG_STORY_ROAST_STAGE
+        val roastBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = parsedMs.cues,
+            transitionCycle = listOf(NewsTransition.ZOOM_CUT),
+            contentStyle = AutoContentStyle.ROASTING_NEWS
+        )
+        assertTrue(roastBoard.sceneClips.any { it.sceneThemeId == "BG_STORY_ROAST_STAGE" })
+    }
+
+    @Test
+    fun missing_domains_5000_pack_and_optimized_catalog_lookup() {
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected 18,000+ total catalog entries (5,000+ new), got ${all.size}", all.size >= 18_000)
+        assertEquals("Duplicate catalog IDs found across 18,000+ entries", all.size, all.map { it.id }.distinct().size)
+
+        val newPartCount = StickerCatalogPart35.entries.size +
+            StickerCatalogPart36.entries.size +
+            StickerCatalogPart37.entries.size +
+            StickerCatalogPart38.entries.size
+        assertTrue("Expected 5,000+ new elements in Parts 35..38, got $newPartCount", newPartCount >= 5_000)
+
+        val bgIds = StickerCatalogRegistry.entriesForCategory(StickerCategory.BACKGROUNDS)
+            .map { it.sceneBgTheme }
+            .toSet()
+        listOf(
+            "BG_STORY_TRAFFIC_METRO",
+            "BG_STORY_CLIMATE_EARTH",
+            "BG_STORY_AIRPORT_TRANSIT",
+            "BG_STORY_DIGITAL_FRAUD_LAB"
+        ).forEach { expectedBg ->
+            assertTrue("Missing new diorama $expectedBg in BACKGROUNDS", expectedBg in bgIds)
+        }
+
+        val domainChecks = listOf(
+            "ঢাকা মহানগর যানজট ও টোল প্লাজা জট" to AnimatedStickerKind.TRAFFIC_CONGESTION_JAM,
+            "জলবায়ু পরিবর্তন ও বায়ুদূষণ একিউআই সূচক" to AnimatedStickerKind.CLIMATE_ENVIRONMENT,
+            "অমর একুশে বইমেলা পহেলা বৈশাখ লোকসংস্কৃতি" to AnimatedStickerKind.CULTURE_HERITAGE_FEST,
+            "প্রবাসী রেমিট্যান্স ই-পাসপোর্ট ও ইমিগ্রেশন" to AnimatedStickerKind.PASSPORT_REMITTANCE,
+            "সিটি কর্পোরেশন ড্রেনেজ ও ডেঙ্গু মশক নিধন অভিযান" to AnimatedStickerKind.VILLAGE_PANCHAYAT_CIVIC,
+            "ওটিপি প্রতারণা ফিশিং লিংক ও ডিপফেক সতর্কতা" to AnimatedStickerKind.SCAM_CYBER_AWARENESS,
+            "সার সংকট সেচ পাম্প ও কৃষি সিন্ডিকেট" to AnimatedStickerKind.AGRICULTURE_SUPPLY_CHAIN,
+            "মানসিক স্বাস্থ্য অবসাদ ও মোবাইল আসক্তি" to AnimatedStickerKind.PSYCHOLOGY_MINDSET_STORY
+        )
+        domainChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        // Verify O(1) category lookup and zero-allocation search tokens
+        val cityItems = StickerCatalogRegistry.entriesForCategory(StickerCategory.CITY_ROAD)
+        assertTrue(cityItems.isNotEmpty())
+        assertTrue(cityItems.all { it.category == StickerCategory.CITY_ROAD })
+        assertTrue(cityItems.any { StickerCatalogRegistry.matchesSearchTokens(it, listOf("যানজট")) })
+    }
+
+    @Test
+    fun customTaggedAssets_matchBengaliVariants_and_prioritizeStoryboard() {
+        val parsed = parseCustomAssetTags("বিএনপি, বিএমপি, BNP; ধানের শীষ। বিএনপি\n")
+        assertEquals(listOf("বিএনপি", "বিএমপি", "BNP", "ধানের শীষ"), parsed)
+
+        val bnpLogo = CustomTaggedAsset(
+            id = "bnp_1",
+            name = "বিএনপি",
+            imageUri = "file:///data/user/0/com.example/files/custom_assets/bnp.png",
+            role = CustomAssetRole.LOGO_BADGE,
+            tags = parsed,
+            createdAtMs = 100L
+        )
+        val tarique = CustomTaggedAsset(
+            id = "tarique_1",
+            name = "তারেক রহমান",
+            subtitle = "চেয়ারম্যান, বিএনপি",
+            imageUri = "file:///data/user/0/com.example/files/custom_assets/tarique.jpg",
+            role = CustomAssetRole.PERSON_PORTRAIT,
+            tags = listOf("তারেক রহমান", "Tarique Rahman", "বিএনপি চেয়ারম্যান"),
+            createdAtMs = 200L
+        )
+        val shafiqur = CustomTaggedAsset(
+            id = "shafiqur_1",
+            name = "ড. শফিকুর রহমান",
+            subtitle = "আমির, জামায়াতে ইসলামী",
+            imageUri = "file:///data/user/0/com.example/files/custom_assets/shafiqur.jpg",
+            role = CustomAssetRole.PERSON_PORTRAIT,
+            tags = listOf("ড. শফিকুর রহমান", "ডক্টর শফিকুর রহমান", "জামাত ইসলামীর আমির"),
+            createdAtMs = 300L
+        )
+        val parliamentBg = CustomTaggedAsset(
+            id = "sangsad_bg",
+            name = "জাতীয় সংসদ ভবন",
+            imageUri = "file:///data/user/0/com.example/files/custom_assets/sangsad.jpg",
+            role = CustomAssetRole.BACKGROUND_SCENE,
+            tags = listOf("সংসদ ভবন", "জাতীয় সংসদ"),
+            createdAtMs = 400L
+        )
+        val disabledAsset = bnpLogo.copy(id = "disabled_1", name = "Disabled", enabled = false)
+        val vault = listOf(bnpLogo, tarique, shafiqur, parliamentBg, disabledAsset)
+
+        // Handles STT typo + Bengali possessive suffix ("বিএমপির" -> matches "বিএমপি")
+        val sttHits = OfflineStoryboardEngine.matchCustomAssetsForText("আজ বিএমপির জরুরি বৈঠক হয়েছে", vault)
+        assertEquals(listOf("bnp_1"), sttHits.map { it.id })
+
+        // Matches both person portrait and party logo on the same cue, ordering portrait first in storyboard
+        val cues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2400L, text = "বিএনপির চেয়ারম্যান তারেক রহমান আজ বক্তব্য দিয়েছেন"),
+            SubtitleCue(index = 2, startMs = 2400L, endMs = 4800L, text = "অন্যদিকে জাতীয় সংসদ ভবন এলাকায় ডক্টর শফিকুর রহমান সংবাদ সম্মেলন করেন")
+        )
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            documentaryMode = true,
+            customAssets = vault
+        )
+
+        val cue1Stickers = board.stickers.filter { it.startMs == 0L }
+        assertEquals(2, cue1Stickers.size)
+        assertEquals(tarique.imageUri, cue1Stickers[0].customImageUri)
+        assertTrue(cue1Stickers[0].customImageIsPortrait)
+        assertEquals("চেয়ারম্যান, বিএনপি", cue1Stickers[0].cardSubtext)
+        assertEquals(bnpLogo.imageUri, cue1Stickers[1].customImageUri)
+        assertFalse(cue1Stickers[1].customImageIsPortrait)
+
+        val cue2PhotoClip = board.sceneClips.firstOrNull { it.uri == parliamentBg.imageUri }
+        assertTrue("Expected custom BACKGROUND_SCENE photo clip in timeline", cue2PhotoClip != null && cue2PhotoClip.type == ClipType.PHOTO)
+        assertTrue(board.stickers.any { it.customImageUri == shafiqur.imageUri })
     }
 }

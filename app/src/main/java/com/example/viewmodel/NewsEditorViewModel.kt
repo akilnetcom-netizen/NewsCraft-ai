@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.CustomTaggedAssetRepository
 import com.example.data.NewsCutDatabase
 import com.example.data.NewsProjectRepository
 import com.example.data.StudioPreferences
@@ -25,8 +26,12 @@ import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
 import com.example.model.ClipType
+import com.example.model.CustomAssetRole
+import com.example.model.CustomTaggedAsset
 import com.example.model.ExportResolution
 import com.example.model.FitMode
+import com.example.model.StickerMotion
+import com.example.model.parseCustomAssetTags
 import com.example.model.LogoConfig
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
@@ -40,6 +45,7 @@ import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
 import com.example.model.StickerBadgeStyle
 import com.example.model.StickerCatalogEntry
+import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleCue
@@ -85,6 +91,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private val context = application.applicationContext
     private val db = NewsCutDatabase.getInstance(context)
     private val repository = NewsProjectRepository(db.projectDao())
+    private val customAssetRepository = CustomTaggedAssetRepository(db.customAssetDao(), context)
     private val prefs = StudioPreferences(context)
 
     val bitmapLoader = BitmapLoader(context)
@@ -95,6 +102,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     val savedProjects: StateFlow<List<NewsProject>> = repository.projects
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val customAssets: StateFlow<List<CustomTaggedAsset>> = customAssetRepository.assets
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val studioSettings: StateFlow<StudioSettings> = prefs.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudioSettings())
@@ -147,6 +157,11 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     audio = saved.toAudioConfig(tpl.defaultBgmPresetId)
                 )
             }
+        }
+        viewModelScope.launch(Dispatchers.Default) {
+            // Pre-warm 18,000+ sticker catalog, category buckets & keyword index off the main thread
+            StickerCatalogRegistry.byCategoryMap
+            StickerCatalogRegistry.keywordIndex
         }
     }
 
@@ -476,12 +491,15 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun sendScriptToTickerAndHeadline() {
-        val raw = _currentProject.value.scriptText.trim()
+        val proj = _currentProject.value
+        val raw = proj.scriptText.trim().ifBlank {
+            proj.subtitles.cues.joinToString(" ") { it.text }.trim()
+        }
         if (raw.isBlank()) return
         val firstSentence = raw.split(Regex("[.।!?\\n]")).firstOrNull { it.isNotBlank() }?.trim() ?: raw
         val tickerStr = raw.replace('\n', ' ').trim() + " • "
         updateProject(
-            _currentProject.value.copy(
+            proj.copy(
                 headlineText = firstSentence.take(90),
                 tickerText = tickerStr,
                 showLowerThird = true,
@@ -511,34 +529,114 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    fun importSrtUri(uri: Uri, onResult: (Int) -> Unit = {}) {
+    fun importSrtUri(
+        uri: Uri,
+        autoAnalyzeFootage: Boolean = true,
+        onResult: (Int) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val cues = runCatching {
+            val name = queryDisplayName(uri) ?: "transcript.srt"
+            val parsed = runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                    SrtParser.parse(reader.readText())
-                } ?: emptyList()
-            }.getOrDefault(emptyList())
+                    SrtParser.parseTranscript(reader.readText(), name)
+                }
+            }.getOrNull()
 
+            val cues = parsed?.cues.orEmpty()
             if (cues.isEmpty()) {
                 onResult(0)
                 return@launch
             }
 
-            val name = queryDisplayName(uri) ?: "subtitles.srt"
-            val currentSub = _currentProject.value.subtitles
+            applyImportedTranscriptCues(
+                fileName = name,
+                cues = cues,
+                autoAnalyzeFootage = autoAnalyzeFootage
+            )
+            onResult(cues.size)
+        }
+    }
+
+    private fun applyImportedTranscriptCues(
+        fileName: String,
+        cues: List<SubtitleCue>,
+        autoAnalyzeFootage: Boolean
+    ) {
+        val current = _currentProject.value
+        val synthesizedScript = cues.joinToString("\n") { it.text.replace('\n', ' ').trim() }
+        val hasRealUserMedia = current.clips.any {
+            it.type == ClipType.PHOTO || it.type == ClipType.VIDEO
+        }
+
+        val withTranscript = current.copy(
+            scriptText = synthesizedScript,
+            subtitles = current.subtitles.copy(
+                enabled = true,
+                fileName = fileName,
+                cues = cues
+            )
+        )
+        updateProject(withTranscript)
+
+        if (autoAnalyzeFootage) {
+            val effectiveStyle = withTranscript.contentStyle
+            val useDocMode = effectiveStyle == AutoContentStyle.DOCUMENTARY ||
+                effectiveStyle == AutoContentStyle.SOCIAL_LIFESTYLE
+            val template = NewsTemplateCatalog.getById(withTranscript.templateId)
+            val generated = OfflineStoryboardEngine.generateStoryboard(
+                cues = cues,
+                transitionCycle = template.defaultTransitionCycle,
+                documentaryMode = useDocMode,
+                contentStyle = effectiveStyle,
+                customAssets = customAssets.value
+            )
+            val finalClips = if (!hasRealUserMedia) generated.sceneClips else withTranscript.clips
+            val finalOverlays = if (!hasRealUserMedia || withTranscript.textOverlays.isEmpty()) {
+                generated.textOverlays
+            } else {
+                withTranscript.textOverlays
+            }
+            val targetPreset = generated.recommendedSubPreset
             updateProject(
-                _currentProject.value.copy(
-                    subtitles = currentSub.copy(
+                withTranscript.copy(
+                    clips = finalClips,
+                    animatedStickers = generated.stickers,
+                    textOverlays = finalOverlays,
+                    subtitles = withTranscript.subtitles.copy(
                         enabled = true,
-                        fileName = name,
+                        fileName = fileName,
+                        preset = targetPreset,
+                        animation = generated.recommendedSubAnim,
+                        textColorArgb = targetPreset.defaultTextArgb,
+                        highlightColorArgb = targetPreset.defaultHighlightArgb,
+                        strokeColorArgb = targetPreset.defaultStrokeArgb,
                         cues = cues
                     )
                 )
             )
-            cues.firstOrNull()?.let { firstCue ->
-                seekTo(firstCue.startMs)
+            _selectedClipId.value = finalClips.firstOrNull()?.id
+        }
+        seekTo(cues.firstOrNull()?.startMs ?: 0L)
+    }
+
+    fun loadSampleJsonTranscript() {
+        val sampleJson = """
+            {
+              "segments": [
+                {"start": 0.0, "end": 3.4, "text": "পেশা ও কর্মসংস্থান বাড়াতে ডিজিটাল ফ্রিল্যান্সিং প্রশিক্ষণ শুরু"},
+                {"start": 3.4, "end": 6.8, "text": "নিত্যপণ্যের বাজারে চাল ডাল ও খাদ্য নিরাপত্তা নিশ্চিতে নতুন উদ্যোগ"},
+                {"start": 6.8, "end": 10.2, "text": "বস্ত্র ও পোশাকশিল্প রপ্তানিতে তাঁতিদের জন্য সরকারি অনুদান পত্র প্রকাশ"},
+                {"start": 10.2, "end": 13.8, "text": "নিরাপদ আবাসস্থান ও গৃহায়ণ প্রকল্পে স্বল্প আয়ের পরিবারের নতুন বসতবাড়ি"}
+              ]
             }
-            onResult(cues.size)
+        """.trimIndent()
+        val parsed = SrtParser.parseTranscript(sampleJson, "Sample_Lifestyle_Needs.json")
+        if (parsed.cues.isNotEmpty()) {
+            applyImportedTranscriptCues(
+                fileName = "Sample_Lifestyle_Needs.json",
+                cues = parsed.cues,
+                autoAnalyzeFootage = true
+            )
         }
     }
 
@@ -563,17 +661,11 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 text = "বিস্তারিত দেখুন আমাদের বিশেষ প্রতিবেদনে"
             )
         )
-        val currentSub = _currentProject.value.subtitles
-        updateProject(
-            _currentProject.value.copy(
-                subtitles = currentSub.copy(
-                    enabled = true,
-                    fileName = "Sample_Bangla_News.srt",
-                    cues = sampleCues
-                )
-            )
+        applyImportedTranscriptCues(
+            fileName = "Sample_Bangla_News.srt",
+            cues = sampleCues,
+            autoAnalyzeFootage = true
         )
-        seekTo(500L)
     }
 
     fun updateSubtitleConfig(recordUndo: Boolean = true, transform: (SubtitleStyleConfig) -> SubtitleStyleConfig) {
@@ -689,6 +781,106 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         updateProject(project.copy(animatedStickers = project.animatedStickers + item))
     }
 
+    fun saveCustomTaggedAsset(
+        existingId: String?,
+        pickedSourceUri: Uri?,
+        existingImageUri: String?,
+        name: String,
+        subtitle: String,
+        role: CustomAssetRole,
+        rawTags: String,
+        motion: StickerMotion,
+        enabled: Boolean,
+        onResult: (Boolean) -> Unit = {}
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            onResult(false)
+            return
+        }
+        val parsedTags = parseCustomAssetTags(rawTags).ifEmpty { listOf(cleanName) }
+        viewModelScope.launch {
+            val resolvedUri = if (pickedSourceUri != null) {
+                customAssetRepository.importImageToVault(pickedSourceUri)
+            } else {
+                existingImageUri
+            }
+            if (resolvedUri.isNullOrBlank()) {
+                onResult(false)
+                return@launch
+            }
+            val asset = CustomTaggedAsset(
+                id = existingId ?: UUID.randomUUID().toString(),
+                name = cleanName,
+                subtitle = subtitle.trim(),
+                imageUri = resolvedUri,
+                role = role,
+                tags = parsedTags,
+                preferredMotion = motion,
+                enabled = enabled
+            )
+            customAssetRepository.saveAsset(asset)
+            if (pickedSourceUri != null && !existingImageUri.isNullOrBlank() && existingImageUri != resolvedUri) {
+                customAssetRepository.deleteManagedFileIfOwned(existingImageUri)
+            }
+            onResult(true)
+        }
+    }
+
+    fun toggleCustomAssetEnabled(asset: CustomTaggedAsset) {
+        viewModelScope.launch {
+            customAssetRepository.saveAsset(asset.copy(enabled = !asset.enabled))
+        }
+    }
+
+    fun deleteCustomTaggedAsset(asset: CustomTaggedAsset) {
+        viewModelScope.launch {
+            customAssetRepository.deleteAsset(asset)
+        }
+    }
+
+    fun insertCustomAssetAtPlayhead(asset: CustomTaggedAsset) {
+        val project = _currentProject.value
+        val start = _playheadMs.value.coerceAtLeast(0L)
+        if (asset.role == CustomAssetRole.BACKGROUND_SCENE) {
+            val clip = MediaClip(
+                id = UUID.randomUUID().toString(),
+                uri = asset.imageUri,
+                type = ClipType.PHOTO,
+                title = asset.name,
+                durationMs = 4000L,
+                sourceDurationMs = 4000L,
+                trimStartMs = 0L,
+                trimEndMs = 4000L,
+                motionPreset = PhotoMotionPreset.ZOOM_IN,
+                transitionOut = NewsTransition.CROSSFADE
+            )
+            updateProject(project.copy(clips = project.clips + clip))
+            _selectedClipId.value = clip.id
+            return
+        }
+        val isPortrait = asset.role == CustomAssetRole.PERSON_PORTRAIT
+        val isGif = asset.imageUri.endsWith(".gif", ignoreCase = true)
+        val item = AnimatedStickerItem(
+            kind = if (isPortrait) AnimatedStickerKind.DYNAMIC_KEYWORD_CARD else AnimatedStickerKind.BREAKING_SIREN,
+            catalogId = "custom_${asset.id}",
+            customGifUri = if (isGif) asset.imageUri else null,
+            customImageUri = if (isGif) null else asset.imageUri,
+            customImageIsPortrait = isPortrait,
+            label = asset.name,
+            calloutBadge = asset.name,
+            cardSubtext = asset.subtitle,
+            motionCardStyle = if (isPortrait) MotionCardStyle.GLASS_PHOTO_CARD else MotionCardStyle.NONE,
+            startMs = start,
+            endMs = start + 4000L,
+            xNorm = if (isPortrait) 0.50f else 0.72f,
+            yNorm = if (isPortrait) 0.42f else 0.28f,
+            scale = if (isPortrait) 1.08f else 0.88f,
+            motion = asset.preferredMotion
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+    }
+
     fun updateAnimatedSticker(
         stickerId: String,
         recordUndo: Boolean = true,
@@ -787,7 +979,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             cues = cues,
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = false,
-            contentStyle = workingProject.contentStyle
+            contentStyle = workingProject.contentStyle,
+            customAssets = customAssets.value
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -867,7 +1060,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             cues = cues,
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = true,
-            contentStyle = effectiveStyle
+            contentStyle = effectiveStyle,
+            customAssets = customAssets.value
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {

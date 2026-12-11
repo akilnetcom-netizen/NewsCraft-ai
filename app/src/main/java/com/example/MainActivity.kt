@@ -57,6 +57,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     val navController = rememberNavController()
 
     val savedProjects by vm.savedProjects.collectAsStateWithLifecycle()
+    val customAssets by vm.customAssets.collectAsStateWithLifecycle()
     val settings by vm.studioSettings.collectAsStateWithLifecycle()
     val currentProject by vm.currentProject.collectAsStateWithLifecycle()
     val selectedClipId by vm.selectedClipId.collectAsStateWithLifecycle()
@@ -103,9 +104,9 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         uri?.let {
             vm.importSrtUri(it) { count ->
                 val msg = if (count > 0) {
-                    "$count SRT subtitle cues imported!"
+                    "$count timed SRT/JSON cues imported & footage synced!"
                 } else {
-                    "Could not read .srt timestamps. Please pick a valid UTF-8 .srt file."
+                    "Could not read .srt or .json timestamps. Please pick a valid UTF-8 .srt or .json file."
                 }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
@@ -234,6 +235,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 recordingSeconds = recordingSec,
                 exportState = exportState,
                 studioSettings = settings,
+                customAssets = customAssets,
                 bitmapLoader = vm.bitmapLoader,
                 frameRenderer = vm.frameRenderer,
                 onBack = {
@@ -310,12 +312,20 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     srtPicker.launch(arrayOf("*/*"))
                 },
                 onLoadSampleSrt = vm::loadSampleBengaliSrt,
+                onLoadSampleJson = vm::loadSampleJsonTranscript,
                 onClearSubtitles = vm::clearSubtitles,
                 onSelectSubtitlePreset = vm::applySubtitlePreset,
                 onUpdateSubtitleConfig = vm::updateSubtitleConfig,
                 onAddSticker = vm::addAnimatedSticker,
                 onAddCatalogSticker = vm::addCatalogSticker,
                 onToggleFavoriteCatalogItem = vm::toggleFavoriteCatalogItem,
+                onSaveCustomAsset = vm::saveCustomTaggedAsset,
+                onToggleCustomAssetEnabled = vm::toggleCustomAssetEnabled,
+                onDeleteCustomAsset = vm::deleteCustomTaggedAsset,
+                onInsertCustomAsset = { asset ->
+                    vm.insertCustomAssetAtPlayhead(asset)
+                    Toast.makeText(context, "\"${asset.name}\" টাইমলাইনে যোগ হয়েছে", Toast.LENGTH_SHORT).show()
+                },
                 onImportCustomGifSticker = {
                     gifStickerPicker.launch(arrayOf("image/gif", "image/*"))
                 },

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -98,6 +99,7 @@ import com.example.ui.theme.StudioBlack
 import com.example.ui.theme.StudioOutline
 import com.example.ui.theme.StudioSurface
 import com.example.ui.theme.StudioSurfaceElevated
+import com.example.ui.theme.StudioSurfaceHighest
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.ExportUiState
@@ -327,7 +329,11 @@ fun AudioToolPanel(
     onToggleRecordVoiceover: () -> Unit,
     onClearVoiceover: () -> Unit,
     onFitClipsToVoiceover: () -> Unit,
-    onUpdateScript: (String) -> Unit,
+    onUploadTranscript: () -> Unit,
+    onLoadSampleJson: () -> Unit,
+    onLoadSampleSrt: () -> Unit,
+    onClearTranscript: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onSelectContentStyle: (AutoContentStyle) -> Unit,
     onSendScriptToTicker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
@@ -339,6 +345,10 @@ fun AudioToolPanel(
     onToggleDefaultBgmEnabled: (Boolean) -> Unit,
     onClearDefaultBgm: () -> Unit
 ) {
+    val cues = project.subtitles.cues
+    val isJsonFile = project.subtitles.fileName.endsWith(".json", ignoreCase = true)
+    val formatTag = if (isJsonFile) "JSON" else "SRT"
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -346,42 +356,155 @@ fun AudioToolPanel(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Teleprompter & Newspaper Script Card
+        // Audio Timed Transcript (.SRT / .JSON) Import & Exact-Timestamp Analyzer
         Surface(
             color = StudioSurfaceElevated,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, StudioOutline)
+            border = BorderStroke(1.dp, if (cues.isNotEmpty()) BroadcastCyan.copy(alpha = 0.55f) else StudioOutline)
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("News Script & Teleprompter", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                OutlinedTextField(
-                    value = project.scriptText,
-                    onValueChange = onUpdateScript,
-                    label = { Text("Paste script or timestamps (e.g. 00:00 - 00:04 নদীতে লঞ্চ...)") },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (isRecording && project.scriptText.isNotBlank()) {
-                    val inf = rememberInfiniteTransition(label = "teleprompter")
-                    val pulse by inf.animateFloat(
-                        initialValue = 0.7f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(tween(600, easing = LinearEasing)),
-                        label = "rec_pulse"
-                    )
-                    Surface(
-                        color = StudioBlack,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, NewsCrimson.copy(alpha = pulse))
-                    ) {
-                        Text(
-                            text = project.scriptText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = BreakingAmber,
-                            modifier = Modifier.padding(10.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Default.Subtitles,
+                            contentDescription = null,
+                            tint = BroadcastCyan,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(Modifier.width(6.dp))
+                        Column {
+                            Text(
+                                text = "Audio Transcript (.SRT / .JSON)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = if (cues.isEmpty()) {
+                                    "Import audio .srt or .json file for exact-timestamp footage analysis"
+                                } else {
+                                    "$formatTag • ${cues.size} timed cues • ${formatMs(cues.last().endMs)} (${project.subtitles.fileName})"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (cues.isEmpty()) TextSecondary else BroadcastCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (cues.isNotEmpty()) {
+                        IconButton(
+                            onClick = onClearTranscript,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("clear_transcript_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Clear imported transcript",
+                                tint = NewsCrimson,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onUploadTranscript,
+                        colors = ButtonDefaults.buttonColors(containerColor = BroadcastCyan, contentColor = StudioBlack),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("import_transcript_button")
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (cues.isEmpty()) "Import .SRT / .JSON" else "Replace File", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onLoadSampleJson,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("sample_json_transcript_button")
+                    ) {
+                        Text("Sample .JSON", color = BreakingAmber, maxLines = 1)
+                    }
+                }
+
+                if (cues.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(StudioBlack)
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        cues.take(6).forEach { cue ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onSeekTo(cue.startMs) }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = StudioSurfaceHighest,
+                                    shape = RoundedCornerShape(5.dp)
+                                ) {
+                                    Text(
+                                        text = "${formatMs(cue.startMs)}→${formatMs(cue.endMs)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BreakingAmber,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = cue.text.replace('\n', ' '),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        if (cues.size > 6) {
+                            Text(
+                                text = "+${cues.size - 6} more timed cues synced on timeline",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(start = 6.dp)
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onLoadSampleSrt,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, StudioOutline),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("sample_srt_transcript_button")
+                    ) {
+                        Text("Load Sample বাংলা .SRT Transcript", color = TextPrimary, maxLines = 1)
+                    }
+                }
+
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(AutoContentStyle.entries) { style ->
                         FilterChip(
@@ -396,6 +519,7 @@ fun AudioToolPanel(
                         )
                     }
                 }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -406,11 +530,12 @@ fun AudioToolPanel(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .minimumInteractiveComponentSize()
                             .testTag("script_auto_motion_button")
                     ) {
                         Icon(Icons.Default.MovieCreation, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Auto Motion", maxLines = 1)
+                        Text("Analyze & Build", maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = onAutoDocumentaryReel,
@@ -418,20 +543,24 @@ fun AudioToolPanel(
                         border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.75f)),
                         modifier = Modifier
                             .weight(1f)
+                            .minimumInteractiveComponentSize()
                             .testTag("script_doc_reel_button")
                     ) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Doc Reel", color = BreakingAmber, maxLines = 1)
+                        Text("Doc Diorama", color = BreakingAmber, maxLines = 1)
                     }
                 }
-                if (project.scriptText.isNotBlank()) {
+
+                if (cues.isNotEmpty() || project.scriptText.isNotBlank()) {
                     OutlinedButton(
                         onClick = onSendScriptToTicker,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize(),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("Copy Script to Headline & Ticker", color = BroadcastCyan)
+                        Text("Send Transcript to Headline & Ticker", color = BroadcastCyan)
                     }
                 }
             }

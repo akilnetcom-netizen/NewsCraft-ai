@@ -10,6 +10,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -29,6 +30,7 @@ import com.example.model.NewsProject
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
 import com.example.model.PhotoMotionPreset
+import com.example.model.StickerMotion
 import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleFontOption
 import com.example.model.SubtitleLineMode
@@ -36,6 +38,7 @@ import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sin
 
 /**
@@ -65,6 +68,7 @@ class NewsFrameRenderer(
         strokeJoin = Paint.Join.ROUND
     }
     private val matrix = Matrix()
+    private val srcRect = Rect()
     private val rectF = RectF()
     private val clipPath = Path()
 
@@ -977,6 +981,11 @@ class NewsFrameRenderer(
         } else {
             null
         }
+        val customBitmap = if (customGif == null && !st.customImageUri.isNullOrBlank()) {
+            bitmapLoader.loadBitmap(st.customImageUri, targetMaxDim = 512)
+        } else {
+            null
+        }
 
         if (st.motionCardStyle != MotionCardStyle.NONE) {
             val resolvedFace = resolveTypeface(st.calloutBadge.ifBlank { st.label }, headlineTypeface)
@@ -1000,6 +1009,20 @@ class NewsFrameRenderer(
                         top = cy - visualSize / 2f,
                         size = visualSize,
                         alpha = alpha
+                    )
+                } else if (customBitmap != null && !customBitmap.isRecycled) {
+                    drawCustomAssetBitmap(
+                        canvas = canvas,
+                        bitmap = customBitmap,
+                        centerX = cx,
+                        centerY = cy,
+                        sizePx = visualSize * if (st.customImageIsPortrait) 1.12f else 1.04f,
+                        timeMs = localMs,
+                        motion = st.motion,
+                        alpha = alpha,
+                        isPortrait = st.customImageIsPortrait,
+                        accentColor = accentColor,
+                        drawStandaloneBacking = false
                     )
                 } else {
                     AnimatedStickerCanvasRenderer.drawSticker(
@@ -1036,6 +1059,20 @@ class NewsFrameRenderer(
                 top = cy - stickerSize / 2f,
                 size = stickerSize,
                 alpha = 255
+            )
+        } else if (customBitmap != null && !customBitmap.isRecycled) {
+            drawCustomAssetBitmap(
+                canvas = canvas,
+                bitmap = customBitmap,
+                centerX = cx,
+                centerY = cy,
+                sizePx = stickerSize,
+                timeMs = localTimeMs,
+                motion = st.motion,
+                alpha = 255,
+                isPortrait = st.customImageIsPortrait,
+                accentColor = accentColor,
+                drawStandaloneBacking = true
             )
         } else {
             AnimatedStickerCanvasRenderer.drawSticker(
@@ -1662,6 +1699,169 @@ class NewsFrameRenderer(
         val origA = Color.alpha(argb)
         val combined = (origA * alpha) / 255
         return Color.argb(combined, Color.red(argb), Color.green(argb), Color.blue(argb))
+    }
+
+    private fun drawCustomAssetBitmap(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        centerX: Float,
+        centerY: Float,
+        sizePx: Float,
+        timeMs: Long,
+        motion: StickerMotion,
+        alpha: Int,
+        isPortrait: Boolean,
+        accentColor: Int,
+        drawStandaloneBacking: Boolean
+    ) {
+        val bw = bitmap.width
+        val bh = bitmap.height
+        if (bw <= 0 || bh <= 0 || sizePx <= 2f) return
+
+        val t = (timeMs % 60_000L) / 1000f
+        var offX = 0f
+        var offY = 0f
+        var scaleX = 1f
+        var scaleY = 1f
+        var rotDeg = 0f
+
+        when (motion) {
+            StickerMotion.FLOAT -> {
+                offY = sin(t * 2.8f) * (sizePx * 0.05f)
+                rotDeg = sin(t * 1.8f) * 2.2f
+            }
+            StickerMotion.BOUNCE -> {
+                val b = abs(sin(t * 3.8f))
+                offY = -b * (sizePx * 0.08f)
+                val s = 1f + 0.045f * b
+                scaleX = s
+                scaleY = s
+            }
+            StickerMotion.PULSE -> {
+                val s = 1f + 0.075f * sin(t * 4.4f)
+                scaleX = s
+                scaleY = s
+            }
+            StickerMotion.FLY_ACROSS -> {
+                val enter = easeInOut((timeMs / 420f).coerceIn(0f, 1f))
+                offX = (-0.36f * (1f - enter)) * sizePx
+                offY = sin(t * 3.0f) * (sizePx * 0.03f)
+            }
+            StickerMotion.SHAKE -> {
+                offX = sin(t * 22f) * (sizePx * 0.025f)
+                offY = cos(t * 19f) * (sizePx * 0.02f)
+                rotDeg = sin(t * 16f) * 2.8f
+            }
+            StickerMotion.POP_SPRING -> {
+                val p = (timeMs / 360f).coerceIn(0f, 1f)
+                val s = if (p < 1f) {
+                    0.68f + 0.38f * sin(p * PI.toFloat() * 0.84f)
+                } else {
+                    1.0f + 0.03f * sin(t * 3.6f)
+                }
+                scaleX = s
+                scaleY = s
+            }
+            StickerMotion.SPIN_ORBIT -> {
+                offX = cos(t * 2.6f) * (sizePx * 0.03f)
+                offY = sin(t * 2.6f) * (sizePx * 0.03f)
+                rotDeg = sin(t * 2.0f) * 5.5f
+            }
+            StickerMotion.SWING_PENDULUM -> {
+                rotDeg = sin(t * 3.6f) * 7.5f
+                offX = sin(t * 3.6f) * (sizePx * 0.025f)
+            }
+            StickerMotion.ZOOM_SLAM -> {
+                val p = (timeMs / 280f).coerceIn(0f, 1f)
+                val s = if (p < 1f) 1.24f - 0.24f * easeInOut(p) else 1.0f + 0.025f * sin(t * 3.2f)
+                scaleX = s
+                scaleY = s
+            }
+            StickerMotion.HEARTBEAT_DOUBLE -> {
+                val beat = (t * 1.35f) % 1f
+                val bump = when {
+                    beat < 0.14f -> sin((beat / 0.14f) * PI.toFloat()) * 0.11f
+                    beat in 0.20f..0.34f -> sin(((beat - 0.20f) / 0.14f) * PI.toFloat()) * 0.075f
+                    else -> 0f
+                }
+                scaleX = 1f + bump
+                scaleY = 1f + bump
+            }
+            else -> {
+                val enter = easeInOut((timeMs / 360f).coerceIn(0f, 1f))
+                offY = (1f - enter) * (sizePx * 0.16f) + sin(t * 2.6f) * (sizePx * 0.03f)
+                val s = 0.94f + 0.06f * enter
+                scaleX = s
+                scaleY = s
+            }
+        }
+
+        val clampedAlpha = alpha.coerceIn(0, 255)
+        canvas.save()
+        canvas.translate(centerX + offX, centerY + offY)
+        canvas.rotate(rotDeg)
+        canvas.scale(scaleX, scaleY)
+
+        if (isPortrait) {
+            val frameW = sizePx * 0.92f
+            val frameH = sizePx * 1.06f
+            val radius = (frameW * 0.14f).coerceIn(8f, 34f)
+            rectF.set(-frameW / 2f, -frameH / 2f, frameW / 2f, frameH / 2f)
+
+            solidPaint.color = applyAlpha(Color.argb(190, 12, 18, 30), clampedAlpha)
+            canvas.drawRoundRect(rectF, radius, radius, solidPaint)
+
+            // Face-safe center crop (biased slightly toward top so heads are preserved)
+            val srcAspect = bw.toFloat() / bh.toFloat()
+            val dstAspect = frameW / frameH
+            if (srcAspect > dstAspect) {
+                val cropW = (bh * dstAspect).toInt().coerceIn(1, bw)
+                val left = (bw - cropW) / 2
+                srcRect.set(left, 0, left + cropW, bh)
+            } else {
+                val cropH = (bw / dstAspect).toInt().coerceIn(1, bh)
+                val top = ((bh - cropH) * 0.22f).toInt().coerceIn(0, (bh - cropH).coerceAtLeast(0))
+                srcRect.set(0, top, bw, top + cropH)
+            }
+
+            canvas.save()
+            clipPath.reset()
+            clipPath.addRoundRect(rectF, radius, radius, Path.Direction.CW)
+            canvas.clipPath(clipPath)
+            bitmapPaint.alpha = clampedAlpha
+            bitmapPaint.colorFilter = null
+            canvas.drawBitmap(bitmap, srcRect, rectF, bitmapPaint)
+            canvas.restore()
+
+            strokePaint.color = applyAlpha(accentColor, clampedAlpha)
+            strokePaint.strokeWidth = (sizePx * 0.032f).coerceIn(2.2f, 7f)
+            canvas.drawRoundRect(rectF, radius, radius, strokePaint)
+        } else {
+            // Logo / badge: aspect-ratio-preserving fitCenter, keeping PNG transparency intact
+            if (drawStandaloneBacking) {
+                val plateR = sizePx * 0.56f
+                rectF.set(-plateR, -plateR, plateR, plateR)
+                solidPaint.color = applyAlpha(Color.argb(165, 11, 16, 26), clampedAlpha)
+                val cr = (sizePx * 0.18f).coerceIn(10f, 36f)
+                canvas.drawRoundRect(rectF, cr, cr, solidPaint)
+                strokePaint.color = applyAlpha(accentColor, (clampedAlpha * 0.85f).toInt())
+                strokePaint.strokeWidth = (sizePx * 0.028f).coerceIn(1.8f, 6f)
+                canvas.drawRoundRect(rectF, cr, cr, strokePaint)
+            }
+
+            val maxBox = if (drawStandaloneBacking) sizePx * 0.92f else sizePx * 1.0f
+            val scale = minOf(maxBox / bw.toFloat(), maxBox / bh.toFloat())
+            val drawW = bw * scale
+            val drawH = bh * scale
+            srcRect.set(0, 0, bw, bh)
+            rectF.set(-drawW / 2f, -drawH / 2f, drawW / 2f, drawH / 2f)
+            bitmapPaint.alpha = clampedAlpha
+            bitmapPaint.colorFilter = null
+            canvas.drawBitmap(bitmap, srcRect, rectF, bitmapPaint)
+        }
+
+        bitmapPaint.alpha = 255
+        canvas.restore()
     }
 
     private fun easeInOut(t: Float): Float {

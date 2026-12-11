@@ -480,6 +480,36 @@ object AnimatedStickerCanvasRenderer {
                 labelText = labelText,
                 typeface = typeface
             )
+            AnimatedStickerKind.WORK_TOOLS_PROFESSION,
+            AnimatedStickerKind.FOOD_BASKET_RICE,
+            AnimatedStickerKind.LETTER_NEWSPAPER_SEAL,
+            AnimatedStickerKind.CLOTHING_TEXTILE_GARMENT,
+            AnimatedStickerKind.HOUSING_HOME_BLUEPRINT,
+            AnimatedStickerKind.ROAST_MIC_SPOTLIGHT -> AnimatedStickerLifestyleRoastShapes.drawLifestyleOrRoast(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
+            AnimatedStickerKind.TRAFFIC_CONGESTION_JAM,
+            AnimatedStickerKind.CLIMATE_ENVIRONMENT,
+            AnimatedStickerKind.CULTURE_HERITAGE_FEST,
+            AnimatedStickerKind.PASSPORT_REMITTANCE,
+            AnimatedStickerKind.VILLAGE_PANCHAYAT_CIVIC,
+            AnimatedStickerKind.SCAM_CYBER_AWARENESS,
+            AnimatedStickerKind.AGRICULTURE_SUPPLY_CHAIN,
+            AnimatedStickerKind.PSYCHOLOGY_MINDSET_STORY -> AnimatedStickerDomainExtrasShapes.drawDomainExtra(
+                c = canvas,
+                kind = kind,
+                r = r,
+                t = t,
+                alpha = alpha,
+                labelText = labelText,
+                typeface = typeface
+            )
             else -> AnimatedStickerExtraShapes.drawExtra(
                 c = canvas,
                 kind = kind,

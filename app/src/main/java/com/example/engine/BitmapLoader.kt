@@ -10,6 +10,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import com.example.R
+import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
 
 /**
@@ -50,12 +52,13 @@ class BitmapLoader(private val context: Context) {
         if (uriStr.isNullOrBlank()) return null
         gifMovieCache.get(uriStr)?.let { return it }
         return runCatching {
-            val mime = context.contentResolver.getType(Uri.parse(uriStr)) ?: ""
+            val parsed = Uri.parse(uriStr)
+            val mime = if (parsed.scheme == "file") "" else (context.contentResolver.getType(parsed) ?: "")
             if (!mime.contains("gif", ignoreCase = true) && !uriStr.endsWith(".gif", ignoreCase = true)) {
                 return null
             }
             @Suppress("DEPRECATION")
-            context.contentResolver.openInputStream(Uri.parse(uriStr))?.use { stream ->
+            openStream(parsed)?.use { stream ->
                 val bytes = stream.readBytes()
                 val movie = Movie.decodeByteArray(bytes, 0, bytes.size)
                 if (movie != null && movie.duration() > 0) {
@@ -73,12 +76,14 @@ class BitmapLoader(private val context: Context) {
         targetMaxDim: Int = 720,
         videoTimeMs: Long = 0L
     ): Bitmap? {
-        val cacheKey = "$uriStr@$targetMaxDim@${videoTimeMs / 66L}"
+        val isVideo = isVideoUri(uriStr)
+        val timeBucket = if (isVideo) videoTimeMs / 66L else 0L
+        val cacheKey = "$uriStr@$targetMaxDim@$timeBucket"
         bitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
 
         val bmp = when {
             uriStr.startsWith("drawable://") -> decodeDrawable(uriStr, targetMaxDim)
-            isVideoUri(uriStr) -> decodeVideoFrame(uriStr, targetMaxDim, videoTimeMs)
+            isVideo -> decodeVideoFrame(uriStr, targetMaxDim, videoTimeMs)
             else -> decodeImageUri(uriStr, targetMaxDim)
         }
 
@@ -193,8 +198,14 @@ class BitmapLoader(private val context: Context) {
         return result
     }
 
-    private fun openStream(uri: Uri): InputStream? =
-        context.contentResolver.openInputStream(uri)
+    private fun openStream(uri: Uri): InputStream? {
+        if (uri.scheme == "file") {
+            val path = uri.path ?: return null
+            val file = File(path)
+            return if (file.exists()) FileInputStream(file) else null
+        }
+        return context.contentResolver.openInputStream(uri)
+    }
 
     private fun calculateInSampleSize(rawW: Int, rawH: Int, targetMaxDim: Int): Int {
         var inSampleSize = 1
