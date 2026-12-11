@@ -338,6 +338,90 @@ object NewsTemplateCatalog {
             sampleHeadline = "EDITORIAL FEATURE: FROM PRINT HEADLINES TO SCREEN",
             sampleTicker = "WEEKEND EDITION • LONGFORM VISUAL JOURNALISM • ",
             defaultBgmPresetId = "morning_synth"
+        ),
+        NewsTemplate(
+            id = "islamic_moral_story",
+            name = "Islamic & Moral 2D",
+            category = "Moral 2D",
+            description = "Flat-vector 2D Islamic reminders & Bengali moral parables with warm cream pill captions.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF0F7A4DL,
+            accentColorHex = 0xFFD97706L,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "গল্প",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.TILT_DRIFT,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.DIP_BLACK,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.CROSSFADE
+            ),
+            defaultClipDurationMs = 2800L,
+            defaultFilter = NewsFilter.NONE,
+            sampleHeadline = "পাঁচ ওয়াক্ত নামাজে ৪৮ রাকাত ও ৯৬টি সেজদা",
+            sampleTicker = "ইসলামিক ও নৈতিক গল্প • সুন্দর শিক্ষা ও দৈনন্দিন আমল • ",
+            defaultBgmPresetId = "studio_ambient"
+        ),
+        NewsTemplate(
+            id = "fact_explainer_2d",
+            name = "Fact Explainer 2D",
+            category = "Explainer 2D",
+            description = "Dark dotted-grid 2D analysis with HUD viewfinder, radar maps & glowing mint word-pill captions.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF2EF2A7L,
+            accentColorHex = 0xFFFBBF24L,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "FACT 2D",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.TILT_DRIFT,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.DIP_BLACK
+            ),
+            defaultClipDurationMs = 2400L,
+            defaultFilter = NewsFilter.NONE,
+            sampleHeadline = "৫০ বছরের বিশ্লেষণ: অজানা তথ্য ও মানচিত্র",
+            sampleTicker = "ফ্যাক্ট এক্সপ্লেইনার ২ডি • তথ্যভিত্তিক বিশ্লেষণ ও ভিজ্যুয়াল রিপোর্ট • ",
+            defaultBgmPresetId = "studio_ambient"
+        ),
+        NewsTemplate(
+            id = "political_explainer_2d",
+            name = "নিউজ রাজনীতি ২ডি",
+            category = "News Politics 2D",
+            description = "Clean pastel flat-vector vertical political explainer with top topic pill, speaker badge & floating white captions.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF16A34AL,
+            accentColorHex = 0xFF2563EBL,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "রাজনীতি ২ডি",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.STATIC,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.CROSSFADE
+            ),
+            defaultClipDurationMs = 2500L,
+            defaultFilter = NewsFilter.NONE,
+            sampleHeadline = "আজকের প্রসঙ্গ: রাজনৈতিক বিশ্লেষণ ও ঐক্যের বার্তা",
+            sampleTicker = "নিউজ রাজনীতি ২ডি • সমসাময়িক রাজনৈতিক ও কূটনৈতিক বিশ্লেষণ • ",
+            defaultBgmPresetId = "studio_ambient"
         )
     )
 

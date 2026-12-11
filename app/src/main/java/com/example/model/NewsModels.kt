@@ -111,6 +111,9 @@ enum class AutoContentStyle(val label: String, val bnLabel: String) {
     DOCUMENTARY("Documentary", "ডকুমেন্টারি"),
     INFORMATIVE("Informative", "তথ্যবহুল"),
     SOCIAL_LIFESTYLE("Society & Basic Needs", "পেশা খাদ্য বস্ত্র আবাস"),
+    ISLAMIC_MORAL_STORY("Islamic & Moral 2D", "ইসলামিক ও নৈতিক গল্প"),
+    FACT_EXPLAINER_2D("Fact Explainer 2D", "ফ্যাক্ট এক্সপ্লেইনার ২ডি"),
+    POLITICAL_EXPLAINER_2D("News Politics 2D", "নিউজ রাজনীতি"),
     FUNNY_MEME("Funny / Meme", "ফানি ও মিম"),
     ROASTING_NEWS("Roasting News", "রোস্টিং নিউজ"),
     BREAKING_NEWS("Breaking News", "ব্রেকিং নিউজ")
@@ -141,7 +144,11 @@ enum class SubtitlePresetStyle(
     KINETIC_NEON("Kinetic Neon", true, 0xFFFFFFFFL, 0xFF06B6D4L, 0xFF05070BL),
     MEME_IMPACT("Meme Impact", false, 0xFFFFFFFFL, 0xFFFACC15L, 0xFF000000L),
     ROAST_CRIMSON("Roast Crimson", true, 0xFFFFFFFFL, 0xFFE11D48L, 0xFF09050AL),
-    DOC_YELLOW_STROKE("Doc Yellow Stroke", false, 0xFFFFE14DL, 0xFFE8A548L, 0xFF101A19L)
+    DOC_YELLOW_STROKE("Doc Yellow Stroke", false, 0xFFFFE14DL, 0xFFE8A548L, 0xFF101A19L),
+    CREAM_STORY_PILL("Cream Story Pill", true, 0xFF1F1A17L, 0xFF0F7A4DL, 0x00000000L),
+    FACT_MINT_PILL("Fact Mint Pill", false, 0xFFE6EEF6L, 0xFF2EF2A7L, 0x00000000L),
+    FACT_AMBER_PILL("Fact Amber Pill", false, 0xFFF4EFE4L, 0xFFFBBF24L, 0x00000000L),
+    POLITICS_WHITE_PILL("Politics White Pill", false, 0xFF0F172AL, 0xFF16A34AL, 0x00000000L)
 }
 
 enum class SubtitleFontOption(val label: String) {
@@ -205,6 +212,9 @@ enum class StickerCategory(val label: String) {
     PEOPLE_NEWS("People & Press"),
     CRIME_CONFLICT("Crime & Brawl"),
     ISLAMIC_CULTURE("Islamic & Faith"),
+    MORAL_STORY_2D("Islamic & Moral 2D"),
+    FACT_EXPLAINER_2D("Fact Explainer 2D"),
+    POLITICAL_EXPLAINER_2D("নিউজ রাজনীতি"),
     FORCES_DEFENSE("Army & Navy"),
     DOODLE_VFX("Arrows & VFX"),
     CARTOON_SPOOKY("Comic & Spooky"),
@@ -241,7 +251,10 @@ enum class MotionCardStyle(val label: String) {
     CYBER_KINETIC_CARD("Cyber Kinetic"),
     LUXURY_GOLD_CARD("Luxury Gold"),
     NEON_GLASS_HOLO("Holo Prism"),
-    DOC_EDITORIAL_CLEAN("Doc Clean Scene")
+    DOC_EDITORIAL_CLEAN("Doc Clean Scene"),
+    CREAM_STORY_CARD("Cream Story Card"),
+    FACT_HUD_CARD("Fact Explainer HUD"),
+    POLITICAL_EDITORIAL_CARD("Politics Pastel Card")
 }
 
 enum class AutoSfxKind(val label: String) {
@@ -535,6 +548,54 @@ enum class AnimatedStickerKind(
     SCAM_CYBER_AWARENESS("Scam & Cyber Phishing", "অনলাইন প্রতারণা ও ফিশিং", StickerCategory.TECH_MONEY, StickerMotion.SHAKE, listOf("otp scam", "phishing link", "deepfake", "ponzi fraud", "fake loan", "ওটিপি প্রতারণা", "ফিশিং লিংক", "ডিপফেক", "অনলাইন প্রতারণা", "হ্যাকিং ফাঁদ", "ভুয়া অ্যাপ")),
     AGRICULTURE_SUPPLY_CHAIN("Agro Supply & Syndicate", "সার-বীজ ও কৃষি সিন্ডিকেট", StickerCategory.HOUSE_NATURE, StickerMotion.GLIDE_RISE, listOf("fertilizer", "agro syndicate", "irrigation", "seed bank", "mandi", "সার সংকট", "সেচ পাম্প", "বীজ ভান্ডার", "কৃষি সিন্ডিকেট", "পাইকারি আড়ত", "মধ্যস্বত্বভোগী")),
     PSYCHOLOGY_MINDSET_STORY("Mindset & Mental Health", "মানসিক স্বাস্থ্য ও মনস্তত্ত্ব", StickerCategory.FAMILY_LIFE, StickerMotion.HEARTBEAT_DOUBLE, listOf("mental health", "burnout", "screen addiction", "exam stress", "mindfulness", "মানসিক স্বাস্থ্য", "অবসাদ", "মনস্তত্ত্ব", "আসক্তি", "চাপ ও হতাশা", "প্যারেন্টিং")),
+
+    // Islamic & Moral 2D Animated Story Pack (Reference Videos)
+    MORAL_CHARACTER_WALK("Moral Story Character", "2D গল্পের চরিত্র ও মেঘ", StickerCategory.MORAL_STORY_2D, StickerMotion.FLOAT, listOf("জুতো", "দুঃখ", "অভিযোগ", "পা নেই", "একটা গল্প", "গরিব", "পথচারী", "moral story")),
+    MORAL_DUA_HANDS_CHARACTER("Dua & Gratitude Pose", "মোনাজাত ও শোকরিয়া চরিত্র", StickerCategory.MORAL_STORY_2D, StickerMotion.GLIDE_RISE, listOf("আলহামদুলিল্লাহ", "শোকরিয়া", "ধন্যবাদ", "মোনাজাত", "দোয়া", "তওবা", "gratitude", "alhamdulillah")),
+    SALAH_SUJOOD_CYCLE("Salah Sujood Cycle", "নামাজ ও সিজদা অ্যানিমেশন", StickerCategory.MORAL_STORY_2D, StickerMotion.PULSE, listOf("সিজদা", "সেজদা", "নামাজ", "দুই সিজদা", "আল্লাহু আকবার", "জায়নামাজ", "salah", "sujood", "namaz")),
+    FIVE_WAQT_CLOCKS_COUNTER("5 Waqt 48 Rakat", "পাঁচ ওয়াক্ত ৪৮ রাকাত", StickerCategory.MORAL_STORY_2D, StickerMotion.POP_SPRING, listOf("পাঁচ ওয়াক্ত", "৪৮ রাকাত", "রাকাত", "ফজর", "যোহর", "আসর", "মাগরিব", "এশা")),
+    MISSED_SUJOOD_GRID_96("96 Sujood Counter", "৯৬ সেজদা হিসাব গ্রিড", StickerCategory.MORAL_STORY_2D, StickerMotion.POP_SPRING, listOf("৯৬", "হারানো সেজদা", "একদিন নামাজ", "হিসাব", "সেজদা বাকি", "কত ওয়াক্ত")),
+    HADITH_BOOK_CARD("Hadith Book Card", "সহীহ বুখারী ও হাদিস কার্ড", StickerCategory.MORAL_STORY_2D, StickerMotion.FLOAT, listOf("হাদিস", "সহীহ বুখারী", "বুখারী", "মুসলিম শরীফ", "কুরআন", "খণ্ড", "নবী", "hadith")),
+    MORAL_EXAM_CHECK_CARD("Life Test Check Card", "পরীক্ষা ও সন্তুষ্টি কার্ড", StickerCategory.MORAL_STORY_2D, StickerMotion.BOUNCE, listOf("পরীক্ষা", "সন্তুষ্ট", "সন্তুষ্টি", "পরিতুষ্ট", "ধৈর্য", "সবর", "contentment")),
+    TRUE_WEALTH_EMERALD_GEM("True Wealth Emerald", "সত্যিকারের সম্পদ ও রত্ন", StickerCategory.MORAL_STORY_2D, StickerMotion.PULSE, listOf("সত্যিকারের সম্পদ", "সম্পদ", "ধন সম্পত্তি", "রিজিক", "true wealth", "rizq")),
+    MORAL_VILLAGE_DIALOGUE("Village Moral Dialogue", "2D চরিত্রের সংলাপ ও গল্প", StickerCategory.MORAL_STORY_2D, StickerMotion.FLOAT, listOf("দেশপ্রেম", "চেয়ারম্যান", "নেতা", "আব্বা", "কাল্পনিক গল্প", "নৈতিক গল্প", "সংলাপ", "মিছিল")),
+    MORAL_SPLIT_CONTRAST_CARD("Good vs Bad Split", "বই বনাম সংঘাত তুলনা", StickerCategory.MORAL_STORY_2D, StickerMotion.ZOOM_SLAM, listOf("বই", "অস্ত্র", "সংঘাত", "ভবিষ্যৎ", "সার্টিফিকেট", "লেখাপড়া", "সৎপথ", "তুলনা")),
+
+    // Universal Dark-Grid Fact Explainer & Investigation 2D Primitives (16 reusable primitives)
+    FACT_CHECKLIST_2X2_GRID("2x2 Capability Grid", "৪-ঘর সক্ষমতা গ্রিড", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("সক্ষমতা গ্রিড", "তালিকা নেই", "সামরিক জোট", "পারমাণবিক অস্ত্র", "ঘাটতি কার্ড", "capability grid", "missing checklist")),
+    FACT_PUPPET_STRINGS_CONTROL("Puppet Strings Control", "কলকাঠি ও সুতো কাটা", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.SWING_PENDULUM, listOf("কলকাঠি", "সুতো", "সুতোর টান", "আধিপত্য", "অদৃশ্য শক্তি", "ইশারায়", "নিয়ন্ত্রণ", "puppet strings", "manipulation")),
+    FACT_CHAINED_DOCUMENT_SEAL("Chained Treaty Seal", "শিকলবন্দি চুক্তি ও দলিল", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.ZOOM_SLAM, listOf("শিকলবন্দি", "গোলামির", "মৈত্রী চুক্তি", "গোলামির চুক্তি", "চুক্তি সই", "আগ্রহপত্র", "খসড়া চুক্তি", "আত্মসমর্পণ", "সিদ্ধান্ত", "chained treaty", "contract seal")),
+    FACT_SURVEILLANCE_EYE_SCAN("Surveillance Eye Scan", "নজরদারি চোখ ও প্রত্যক্ষদর্শী", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.PULSE, listOf("নজর", "চোখ তুলে", "চীনের চোখ", "প্রত্যক্ষদর্শী", "জবানবন্দি", "নজরদারি", "গোপন আনুকূল্য", "surveillance eye", "eyewitness")),
+    FACT_PEOPLE_MATRIX_STAT("People Stat Matrix", "মানুষের সংখ্যা গ্রিড", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("জন বাংলাদেশি", "১৮ কোটি", "মানুষের সংখ্যা", "জনসংখ্যা গ্রিড", "প্রাণ গেছে", "ভোটার সংখ্যা", "ভুক্তভোগী", "people matrix", "crowd stat")),
+    FACT_PODIUM_SPEECH_BUBBLES("Podium Press Briefing", "ব্রিফিং ও মন্তব্য পডিয়াম", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.BOUNCE, listOf("ব্রিফিং রুম", "মন্তব্য", "মাতব্বরি", "বক্তব্য", "আশ্বাস", "প্রেস ব্রিফিং", "টকশো", "podium briefing", "speech bubbles")),
+    FACT_STRATEGY_3STEP_STACK("3-Step Strategy Stack", "৩ ধাপের কৌশল কার্ড", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("তিন ধাপ", "কৌশল কার্ড", "শেষ লক্ষ্য", "অস্থির রাখো", "বিচ্ছিন্ন", "রোডম্যাপ", "strategy stack", "three steps")),
+    FACT_EQUATION_MULTIPLIER_BOARD("Math Multiplier Board", "আয় ও হিসাব সমীকরণ", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("কোটি টাকা", "লাখ টাকা", "হিসাবটা করুন", "আয়ের হিসাব", "গুণফল", "বাজেট সমীকরণ", "revenue math", "multiplier board")),
+    FACT_FISHING_HOOK_BAIT_TRAP("Hook & Bait Trap", "বড়শি ও লোভের ফাঁদ", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.SWING_PENDULUM, listOf("ফাঁদ", "বড়শি", "বেকারত্ব", "লোভ", "কম সময়ে বড়লোক", "কোর্স ফাঁদ", "প্রলোভন", "bait trap", "fishing hook")),
+    FACT_LIVE_PHONE_HYPE_SCREEN("Live Course Phone", "লাইভ কোর্স ও স্ক্রিনশট", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.PULSE, listOf("লাইভ কোর্স", "কোর্স বেচবে", "স্ক্রিনশট", "আর্নিং", "ভুয়া গুরু", "ডিজিটাল মজিদ", "অফার শেষ", "fake course", "live hype")),
+    FACT_SPLIT_PRO_CON_DIVIDER("Split Truth vs Myth", "আসল বনাম নকল বিভাজন", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.ZOOM_SLAM, listOf("আসল বনাম নকল", "নিজের কাজ", "শুধু গাড়ি", "শিক্ষক বনাম", "সঠিক বনাম ভুল", "অসম বাণিজ্য", "split comparison", "truth vs myth")),
+    FACT_CLOCK_COIN_EXCHANGE("Time vs Money Clock", "সময়ের দাম ও মুদ্রা", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.SPIN_ORBIT, listOf("ঘণ্টার দাম", "সময়ের মূল্য", "সময় নষ্ট", "প্যাসিভ ইনকাম", "হাজার টাকা", "ঘণ্টায় আয়", "time is money", "clock coins")),
+    FACT_YEAR_TIMELINE_SLIDER("Year Timeline Slider", "সাল ও সময়সীমা স্লাইডার", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("৫০ বছর", "৪০ বছর", "১৯৭৪", "অপেক্ষা", "তিন মাস", "সময়সীমা", "দীর্ঘ অপেক্ষা", "year timeline", "progress slider")),
+    FACT_CARGO_LOGISTICS_FLOW("Cargo & Border Flow", "জাহাজ, বগি ও সীমান্ত চালান", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.FLY_ACROSS, listOf("জাহাজ", "বন্দর", "২০০ বগি", "ট্রানজিট", "বেনাপোল", "চালান", "কারখানা", "লুট", "cargo flow", "freight border")),
+    FACT_BURNING_ARCHIVE_FILES("Burning Archive Files", "পোড়ানো নথি ও গোপন ফাইল", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.SHAKE, listOf("নথি ধ্বংস", "নথি পোড়ানো", "গোপন ফাইল", "ইস্টার্ন কমান্ড", "অবাক তথ্য", "আর্কাইভ ফাইল", "burning files", "destroyed archive")),
+    FACT_TAHAJJUD_MOON_NOOR("Midnight Moon Noor", "তাহাজ্জুদ চাঁদ ও নূরের আলো", StickerCategory.FACT_EXPLAINER_2D, StickerMotion.FLOAT, listOf("রাত ৩টা", "রাত তিনটা", "তাহাজ্জুদ", "জ্যোৎস্না", "সুগন্ধি", "আয়না", "সবাই ঘুমাচ্ছে", "ভালোবাসা", "তাহাজ্জুদের", "tahajjud moon", "night noor")),
+
+    // News Politics 2D Flat-Vector Editorial Explainer Primitives (16 reusable primitives)
+    POL_RALLY_PODIUM_CROWD("Political Rally Podium", "জনসভা মঞ্চ ও পতাকা মিছিল", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.BOUNCE, listOf("জনসভা", "মহাসমাবেশ", "দলের বার্তা", "নেতার ভাষণ", "মিছিল সমাবেশ", "rally podium", "political speech")),
+    POL_MAP_SOVEREIGNTY_BLOCK("Sovereignty Map Block", "মানচিত্র ও হস্তক্ষেপ প্রতিরোধ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.PULSE, listOf("অভ্যন্তরীণ ইস্যু", "নাক গলানো", "হস্তক্ষেপ বন্ধ", "ষড়যন্ত্র প্রতিরোধ", "sovereignty block", "map interference")),
+    POL_SIGNPOST_TARGET_CUT("Signpost Target & Cut", "সাইনপোস্ট টার্গেট ও বিচ্ছেদ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("তাবেদারি", "সরাসরি টার্গেট", "দখল রাজনীতি", "সম্পর্ক ছিন্ন", "signpost target", "cut ties")),
+    POL_DIPLOMACY_PLANE_SHIP("Diplomatic Envoy & Ship", "কূটনৈতিক সফর ও চুক্তি জাহাজ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.FLY_ACROSS, listOf("কূটনৈতিক সফর", "অ্যাসাইনমেন্ট সফর", "খাদ্য নিরাপত্তা চুক্তি", "বিদেশ সফর", "diplomatic visit", "trade envoy")),
+    POL_BORDER_DRONE_FACEOFF("Border Drone Swarm", "সীমান্তে ড্রোন ও সতর্কতা", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.FLY_ACROSS, listOf("আকাশসীমায় ড্রোন", "সামরিক হুমকি", "সীমান্ত মহড়া", "অনুপ্রবেশ ড্রোন", "border drone swarm", "airspace alert")),
+    POL_ELECTION_FACTION_STANDOFF("Election Faction Faceoff", "নির্বাচনী মুখোমুখি ও ব্যালট", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.SHAKE, listOf("সামনের নির্বাচন", "রাজনৈতিক মেরুকরণ", "নির্বাচনী মাঠ", "দুই শিবির", "election standoff", "ballot faceoff")),
+    POL_TWO_PATH_V_FORK("Two-Path Political Fork", "দুই ধারার রাজনীতি ভি-চক্র", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("রাজনীতি দুইটা", "দুই ধারা", "দালালির রাজনীতি", "লড়াইয়ের রাজনীতি", "two path fork", "political choice")),
+    POL_UNITY_LINEUP_BANNER("National Unity Lineup", "বিরোধী ঐক্য ও মেসেজ ক্লিয়ার", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("বিরোধী দলগুলো", "জাতীয় ঐক্য", "মেসেজ ক্লিয়ার", "ঐক্যবদ্ধ অবস্থান", "political unity", "alliance lineup")),
+    POL_CALENDAR_DATE_SUNRISE("Historic Date Sunrise", "ঐতিহাসিক তারিখ ও সূর্যোদয়", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("৫ আগস্ট", "ঐতিহাসিক দিন", "নতুন অধ্যায়", "গণঅভ্যুত্থান তারিখ", "historic date", "august sunrise")),
+    POL_MEMORIAL_TRIBUTE_CANDLES("Martyr Tribute Candles", "শহীদ স্মরণে মোমবাতি শ্রদ্ধা", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.FLOAT, listOf("শহীদ স্মরণ", "রক্তাক্ত পথ", "শ্রদ্ধাঞ্জলি ফ্রেম", "শোকের মোমবাতি", "martyr tribute", "candle vigil")),
+    POL_WATCHING_EYES_DOME("Defiant Shield Dome", "চোখ রাঙানি ও সুরক্ষা বলয়", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.PULSE, listOf("চোখ রাঙানি", "ভয়ভীতি উপেক্ষা", "দেশরক্ষা ঢাল", "সুরক্ষা বলয়", "defiant dome", "watching eyes")),
+    POL_HISTORY_3CARDS_STAMP("3-Region History Stamp", "ইতিহাসের শিক্ষা দখল স্ট্যাম্প", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.ZOOM_SLAM, listOf("ইতিহাসের শিক্ষা", "দখল স্ট্যাম্প", "তিন অঞ্চলের ইতিহাস", "আঞ্চলিক ইতিহাস", "history lesson cards", "annex stamp")),
+    POL_TIGER_ROAR_VICTORY("Bengal Tiger Roar", "বাংলার বাঘ ও প্রতিরোধ গর্জন", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.BOUNCE, listOf("বাঙাল বাঘ", "বাংলার বাঘ", "পাল্টা প্রতিরোধ", "ইতিহাসের গর্জন", "bengal tiger roar", "fierce defense")),
+    POL_FACTORY_RIBBON_LAUNCH("Defense Factory Launch", "কারখানা উদ্বোধন ও ফিতা কাটা", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("কারখানা উদ্বোধন", "ফিতা কাটা", "প্রতিরক্ষা শিল্প", "ড্রোন কারখানা", "factory launch", "ribbon cut")),
+    POL_BORDER_GATE_BLOCKED("Blocked Border Gates", "দুই সীমান্ত গেট বন্ধ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.SHAKE, listOf("সীমান্ত গেট বন্ধ", "পালানোর জায়গা নেই", "এই দেশেই থাকবো", "দুই পাশের গেট", "blocked border gate", "closed frontier")),
+    POL_ROAD_BARRIER_STEPS("Road Barrier & 2 Steps", "রাস্তা বন্ধ ও ২ করণীয় ধাপ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("দুটো কাজ", "করণীয় ধাপ", "কোন রাস্তা খোলা নেই", "দ্রুত প্রস্তুতি", "road barrier steps", "two action plan")),
 
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }

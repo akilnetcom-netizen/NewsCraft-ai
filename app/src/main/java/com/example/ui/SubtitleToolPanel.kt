@@ -498,6 +498,71 @@ private fun SubtitlePresetCard(
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(8.dp)) {
                 when (preset) {
+                    SubtitlePresetStyle.POLITICS_WHITE_PILL -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.White)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text("নিউজ ", color = Color(0xFF0F172A), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            Text("রাজনীতি", color = Color(0xFF16A34A), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                        }
+                    }
+                    SubtitlePresetStyle.FACT_MINT_PILL -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFF0F141C))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("তথ্য ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFF2EF2A7))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text("পিল", color = Color(0xFF07130E), fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    SubtitlePresetStyle.FACT_AMBER_PILL -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFF141711))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("ইতিহাস ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(Color(0xFFFBBF24))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text("৭১", color = Color(0xFF141008), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    SubtitlePresetStyle.CREAM_STORY_PILL -> {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFF6F3EB))
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                "গল্প কার্ড",
+                                color = Color(0xFF0F7A4D),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                     SubtitlePresetStyle.HIGHLIGHTER_PEN -> {
                         Box(
                             modifier = Modifier

@@ -1456,12 +1456,43 @@ class NewsFrameRenderer(
             sub.preset == SubtitlePresetStyle.QUIET_HEADLINE ||
             sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
             sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
-            sub.preset == SubtitlePresetStyle.ROAST_CRIMSON
+            sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ||
+            sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL ||
+            sub.preset == SubtitlePresetStyle.FACT_MINT_PILL ||
+            sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL ||
+            sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL
         ) {
-            val padH = baseTextSize * 0.65f
-            val padV = baseTextSize * 0.34f
+            val isFactPill = sub.preset == SubtitlePresetStyle.FACT_MINT_PILL || sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL
+            val isPolPill = sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL
+            val padH = when {
+                sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isPolPill -> baseTextSize * 0.98f
+                isFactPill -> baseTextSize * 0.78f
+                else -> baseTextSize * 0.65f
+            }
+            val padV = when {
+                sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isPolPill -> baseTextSize * 0.46f
+                isFactPill -> baseTextSize * 0.40f
+                else -> baseTextSize * 0.34f
+            }
             val topB = anchorY - totalBlockH / 2f - padV
             val botB = anchorY + totalBlockH / 2f + padV - (lineSpacing - baseTextSize) * 0.4f
+            val radius = when (sub.preset) {
+                SubtitlePresetStyle.CHAT_BUBBLES, SubtitlePresetStyle.POLITICS_WHITE_PILL -> (botB - topB) * 0.50f
+                SubtitlePresetStyle.CREAM_STORY_PILL -> baseTextSize * 0.68f
+                SubtitlePresetStyle.FACT_MINT_PILL, SubtitlePresetStyle.FACT_AMBER_PILL -> baseTextSize * 0.46f
+                SubtitlePresetStyle.GHOSTED, SubtitlePresetStyle.DOC_WORD_BOX,
+                SubtitlePresetStyle.KINETIC_NEON, SubtitlePresetStyle.ROAST_CRIMSON -> baseTextSize * 0.38f
+                else -> baseTextSize * 0.16f
+            }
+            if (sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isFactPill || isPolPill) {
+                rectF.set(centerX - maxRenderedLineW / 2f - padH, topB + 6f, centerX + maxRenderedLineW / 2f + padH, botB + 9f)
+                solidPaint.color = if (isPolPill) {
+                    Color.argb((alphaInt * 0.14f).toInt(), 15, 23, 42)
+                } else {
+                    Color.argb((alphaInt * 0.30f).toInt(), 4, 6, 10)
+                }
+                canvas.drawRoundRect(rectF, radius, radius, solidPaint)
+            }
             rectF.set(centerX - maxRenderedLineW / 2f - padH, topB, centerX + maxRenderedLineW / 2f + padH, botB)
 
             solidPaint.color = when (sub.preset) {
@@ -1471,25 +1502,30 @@ class NewsFrameRenderer(
                 SubtitlePresetStyle.DOC_WORD_BOX -> Color.argb((alphaInt * 0.88f).toInt(), 12, 16, 26)
                 SubtitlePresetStyle.KINETIC_NEON -> Color.argb((alphaInt * 0.88f).toInt(), 8, 18, 36)
                 SubtitlePresetStyle.ROAST_CRIMSON -> Color.argb((alphaInt * 0.90f).toInt(), 36, 8, 16)
+                SubtitlePresetStyle.CREAM_STORY_PILL -> Color.argb((alphaInt * 0.97f).toInt(), 246, 243, 235)
+                SubtitlePresetStyle.FACT_MINT_PILL -> Color.argb((alphaInt * 0.90f).toInt(), 15, 20, 28)
+                SubtitlePresetStyle.FACT_AMBER_PILL -> Color.argb((alphaInt * 0.90f).toInt(), 20, 23, 17)
+                SubtitlePresetStyle.POLITICS_WHITE_PILL -> Color.argb((alphaInt * 0.98f).toInt(), 255, 255, 255)
                 else -> highlightColor
-            }
-            val radius = when (sub.preset) {
-                SubtitlePresetStyle.CHAT_BUBBLES -> (botB - topB) * 0.46f
-                SubtitlePresetStyle.GHOSTED, SubtitlePresetStyle.DOC_WORD_BOX,
-                SubtitlePresetStyle.KINETIC_NEON, SubtitlePresetStyle.ROAST_CRIMSON -> baseTextSize * 0.38f
-                else -> baseTextSize * 0.16f
             }
             canvas.drawRoundRect(rectF, radius, radius, solidPaint)
             if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
                 sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
-                sub.preset == SubtitlePresetStyle.ROAST_CRIMSON
+                sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ||
+                sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL ||
+                isFactPill ||
+                isPolPill
             ) {
                 strokePaint.color = when (sub.preset) {
                     SubtitlePresetStyle.ROAST_CRIMSON -> Color.argb((alphaInt * 0.65f).toInt(), 244, 63, 94)
                     SubtitlePresetStyle.KINETIC_NEON -> Color.argb((alphaInt * 0.65f).toInt(), 6, 182, 212)
+                    SubtitlePresetStyle.CREAM_STORY_PILL -> Color.argb((alphaInt * 0.88f).toInt(), 221, 210, 188)
+                    SubtitlePresetStyle.FACT_MINT_PILL -> Color.argb((alphaInt * 0.28f).toInt(), 46, 242, 167)
+                    SubtitlePresetStyle.FACT_AMBER_PILL -> Color.argb((alphaInt * 0.30f).toInt(), 251, 191, 36)
+                    SubtitlePresetStyle.POLITICS_WHITE_PILL -> Color.argb((alphaInt * 0.75f).toInt(), 203, 213, 225)
                     else -> Color.argb((alphaInt * 0.48f).toInt(), 56, 189, 248)
                 }
-                strokePaint.strokeWidth = (baseTextSize * 0.06f).coerceAtLeast(1.5f)
+                strokePaint.strokeWidth = (baseTextSize * 0.048f).coerceAtLeast(1.3f)
                 canvas.drawRoundRect(rectF, radius, radius, strokePaint)
             }
         }
@@ -1526,7 +1562,11 @@ class NewsFrameRenderer(
                     sub.animation == SubtitleAnimation.GLITCH_FLICKER ||
                     sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
                     sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
-                    sub.preset == SubtitlePresetStyle.ROAST_CRIMSON) && activeWordIdx >= 0
+                    sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ||
+                    sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL ||
+                    sub.preset == SubtitlePresetStyle.FACT_MINT_PILL ||
+                    sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL ||
+                    sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL) && activeWordIdx >= 0
             ) {
                 // Draw word by word so active spoken word pops with highlight
                 val spaceW = textPaint.measureText(" ")
@@ -1535,17 +1575,21 @@ class NewsFrameRenderer(
                 wordPairs.forEachIndexed { wIdx, (word, globalWordIdx) ->
                     val wWidth = textPaint.measureText(word)
                     val isHot = globalWordIdx == activeWordIdx
-                    if (isHot && sub.preset != SubtitlePresetStyle.HIGHLIGHTER_PEN) {
+                    if (isHot && sub.preset != SubtitlePresetStyle.HIGHLIGHTER_PEN && sub.preset != SubtitlePresetStyle.CREAM_STORY_PILL && sub.preset != SubtitlePresetStyle.POLITICS_WHITE_PILL) {
                         rectF.set(
-                            cursorX - baseTextSize * 0.16f,
+                            cursorX - baseTextSize * 0.18f,
                             baselineY - textPaint.textSize * 0.86f,
-                            cursorX + wWidth + baseTextSize * 0.16f,
-                            baselineY + textPaint.textSize * 0.22f
+                            cursorX + wWidth + baseTextSize * 0.18f,
+                            baselineY + textPaint.textSize * 0.24f
                         )
                         solidPaint.color = highlightColor
-                        canvas.drawRoundRect(rectF, baseTextSize * 0.22f, baseTextSize * 0.22f, solidPaint)
+                        canvas.drawRoundRect(rectF, baseTextSize * 0.26f, baseTextSize * 0.26f, solidPaint)
                     }
                     val wordTextColor = when {
+                        isHot && (sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL) ->
+                            highlightColor
+                        isHot && (sub.preset == SubtitlePresetStyle.FACT_MINT_PILL || sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL) ->
+                            Color.argb(alphaInt, 8, 14, 12)
                         isHot && (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX || sub.preset == SubtitlePresetStyle.KINETIC_NEON) ->
                             Color.argb(alphaInt, 10, 13, 20)
                         isHot && sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ->
@@ -1632,6 +1676,15 @@ class NewsFrameRenderer(
                 textPaint.style = Paint.Style.FILL
                 textPaint.color = Color.argb((alphaInt * 0.55f).toInt(), 0, 0, 0)
                 canvas.drawText(text, x + 1.5f, y + 2f, textPaint)
+                textPaint.color = textColor
+                canvas.drawText(text, x, y, textPaint)
+            }
+            SubtitlePresetStyle.CREAM_STORY_PILL,
+            SubtitlePresetStyle.FACT_MINT_PILL,
+            SubtitlePresetStyle.FACT_AMBER_PILL,
+            SubtitlePresetStyle.POLITICS_WHITE_PILL -> {
+                // Crisp high-contrast ink directly on pill background with zero muddy shadow
+                textPaint.style = Paint.Style.FILL
                 textPaint.color = textColor
                 canvas.drawText(text, x, y, textPaint)
             }

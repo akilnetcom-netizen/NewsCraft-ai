@@ -137,6 +137,260 @@ object MotionCardRenderer {
             return
         }
 
+        if (item.motionCardStyle == MotionCardStyle.CREAM_STORY_CARD) {
+            val visualSize = (minDim * 0.36f * baseScale).coerceIn(minDim * 0.24f, minDim * 0.52f)
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+
+            // Centered dark espresso topic pill at the top (e.g. "✦ পাঁচ ওয়াক্ত" / "✦ ইসলামিক গল্প")
+            val topTag = item.cardSubtext.ifBlank { "ইসলামিক গল্প" }.trim()
+            if (topTag.isNotBlank()) {
+                val displayTag = "✦ $topTag"
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.028f).coerceIn(11f, 30f)
+                val maxTagW = w * 0.56f
+                val measured = textPaint.measureText(displayTag)
+                if (measured > maxTagW && measured > 1f) textPaint.textSize *= (maxTagW / measured)
+                val padH = textPaint.textSize * 0.85f
+                val padV = textPaint.textSize * 0.42f
+                val tagW = textPaint.measureText(displayTag) + padH * 2f
+                val tagH = textPaint.textSize + padV * 2f
+                val tagCy = (cy - visualSize * 0.68f).coerceAtLeast(h * 0.09f)
+                innerRectF.set(cx - tagW / 2f, tagCy - tagH / 2f + 4f, cx + tagW / 2f, tagCy + tagH / 2f + 4f)
+                fillPaint.color = Color.argb((animAlpha * 0.28f).toInt(), 0, 0, 0)
+                canvas.drawRoundRect(innerRectF, tagH * 0.5f, tagH * 0.5f, fillPaint)
+                rectF.set(cx - tagW / 2f, tagCy - tagH / 2f, cx + tagW / 2f, tagCy + tagH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.93f).toInt(), 58, 34, 24)
+                canvas.drawRoundRect(rectF, tagH * 0.5f, tagH * 0.5f, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.55f).toInt(), 217, 179, 118)
+                strokePaint.strokeWidth = (minDim * 0.003f).coerceAtLeast(1.4f)
+                canvas.drawRoundRect(rectF, tagH * 0.5f, tagH * 0.5f, strokePaint)
+                textPaint.color = Color.argb(animAlpha, 248, 232, 206)
+                canvas.drawText(displayTag, cx, tagCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
+            // Soft luminous halo behind unboxed 2D vector so full-frame diorama stays visible
+            fillPaint.color = Color.argb((animAlpha * 0.20f).toInt(), 255, 245, 218)
+            canvas.drawCircle(cx, cy, visualSize * 0.56f, fillPaint)
+            drawInnerVisual(cx, cy, visualSize * 0.96f, localMs, animAlpha)
+
+            // Warm cream rounded caption pill underneath
+            val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+            if (footerText.isNotBlank()) {
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.032f).coerceIn(12f, 34f)
+                val maxW = w * 0.72f
+                val m = textPaint.measureText(footerText)
+                if (m > maxW && m > 1f) textPaint.textSize *= (maxW / m)
+                val padH = textPaint.textSize * 0.88f
+                val padV = textPaint.textSize * 0.42f
+                val pillW = textPaint.measureText(footerText) + padH * 2f
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.60f).coerceAtMost(h * 0.69f)
+                val rad = pillH * 0.38f
+                innerRectF.set(cx - pillW / 2f, pillCy - pillH / 2f + 5f, cx + pillW / 2f, pillCy + pillH / 2f + 5f)
+                fillPaint.color = Color.argb((animAlpha * 0.24f).toInt(), 15, 12, 8)
+                canvas.drawRoundRect(innerRectF, rad, rad, fillPaint)
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.96f).toInt(), 246, 243, 235)
+                canvas.drawRoundRect(rectF, rad, rad, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.90f).toInt(), 216, 206, 184)
+                strokePaint.strokeWidth = (minDim * 0.0032f).coerceAtLeast(1.5f)
+                canvas.drawRoundRect(rectF, rad, rad, strokePaint)
+                textPaint.color = if (item.isNegated) {
+                    Color.argb(animAlpha, 185, 28, 28)
+                } else {
+                    Color.argb(animAlpha, 31, 26, 23)
+                }
+                canvas.drawText(footerText, cx, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
+            if (item.isNegated) {
+                val rx = (cx + visualSize * 0.46f).coerceAtMost(w - minDim * 0.07f)
+                val ry = (cy - visualSize * 0.40f).coerceAtLeast(minDim * 0.07f)
+                val badgeR = (visualSize * 0.16f).coerceIn(12f, minDim * 0.060f)
+                fillPaint.color = Color.argb(animAlpha, 185, 28, 28)
+                canvas.drawCircle(rx, ry, badgeR, fillPaint)
+                strokePaint.color = Color.argb(animAlpha, 255, 255, 255)
+                strokePaint.strokeWidth = (badgeR * 0.24f).coerceAtLeast(2f)
+                val arm = badgeR * 0.45f
+                canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+                canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+            }
+            canvas.restore()
+            return
+        }
+
+        if (item.motionCardStyle == MotionCardStyle.FACT_HUD_CARD) {
+            val visualSize = (minDim * 0.40f * baseScale).coerceIn(minDim * 0.26f, minDim * 0.56f)
+            val hudAccent = if (item.isNegated) Color.rgb(239, 68, 68) else Color.rgb(46, 242, 167)
+            val chapterTag = item.cardSubtext.trim()
+
+            // Fixed top-left documentary chapter telemetry line ("— 01  অধ্যায়")
+            if (chapterTag.isNotBlank()) {
+                val tx = w * 0.068f
+                val ty = h * 0.088f
+                fillPaint.color = Color.argb(animAlpha, Color.red(hudAccent), Color.green(hudAccent), Color.blue(hudAccent))
+                val barW = (minDim * 0.036f).coerceAtLeast(14f)
+                rectF.set(tx, ty - 2f, tx + barW, ty + 2f)
+                canvas.drawRoundRect(rectF, 2f, 2f, fillPaint)
+
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.LEFT
+                textPaint.textSize = (minDim * 0.024f).coerceIn(10f, 25f)
+                textPaint.color = Color.argb((animAlpha * 0.88f).toInt(), 218, 232, 242)
+                canvas.drawText(chapterTag.take(28), tx + barW + minDim * 0.014f, ty + textPaint.textSize * 0.34f, textPaint)
+                textPaint.textAlign = Paint.Align.CENTER
+            }
+
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+
+            // Soft subtle ambient radial halo behind unboxed 2D flat-vector primitive
+            fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), Color.red(hudAccent), Color.green(hudAccent), Color.blue(hudAccent))
+            canvas.drawCircle(cx, cy, visualSize * 0.58f, fillPaint)
+
+            drawInnerVisual(cx, cy, visualSize * 0.96f, localMs, animAlpha)
+
+            // Crisp floating dark translucent outline caption pill underneath
+            val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+            if (footerText.isNotBlank()) {
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.030f).coerceIn(11f, 32f)
+                val maxW = w * 0.72f
+                val measured = textPaint.measureText(footerText)
+                if (measured > maxW && measured > 1f) textPaint.textSize *= (maxW / measured)
+                val padH = textPaint.textSize * 0.92f
+                val padV = textPaint.textSize * 0.38f
+                val pillW = textPaint.measureText(footerText) + padH * 2f
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.60f).coerceAtMost(h * 0.695f)
+                val rad = pillH * 0.50f
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.88f).toInt(), 10, 16, 24)
+                canvas.drawRoundRect(rectF, rad, rad, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.86f).toInt(), Color.red(hudAccent), Color.green(hudAccent), Color.blue(hudAccent))
+                strokePaint.strokeWidth = (minDim * 0.0032f).coerceAtLeast(1.5f)
+                canvas.drawRoundRect(rectF, rad, rad, strokePaint)
+                textPaint.color = if (item.isNegated) {
+                    Color.argb(animAlpha, 252, 165, 165)
+                } else {
+                    Color.argb(animAlpha, 224, 248, 238)
+                }
+                canvas.drawText(footerText, cx, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
+            if (item.isNegated) {
+                val rx = (cx + visualSize * 0.44f).coerceAtMost(w - minDim * 0.07f)
+                val ry = (cy - visualSize * 0.42f).coerceAtLeast(h * 0.13f)
+                val arm = (visualSize * 0.095f).coerceIn(9f, 26f)
+                strokePaint.color = Color.argb(animAlpha, 239, 68, 68)
+                strokePaint.strokeWidth = (arm * 0.36f).coerceAtLeast(2.8f)
+                canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+                canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+            }
+            canvas.restore()
+            return
+        }
+
+        if (item.motionCardStyle == MotionCardStyle.POLITICAL_EDITORIAL_CARD) {
+            val visualSize = (minDim * 0.44f * baseScale).coerceIn(minDim * 0.28f, minDim * 0.60f)
+            val rawMeta = item.cardSubtext.trim()
+            val topicText = rawMeta.substringBefore("||").ifBlank { "আজকের প্রসঙ্গ" }.take(24)
+            val speakerPart = if ("||" in rawMeta) rawMeta.substringAfter("||").trim() else ""
+            val topicBg = when {
+                item.isNegated -> Color.rgb(225, 29, 72)
+                topicText.contains("নির্বাচন") || topicText.contains("সতর্ক") || topicText.contains("দখল") -> Color.rgb(234, 88, 12)
+                topicText.contains("ইতিহাস") || topicText.contains("সফর") || topicText.contains("কূটনীতি") -> Color.rgb(99, 102, 241)
+                topicText.contains("বার্তা") || topicText.contains("ঐক্য") || topicText.contains("স্বাধীন") || topicText.contains("প্রতিরক্ষা") -> Color.rgb(22, 163, 74)
+                else -> Color.rgb(37, 99, 235)
+            }
+
+            // Signature centered floating vivid topic pill at top edge (above stage card)
+            textPaint.typeface = headlineFace
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = (minDim * 0.030f).coerceIn(11f, 30f)
+            val tPadH = textPaint.textSize * 1.45f
+            val tPadV = textPaint.textSize * 0.42f
+            val tW = (textPaint.measureText(topicText) + tPadH * 2f).coerceIn(w * 0.36f, w * 0.72f)
+            val tH = textPaint.textSize + tPadV * 2f
+            val tCy = h * 0.056f
+            val tRad = tH * 0.5f
+            rectF.set(w * 0.5f - tW * 0.5f, tCy - tH * 0.5f + 4f, w * 0.5f + tW * 0.5f, tCy + tH * 0.5f + 5f)
+            fillPaint.color = Color.argb((animAlpha * 0.20f).toInt(), 15, 23, 42)
+            canvas.drawRoundRect(rectF, tRad, tRad, fillPaint)
+            rectF.set(w * 0.5f - tW * 0.5f, tCy - tH * 0.5f, w * 0.5f + tW * 0.5f, tCy + tH * 0.5f)
+            fillPaint.color = Color.argb(animAlpha, Color.red(topicBg), Color.green(topicBg), Color.blue(topicBg))
+            canvas.drawRoundRect(rectF, tRad, tRad, fillPaint)
+            textPaint.color = Color.argb(animAlpha, 255, 255, 255)
+            canvas.drawText(topicText, w * 0.5f, tCy + textPaint.textSize * 0.34f, textPaint)
+
+            // Signature top-left white speaker avatar pill when narrator quotes a named speaker
+            if (speakerPart.isNotBlank()) {
+                val spName = speakerPart.substringBefore("|").trim().take(20)
+                val spRole = speakerPart.substringAfter("|", "").trim().take(22).ifBlank { "রাজনৈতিক বিশ্লেষণ" }
+                val cardL = w * 0.068f
+                val cardT = h * 0.118f
+                val cardHSp = (minDim * 0.095f).coerceIn(40f, 92f)
+                textPaint.textSize = cardHSp * 0.30f
+                val nameW = textPaint.measureText(spName)
+                val cardWSp = (cardHSp + nameW + cardHSp * 0.72f).coerceIn(w * 0.38f, w * 0.66f)
+                val spRad = cardHSp * 0.42f
+                rectF.set(cardL, cardT + 4f, cardL + cardWSp, cardT + cardHSp + 6f)
+                fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), 15, 23, 42)
+                canvas.drawRoundRect(rectF, spRad, spRad, fillPaint)
+                rectF.set(cardL, cardT, cardL + cardWSp, cardT + cardHSp)
+                fillPaint.color = Color.argb((animAlpha * 0.96f).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rectF, spRad, spRad, fillPaint)
+                // Mini circular avatar icon
+                val avCx = cardL + cardHSp * 0.52f
+                val avCy = cardT + cardHSp * 0.50f
+                val avR = cardHSp * 0.34f
+                fillPaint.color = Color.argb(animAlpha, 224, 242, 254)
+                canvas.drawCircle(avCx, avCy, avR, fillPaint)
+                fillPaint.color = Color.argb(animAlpha, Color.red(topicBg), Color.green(topicBg), Color.blue(topicBg))
+                canvas.drawCircle(avCx, avCy - avR * 0.18f, avR * 0.36f, fillPaint)
+                canvas.drawArc(avCx - avR * 0.58f, avCy + avR * 0.14f, avCx + avR * 0.58f, avCy + avR * 0.96f, 180f, 180f, true, fillPaint)
+
+                textPaint.textAlign = Paint.Align.LEFT
+                textPaint.color = Color.argb(animAlpha, 15, 23, 42)
+                canvas.drawText(spName, cardL + cardHSp * 0.98f, cardT + cardHSp * 0.48f, textPaint)
+                textPaint.textSize = cardHSp * 0.21f
+                textPaint.color = Color.argb((animAlpha * 0.68f).toInt(), 71, 85, 105)
+                canvas.drawText(spRole, cardL + cardHSp * 0.98f, cardT + cardHSp * 0.76f, textPaint)
+                textPaint.textAlign = Paint.Align.CENTER
+            }
+
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+            drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
+
+            if (item.isNegated) {
+                val stampText = "প্রত্যাখ্যান"
+                canvas.save()
+                canvas.translate(cx, cy)
+                canvas.rotate(-11f)
+                textPaint.typeface = headlineFace
+                textPaint.textSize = (minDim * 0.042f).coerceIn(14f, 44f)
+                val sw = textPaint.measureText(stampText) + textPaint.textSize * 1.1f
+                val sh = textPaint.textSize * 1.65f
+                rectF.set(-sw * 0.5f, -sh * 0.5f, sw * 0.5f, sh * 0.5f)
+                fillPaint.color = Color.argb((animAlpha * 0.16f).toInt(), 220, 38, 38)
+                canvas.drawRoundRect(rectF, 10f, 10f, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.92f).toInt(), 220, 38, 38)
+                strokePaint.strokeWidth = (minDim * 0.0055f).coerceAtLeast(2.4f)
+                canvas.drawRoundRect(rectF, 10f, 10f, strokePaint)
+                textPaint.color = Color.argb((animAlpha * 0.95f).toInt(), 220, 38, 38)
+                canvas.drawText(stampText, 0f, textPaint.textSize * 0.34f, textPaint)
+                canvas.restore()
+            }
+            canvas.restore()
+            return
+        }
+
         val cardW = (minDim * 0.62f * baseScale).coerceIn(minDim * 0.36f, w * 0.86f)
         val cardH = (cardW * 0.82f).coerceIn(minDim * 0.30f, h * 0.56f)
 
@@ -207,6 +461,9 @@ object MotionCardRenderer {
                 Color.argb((animAlpha * 0.95f).toInt(), 8, 22, 46),
                 Color.rgb(236, 72, 153)
             )
+            MotionCardStyle.CREAM_STORY_CARD,
+            MotionCardStyle.FACT_HUD_CARD,
+            MotionCardStyle.POLITICAL_EDITORIAL_CARD,
             MotionCardStyle.NONE -> Triple(
                 Color.argb(animAlpha, 14, 18, 28),
                 Color.argb(animAlpha, 8, 12, 20),

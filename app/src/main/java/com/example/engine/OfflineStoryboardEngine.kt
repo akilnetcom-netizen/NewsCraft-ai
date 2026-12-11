@@ -106,18 +106,58 @@ object OfflineStoryboardEngine {
         "profession", "occupation", "food", "ration", "letter", "petition", "clothing", "textile", "housing", "shelter"
     )
 
+    private val islamicMoralSignals = listOf(
+        "নামাজ", "নামায", "সিজদা", "সেজদা", "রাকাত", "দোয়া", "মোনাজাত", "হাদিস", "বুখারী", "সহীহ বুখারী",
+        "কুরআন", "আল-কুরআন", "আলহামদুলিল্লাহ", "সুবহানাল্লাহ", "আস্তাগফিরুল্লাহ", "ইস্তেগফার", "ইবলিশ",
+        "শয়তান", "জায়নামাজ", "তওবা", "শোকরিয়া", "সন্তুষ্টি", "পাঁচ ওয়াক্ত", "ফজর", "যোহর", "আসর", "মাগরিব",
+        "এশা", "তাহাজ্জুদ", "সবর", "তাওয়াক্কুল", "আখিরাত", "দেশপ্রেম", "নৈতিক গল্প", "কাল্পনিক গল্প",
+        "মা-বাবা", "জুতো", "নেয়ামত", "জান্নাত", "সদকা", "রমজান", "আমলনামা", "গীবত", "আখলাক",
+        "salah", "namaz", "sujood", "rakat", "hadith", "bukhari", "alhamdulillah", "moral story", "islamic reminder"
+    )
+
+    private val factExplainerSignals = listOf(
+        "ফ্যাক্ট", "বিশ্লেষণ", "অরক্ষিত আকাশ", "কলকাঠি", "সুতো", "মৈত্রী চুক্তি", "গোলামির চুক্তি",
+        "আধিপত্য", "সামরিক জোট", "নজরদারি", "জবানবন্দি", "কোর্স বেচবে", "বড়শি", "লালসালু",
+        "ডিজিটাল মজিদ", "হিসাবটা করুন", "নথি ধ্বংস", "বগি", "মিগ-২৯", "জে-১০সি", "রাত ৩টা", "রাত তিনটা",
+        "fact explainer", "geopolitical analysis", "scam expose"
+    )
+
+    private val politicalExplainerSignals = listOf(
+        "রাজনীতি", "রাজনৈতিক", "জনসভা", "মহাসমাবেশ", "বিরোধী দলগুলো", "দিল্লি", "তাবেদারি",
+        "অভ্যন্তরীণ ইস্যু", "নাক গলানো", "গোলামির জিঞ্জির", "স্বাধীনতার পতাকা", "মেসেজ ক্লিয়ার",
+        "৫ আগস্ট", "শহীদ স্মরণ", "চোখ রাঙানি", "বাঙাল বাঘ", "দখলের আলাপ", "সামনের নির্বাচন",
+        "দলের বার্তা", "ছাত্রদল", "বিএনপির বার্তা", "নিউজ রাজনীতি", "political explainer", "coalition rally"
+    )
+
+    private val dynamicMetricRegex = Regex(
+        """৳?[\d০-৯][,\d০-৯.+]*\s*(?:বছর|মাস|দিন|ঘণ্টা|কোটি|লাখ|হাজার|টন|বগি|জন|কিমি|কিলোমিটার|%|টাকা|৳|রাকাত|সেজদা|টা|টি|আগস্ট|ডিসেম্বর|মার্চ|সালে?)?"""
+    )
+
+    private val factArchiveToneSignals = listOf("১৯৭১", "১৯৭২", "১৯৭৪", "ইতিহাস", "নথি", "জাদুঘর", "কামান", "বগি", "আর্কাইভ")
+
+    private fun extractDynamicMetric(text: String): String? {
+        val m = dynamicMetricRegex.find(text)?.value?.trim() ?: return null
+        return if (m.any { it.isDigit() || it in '০'..'৯' }) m.take(18) else null
+    }
+
     fun detectContentStyle(text: String): AutoContentStyle {
         val lower = text.lowercase()
+        val islamicMoralHits = islamicMoralSignals.count { lower.contains(it) }
+        val politicalHits = politicalExplainerSignals.count { lower.contains(it) }
+        val factHits = factExplainerSignals.count { lower.contains(it) }
         val roastHits = roastSignals.count { lower.contains(it) }
         val funnyHits = funnySignals.count { lower.contains(it) }
         val infoHits = informativeSignals.count { lower.contains(it) }
         val lifestyleHits = lifestyleSignals.count { lower.contains(it) }
         val docHits = documentarySignals.count { lower.contains(it) }
 
-        val topScore = maxOf(roastHits, funnyHits, infoHits, lifestyleHits, docHits)
+        val topScore = maxOf(islamicMoralHits, politicalHits, factHits, roastHits, funnyHits, infoHits, lifestyleHits, docHits)
         if (topScore == 0) return AutoContentStyle.BREAKING_NEWS
 
         return when {
+            islamicMoralHits == topScore -> AutoContentStyle.ISLAMIC_MORAL_STORY
+            politicalHits == topScore -> AutoContentStyle.POLITICAL_EXPLAINER_2D
+            factHits == topScore -> AutoContentStyle.FACT_EXPLAINER_2D
             roastHits == topScore -> AutoContentStyle.ROASTING_NEWS
             funnyHits == topScore -> AutoContentStyle.FUNNY_MEME
             lifestyleHits == topScore -> AutoContentStyle.SOCIAL_LIFESTYLE
@@ -553,6 +593,9 @@ object OfflineStoryboardEngine {
             AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME -> 1400L
             AutoContentStyle.INFORMATIVE -> 1600L
             AutoContentStyle.SOCIAL_LIFESTYLE -> 1650L
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> 1900L
+            AutoContentStyle.FACT_EXPLAINER_2D -> 1550L
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> 1700L
             AutoContentStyle.DOCUMENTARY, AutoContentStyle.BREAKING_NEWS, AutoContentStyle.AUTO_DETECT -> 1750L
         }
 
@@ -576,6 +619,26 @@ object OfflineStoryboardEngine {
                 PhotoMotionPreset.ZOOM_OUT,
                 PhotoMotionPreset.PAN_LEFT
             )
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.TILT_DRIFT,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.PAN_LEFT
+            )
+            AutoContentStyle.FACT_EXPLAINER_2D -> listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.TILT_DRIFT,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.PAN_LEFT
+            )
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> listOf(
+                PhotoMotionPreset.STATIC,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT
+            )
             else -> listOf(
                 PhotoMotionPreset.ZOOM_IN,
                 PhotoMotionPreset.DIAG_SWEEP,
@@ -592,6 +655,24 @@ object OfflineStoryboardEngine {
                 listOf(NewsTransition.ZOOM_CUT, NewsTransition.GLITCH_SCAN, NewsTransition.FLASH_WHITE, NewsTransition.SLIDE_LEFT)
             AutoContentStyle.INFORMATIVE ->
                 listOf(NewsTransition.SLIDE_LEFT, NewsTransition.WIPE_BAR, NewsTransition.ZOOM_CUT, NewsTransition.CROSSFADE)
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.DIP_BLACK,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.IRIS_CIRCLE
+            )
+            AutoContentStyle.FACT_EXPLAINER_2D -> listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.DIP_BLACK
+            )
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.WIPE_BAR
+            )
             AutoContentStyle.DOCUMENTARY -> listOf(
                 NewsTransition.IRIS_CIRCLE,
                 NewsTransition.WIPE_BAR,
@@ -634,6 +715,18 @@ object OfflineStoryboardEngine {
                 MotionCardStyle.GLASS_PHOTO_CARD,
                 MotionCardStyle.DOC_CHRONICLE_CARD,
                 MotionCardStyle.LUXURY_GOLD_CARD
+            )
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> listOf(
+                MotionCardStyle.CREAM_STORY_CARD,
+                MotionCardStyle.DOC_EDITORIAL_CLEAN
+            )
+            AutoContentStyle.FACT_EXPLAINER_2D -> listOf(
+                MotionCardStyle.FACT_HUD_CARD,
+                MotionCardStyle.DOC_EDITORIAL_CLEAN
+            )
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> listOf(
+                MotionCardStyle.POLITICAL_EDITORIAL_CARD,
+                MotionCardStyle.POLITICAL_EDITORIAL_CARD
             )
             AutoContentStyle.DOCUMENTARY -> listOf(
                 MotionCardStyle.DOC_EDITORIAL_CLEAN,
@@ -680,6 +773,30 @@ object OfflineStoryboardEngine {
             "BG_STORY_CROWD_INQUIRY",
             "BG_DOC_ARCHIVE_SEPIA",
             "BG_LUXURY_GOLD_OBSIDIAN"
+        )
+        val islamicMoralBgPool = listOf(
+            "BG_STORY_MOSQUE_LANTERNS_DUSK",
+            "BG_STORY_FIVE_WAQT_NIGHT",
+            "BG_STORY_NOTEBOOK_PARCHMENT_GRID",
+            "BG_STORY_SUNRISE_GRATITUDE_VILLAGE",
+            "BG_STORY_MORAL_BAZAAR",
+            "BG_STORY_SPOTLIGHT_REPENTANCE"
+        )
+        val factExplainerBgPool = listOf(
+            "BG_FACT_TACTICAL_GRID_MINT",
+            "BG_FACT_SATELLITE_RADAR_MAP",
+            "BG_FACT_BLUEPRINT_SCHEMATIC",
+            "BG_FACT_ARCHIVE_OLIVE_GOLD",
+            "BG_FACT_EXPOSE_SPOTLIGHT_RED",
+            "BG_FACT_MIDNIGHT_WINDOW_MOON"
+        )
+        val politicalExplainerBgPool = listOf(
+            "BG_POL_PASTEL_SKY_STAGE",
+            "BG_POL_MINT_UNITY_STAGE",
+            "BG_POL_CREAM_EDITORIAL_STAGE",
+            "BG_POL_AMBER_SUMMIT_STAGE",
+            "BG_POL_LAVENDER_HISTORY_STAGE",
+            "BG_POL_ROSE_ALERT_STAGE"
         )
         val storyDioramaPool = listOf(
             "BG_STORY_SCHEMATIC_MAP",
@@ -792,6 +909,9 @@ object OfflineStoryboardEngine {
             "BG_DUOTONE_STUDIO_2D"
         )
         val bgRotationPool = when (resolvedStyle) {
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> islamicMoralBgPool
+            AutoContentStyle.FACT_EXPLAINER_2D -> factExplainerBgPool
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> politicalExplainerBgPool
             AutoContentStyle.ROASTING_NEWS -> roastBgPool + documentaryBgPool
             AutoContentStyle.FUNNY_MEME -> funnyBgPool + infoBgPool
             AutoContentStyle.INFORMATIVE -> infoBgPool + documentaryBgPool
@@ -812,6 +932,9 @@ object OfflineStoryboardEngine {
         var timelineCursorMs = 0L
 
         val overlayStyle = when (resolvedStyle) {
+            AutoContentStyle.ISLAMIC_MORAL_STORY,
+            AutoContentStyle.FACT_EXPLAINER_2D,
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> OverlayStyle.DOC_FACT_CHIP
             AutoContentStyle.ROASTING_NEWS -> OverlayStyle.ROAST_STAMP
             AutoContentStyle.FUNNY_MEME -> OverlayStyle.AMBER_TAG
             AutoContentStyle.INFORMATIVE -> OverlayStyle.NEON_SLAM
@@ -878,6 +1001,9 @@ object OfflineStoryboardEngine {
             val candidateBgs = contextualBgsForCategory(primaryCat, primaryEntry?.sceneBgTheme)
             val lastBg = recentBgs.lastOrNull()
             val storyPreferredBg = if (
+                resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
+                resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
+                resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ||
                 resolvedStyle == AutoContentStyle.DOCUMENTARY ||
                 resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
                 resolvedStyle == AutoContentStyle.ROASTING_NEWS ||
@@ -890,6 +1016,12 @@ object OfflineStoryboardEngine {
             val chosenBg = when {
                 storyPreferredBg != null && storyPreferredBg != lastBg && storyPreferredBg !in recentBgs ->
                     storyPreferredBg
+                resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
+                    resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
+                    resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ->
+                    storyPreferredBg?.takeIf { it != lastBg }
+                        ?: bgRotationPool.filter { it != lastBg }.minByOrNull { bgUsageCounts[it] ?: 0 }
+                        ?: bgRotationPool.first { it != lastBg }
                 resolvedStyle == AutoContentStyle.ROASTING_NEWS || resolvedStyle == AutoContentStyle.FUNNY_MEME || resolvedStyle == AutoContentStyle.INFORMATIVE ->
                     bgRotationPool.firstOrNull { it != lastBg && it !in recentBgs }
                         ?: candidateBgs.firstOrNull { it != lastBg && it !in recentBgs }
@@ -998,7 +1130,27 @@ object OfflineStoryboardEngine {
             )
             lastCardStyle = cardStyle
 
-            val subtextTag = styleSubtextTag(resolvedStyle, primaryCat)
+            val dynamicMetric = if (
+                resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
+                resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D
+            ) {
+                extractDynamicMetric(beat.text) ?: extractDynamicMetric(beat.parentCueText)
+            } else {
+                null
+            }
+            val subtextTag = when (resolvedStyle) {
+                AutoContentStyle.FACT_EXPLAINER_2D -> {
+                    val chapterNo = (idx / 2 + 1).toString().padStart(2, '0')
+                    val shortTopic = extractCalloutBadge(beat.parentCueText, primaryEntry?.bnTitle ?: "বিশ্লেষণ").take(20)
+                    "$chapterNo  $shortTopic"
+                }
+                AutoContentStyle.POLITICAL_EXPLAINER_2D -> {
+                    val topic = extractCalloutBadge(beat.parentCueText, primaryEntry?.bnTitle ?: "আজকের প্রসঙ্গ").take(20)
+                    val speaker = extractSpeakerAndRole(beat.parentCueText)
+                    if (speaker != null) "$topic||${speaker.first}|${speaker.second}" else topic
+                }
+                else -> styleSubtextTag(resolvedStyle, primaryCat)
+            }
 
             if (customFgAssets.isNotEmpty()) {
                 customFgAssets.forEachIndexed { cIdx, asset ->
@@ -1062,11 +1214,12 @@ object OfflineStoryboardEngine {
                     } else {
                         ""
                     }
+                    val resolvedLabel = if (isCardSlot && dynamicMetric != null) dynamicMetric else entry.bnTitle
                     stickers.add(
                         AnimatedStickerItem(
                             kind = entry.baseKind,
                             catalogId = entry.id,
-                            label = entry.bnTitle,
+                            label = resolvedLabel,
                             calloutBadge = badge,
                             cardSubtext = if (isCardSlot) subtextTag else "",
                             motionCardStyle = if (isCardSlot) cardStyle else MotionCardStyle.NONE,
@@ -1093,7 +1246,25 @@ object OfflineStoryboardEngine {
             } else {
                 val focus = extractFocusKeyword(beat.text).ifBlank { "BREAKING" }
                 val badge = extractCalloutBadge(beat.text, focus)
+                val factFallbacks = listOf(
+                    AnimatedStickerKind.FACT_STRATEGY_3STEP_STACK,
+                    AnimatedStickerKind.FACT_YEAR_TIMELINE_SLIDER,
+                    AnimatedStickerKind.FACT_SPLIT_PRO_CON_DIVIDER,
+                    AnimatedStickerKind.FACT_CHECKLIST_2X2_GRID,
+                    AnimatedStickerKind.FACT_PODIUM_SPEECH_BUBBLES
+                )
+                val polFallbacks = listOf(
+                    AnimatedStickerKind.POL_RALLY_PODIUM_CROWD,
+                    AnimatedStickerKind.POL_UNITY_LINEUP_BANNER,
+                    AnimatedStickerKind.POL_TWO_PATH_V_FORK,
+                    AnimatedStickerKind.POL_MAP_SOVEREIGNTY_BLOCK,
+                    AnimatedStickerKind.POL_SIGNPOST_TARGET_CUT,
+                    AnimatedStickerKind.POL_ROAD_BARRIER_STEPS
+                )
                 val fallbackKind = when (resolvedStyle) {
+                    AutoContentStyle.ISLAMIC_MORAL_STORY -> AnimatedStickerKind.MORAL_DUA_HANDS_CHARACTER
+                    AutoContentStyle.FACT_EXPLAINER_2D -> factFallbacks[idx % factFallbacks.size]
+                    AutoContentStyle.POLITICAL_EXPLAINER_2D -> polFallbacks[idx % polFallbacks.size]
                     AutoContentStyle.ROASTING_NEWS -> AnimatedStickerKind.ROAST_FIRE_MIC
                     AutoContentStyle.FUNNY_MEME -> AnimatedStickerKind.LAUGH_LOL_BURST
                     AutoContentStyle.INFORMATIVE -> AnimatedStickerKind.BRAIN_GENIUS_GLOW
@@ -1103,7 +1274,7 @@ object OfflineStoryboardEngine {
                     AnimatedStickerItem(
                         kind = fallbackKind,
                         catalogId = if (fallbackKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) "ui_dynamic_keyword" else "",
-                        label = focus,
+                        label = dynamicMetric ?: focus,
                         calloutBadge = badge,
                         cardSubtext = subtextTag,
                         motionCardStyle = cardStyle,
@@ -1222,7 +1393,15 @@ object OfflineStoryboardEngine {
             }
         }
 
+        val allCueTextLower = cues.joinToString(" ") { it.text }.lowercase()
         val (subPreset, subAnim) = when (resolvedStyle) {
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> SubtitlePresetStyle.CREAM_STORY_PILL to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.FACT_EXPLAINER_2D -> {
+                val isArchiveTone = factArchiveToneSignals.count { allCueTextLower.contains(it) } >= 2
+                val pill = if (isArchiveTone) SubtitlePresetStyle.FACT_AMBER_PILL else SubtitlePresetStyle.FACT_MINT_PILL
+                pill to SubtitleAnimation.WORD_HIGHLIGHT
+            }
+            AutoContentStyle.POLITICAL_EXPLAINER_2D -> SubtitlePresetStyle.POLITICS_WHITE_PILL to SubtitleAnimation.WORD_HIGHLIGHT
             AutoContentStyle.ROASTING_NEWS -> SubtitlePresetStyle.ROAST_CRIMSON to SubtitleAnimation.GLITCH_FLICKER
             AutoContentStyle.FUNNY_MEME -> SubtitlePresetStyle.MEME_IMPACT to SubtitleAnimation.BOUNCE_WORD
             AutoContentStyle.INFORMATIVE -> SubtitlePresetStyle.KINETIC_NEON to SubtitleAnimation.WORD_HIGHLIGHT
@@ -1303,6 +1482,51 @@ object OfflineStoryboardEngine {
         style: AutoContentStyle = AutoContentStyle.DOCUMENTARY
     ): String {
         val combined = "$beatText $parentText".lowercase()
+        if (style == AutoContentStyle.POLITICAL_EXPLAINER_2D) {
+            return when {
+                listOf("ড্রোন", "কারখানা", "বাঘ", "সিকিম", "ইতিহাসের শিক্ষা", "ট্রেনিং", "দুটো কাজ", "রাস্তা", "পাহাড়", "drone", "factory", "tiger").any { combined.contains(it) } ->
+                    "BG_POL_CREAM_EDITORIAL_STAGE"
+                listOf("ঐক্য", "বিরোধী দল", "মেসেজ ক্লিয়ার", "স্বাধীনতার পতাকা", "বিএনপির বার্তা", "সার্বভৌমত্ব", "unity", "flag").any { combined.contains(it) } ->
+                    "BG_POL_MINT_UNITY_STAGE"
+                listOf("নির্বাচন", "দখলের আলাপ", "সম্মেলন", "ব্যালট", "বৈঠক", "election", "summit", "ballot").any { combined.contains(it) } ->
+                    "BG_POL_AMBER_SUMMIT_STAGE"
+                listOf("সফর", "অ্যাসাইনমেন্ট", "চুক্তি", "জাহাজ", "কূটনীতি", "ইতিহাস মনে", "বই", "diplomacy", "visit", "treaty").any { combined.contains(it) } ->
+                    "BG_POL_LAVENDER_HISTORY_STAGE"
+                listOf("চোখ রাঙানি", "সীমান্ত গেট", "পালানো", "শহীদ", "৫ আগস্ট", "হুমকি", "ষড়যন্ত্র", "গণ কেস", "alert", "martyr").any { combined.contains(it) } ->
+                    "BG_POL_ROSE_ALERT_STAGE"
+                else -> "BG_POL_PASTEL_SKY_STAGE"
+            }
+        }
+        if (style == AutoContentStyle.FACT_EXPLAINER_2D) {
+            return when {
+                listOf("রাত ৩টা", "রাত তিনটা", "তাহাজ্জুদ", "চাঁদ", "জ্যোৎস্না", "নূর", "সবাই ঘুমাচ্ছে", "tahajjud", "midnight").any { combined.contains(it) } ->
+                    "BG_FACT_MIDNIGHT_WINDOW_MOON"
+                listOf("১৯৭১", "১৯৭২", "১৯৭৪", "ইতিহাস", "নথি", "আর্কাইভ", "জাদুঘর", "বগি", "ট্রেন", "জাহাজ", "কামান", "archive", "wagon").any { combined.contains(it) } ->
+                    "BG_FACT_ARCHIVE_OLIVE_GOLD"
+                listOf("কোর্স", "বড়শি", "ফাঁদ", "লালসালু", "হাইপ", "প্রতারণা", "হিসাবটা", "টোপ", "মিথ্যা", "scam", "hook", "bait").any { combined.contains(it) } ->
+                    "BG_FACT_EXPOSE_SPOTLIGHT_RED"
+                listOf("মানচিত্র", "ম্যাপ", "রাডার", "সীমান্ত", "আকাশসীমা", "কলকাঠি", "সুতো", "satellite", "radar", "border").any { combined.contains(it) } ->
+                    "BG_FACT_SATELLITE_RADAR_MAP"
+                listOf("ব্লুপ্রিন্ট", "যুদ্ধবিমান", "মিগ", "জে-১০", "ইঞ্জিন", "প্রযুক্তি", "ধাপ", "কৌশল", "blueprint", "formula", "step").any { combined.contains(it) } ->
+                    "BG_FACT_BLUEPRINT_SCHEMATIC"
+                else -> "BG_FACT_TACTICAL_GRID_MINT"
+            }
+        }
+        if (style == AutoContentStyle.ISLAMIC_MORAL_STORY) {
+            return when {
+                listOf("৯৬", "খাতা", "হিসাব", "আমলনামা", "বাকি সেজদা", "হারানো সেজদা", "পরীক্ষা", "কাজা", "sujood grid", "notebook").any { combined.contains(it) } ->
+                    "BG_STORY_NOTEBOOK_PARCHMENT_GRID"
+                listOf("পাঁচ ওয়াক্ত", "৪৮", "রাকাত", "ফজর", "যোহর", "আসর", "এশা", "five waqt", "rakat").any { combined.contains(it) } ->
+                    "BG_STORY_FIVE_WAQT_NIGHT"
+                listOf("ইবলিশ", "শয়তান", "তওবা", "অনুতাপ", "আস্তাগফিরুল্লাহ", "অহংকার", "গুনাহ", "একটি সেজদা", "iblis", "taubah").any { combined.contains(it) } ->
+                    "BG_STORY_SPOTLIGHT_REPENTANCE"
+                listOf("দেশপ্রেম", "বাজার", "বই বনাম লাঠি", "প্রতিবেশী", "লোভ", "হিংসা", "কথোপকথন", "কাল্পনিক গল্প", "নৈতিক গল্প", "bazaar", "parable").any { combined.contains(it) } ->
+                    "BG_STORY_MORAL_BAZAAR"
+                listOf("আলহামদুলিল্লাহ", "শোকরিয়া", "সন্তুষ্টি", "সম্পদ", "কৃতজ্ঞতা", "জুতো", "দুঃখ", "হতাশা", "সূর্যোদয়", "নেয়ামত", "alhamdulillah", "gratitude").any { combined.contains(it) } ->
+                    "BG_STORY_SUNRISE_GRATITUDE_VILLAGE"
+                else -> "BG_STORY_MOSQUE_LANTERNS_DUSK"
+            }
+        }
         return when {
             style == AutoContentStyle.ROASTING_NEWS || roastSignals.any { combined.contains(it) } ->
                 "BG_STORY_ROAST_STAGE"
@@ -1370,6 +1594,9 @@ object OfflineStoryboardEngine {
     }
 
     private fun styleSubtextTag(style: AutoContentStyle, category: StickerCategory): String = when (style) {
+        AutoContentStyle.ISLAMIC_MORAL_STORY -> "ইসলামিক গল্প"
+        AutoContentStyle.FACT_EXPLAINER_2D -> "01  ফ্যাক্ট বিশ্লেষণ"
+        AutoContentStyle.POLITICAL_EXPLAINER_2D -> "আজকের প্রসঙ্গ"
         AutoContentStyle.ROASTING_NEWS -> "ROAST DESK • HOT TAKE"
         AutoContentStyle.FUNNY_MEME -> "FUNNY & MEME CUT"
         AutoContentStyle.INFORMATIVE -> "EXPLAINER • FACT FILE"
@@ -1386,6 +1613,9 @@ object OfflineStoryboardEngine {
         contentStyle: AutoContentStyle = AutoContentStyle.BREAKING_NEWS
     ): MotionCardStyle {
         val preferred = when {
+            contentStyle == AutoContentStyle.ISLAMIC_MORAL_STORY -> MotionCardStyle.CREAM_STORY_CARD
+            contentStyle == AutoContentStyle.FACT_EXPLAINER_2D -> MotionCardStyle.FACT_HUD_CARD
+            contentStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D -> MotionCardStyle.POLITICAL_EDITORIAL_CARD
             contentStyle == AutoContentStyle.ROASTING_NEWS && idx % 2 == 0 -> MotionCardStyle.ROAST_MEME_CARD
             contentStyle == AutoContentStyle.FUNNY_MEME && idx % 2 == 0 -> MotionCardStyle.COMIC_POP_CARD
             contentStyle == AutoContentStyle.INFORMATIVE && idx % 2 == 0 -> MotionCardStyle.CYBER_KINETIC_CARD
@@ -1400,11 +1630,12 @@ object OfflineStoryboardEngine {
                 MotionCardStyle.CYBER_KINETIC_CARD
             else -> cycle[idx % cycle.size]
         }
-        return if (preferred != lastStyle) {
+        return if (preferred != lastStyle || contentStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D) {
             preferred
         } else {
             cycle.firstOrNull { it != lastStyle && cycle.indexOf(it) >= (idx % cycle.size) }
-                ?: cycle.first { it != lastStyle }
+                ?: cycle.firstOrNull { it != lastStyle }
+                ?: preferred
         }
     }
 
@@ -1419,6 +1650,9 @@ object OfflineStoryboardEngine {
         StickerCategory.BUSINESS_CORP -> "ECONOMY & TRADE"
         StickerCategory.TECH_MONEY -> "TECH & DATA"
         StickerCategory.ISLAMIC_CULTURE -> "CULTURE & FAITH"
+        StickerCategory.MORAL_STORY_2D -> "ইসলামিক ও নৈতিক গল্প"
+        StickerCategory.FACT_EXPLAINER_2D -> "ফ্যাক্ট এক্সপ্লেইনার ২ডি"
+        StickerCategory.POLITICAL_EXPLAINER_2D -> "নিউজ রাজনীতি"
         StickerCategory.RIVER_BOAT, StickerCategory.WATER_SKY -> "RIVER & WEATHER"
         StickerCategory.AIR_SKY -> "AVIATION & SKY"
         StickerCategory.CITY_ROAD -> "URBAN & TRANSIT"
@@ -1526,8 +1760,47 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.LIVE_STREAM_PULSE,
             AnimatedStickerKind.PODCAST_STUDIO_MIC -> AutoSfxKind.ALERT_BUZZ
 
+            AnimatedStickerKind.FIVE_WAQT_CLOCKS_COUNTER,
+            AnimatedStickerKind.MISSED_SUJOOD_GRID_96,
+            AnimatedStickerKind.MORAL_EXAM_CHECK_CARD -> AutoSfxKind.DATA_TICK
+
+            AnimatedStickerKind.HADITH_BOOK_CARD,
+            AnimatedStickerKind.TRUE_WEALTH_EMERALD_GEM,
+            AnimatedStickerKind.SALAH_SUJOOD_CYCLE,
+            AnimatedStickerKind.MORAL_DUA_HANDS_CHARACTER -> AutoSfxKind.TECH_CHIME
+
+            AnimatedStickerKind.MORAL_CHARACTER_WALK,
+            AnimatedStickerKind.MORAL_VILLAGE_DIALOGUE,
+            AnimatedStickerKind.MORAL_SPLIT_CONTRAST_CARD,
             AnimatedStickerKind.CULTURE_HERITAGE_FEST,
             AnimatedStickerKind.PSYCHOLOGY_MINDSET_STORY -> AutoSfxKind.POP_BUBBLE
+
+            AnimatedStickerKind.FACT_CHECKLIST_2X2_GRID,
+            AnimatedStickerKind.FACT_PEOPLE_MATRIX_STAT,
+            AnimatedStickerKind.FACT_EQUATION_MULTIPLIER_BOARD,
+            AnimatedStickerKind.FACT_YEAR_TIMELINE_SLIDER,
+            AnimatedStickerKind.POL_CALENDAR_DATE_SUNRISE,
+            AnimatedStickerKind.POL_TWO_PATH_V_FORK -> AutoSfxKind.DATA_TICK
+
+            AnimatedStickerKind.FACT_STRATEGY_3STEP_STACK,
+            AnimatedStickerKind.FACT_TAHAJJUD_MOON_NOOR,
+            AnimatedStickerKind.FACT_SURVEILLANCE_EYE_SCAN,
+            AnimatedStickerKind.POL_DIPLOMACY_PLANE_SHIP,
+            AnimatedStickerKind.POL_UNITY_LINEUP_BANNER,
+            AnimatedStickerKind.POL_FACTORY_RIBBON_LAUNCH,
+            AnimatedStickerKind.POL_MEMORIAL_TRIBUTE_CANDLES -> AutoSfxKind.TECH_CHIME
+
+            AnimatedStickerKind.FACT_CHAINED_DOCUMENT_SEAL,
+            AnimatedStickerKind.FACT_FISHING_HOOK_BAIT_TRAP,
+            AnimatedStickerKind.FACT_LIVE_PHONE_HYPE_SCREEN,
+            AnimatedStickerKind.FACT_BURNING_ARCHIVE_FILES,
+            AnimatedStickerKind.POL_MAP_SOVEREIGNTY_BLOCK,
+            AnimatedStickerKind.POL_BORDER_DRONE_FACEOFF,
+            AnimatedStickerKind.POL_ELECTION_FACTION_STANDOFF,
+            AnimatedStickerKind.POL_BORDER_GATE_BLOCKED -> AutoSfxKind.ALERT_BUZZ
+
+            AnimatedStickerKind.POL_HISTORY_3CARDS_STAMP,
+            AnimatedStickerKind.POL_TIGER_ROAR_VICTORY -> AutoSfxKind.IMPACT_BOOM
 
             else -> AutoSfxKind.POP_BUBBLE
         }
@@ -1558,7 +1831,41 @@ object OfflineStoryboardEngine {
             StickerCategory.WATER_SKY ->
                 list.addAll(listOf("BG_WATER_OCEAN", "BG_WAVE_GRADIENT_2D", "BG_FLOOD_STORM", "BG_SKY_AURORA", "BG_CYCLONE_EYE"))
             StickerCategory.ISLAMIC_CULTURE ->
-                list.addAll(listOf("BG_ISLAMIC_NIGHT", "BG_MEMORIAL_GOLD", "BG_VILLAGE_DAWN", "BG_DOC_ARCHIVE_ROYAL"))
+                listOf("BG_STORY_MOSQUE_LANTERNS_DUSK", "BG_ISLAMIC_NIGHT", "BG_MEMORIAL_GOLD", "BG_VILLAGE_DAWN", "BG_DOC_ARCHIVE_ROYAL")
+                    .let { list.addAll(it) }
+            StickerCategory.MORAL_STORY_2D ->
+                list.addAll(
+                    listOf(
+                        "BG_STORY_MOSQUE_LANTERNS_DUSK",
+                        "BG_STORY_FIVE_WAQT_NIGHT",
+                        "BG_STORY_NOTEBOOK_PARCHMENT_GRID",
+                        "BG_STORY_SUNRISE_GRATITUDE_VILLAGE",
+                        "BG_STORY_MORAL_BAZAAR",
+                        "BG_STORY_SPOTLIGHT_REPENTANCE"
+                    )
+                )
+            StickerCategory.FACT_EXPLAINER_2D ->
+                list.addAll(
+                    listOf(
+                        "BG_FACT_TACTICAL_GRID_MINT",
+                        "BG_FACT_SATELLITE_RADAR_MAP",
+                        "BG_FACT_BLUEPRINT_SCHEMATIC",
+                        "BG_FACT_ARCHIVE_OLIVE_GOLD",
+                        "BG_FACT_EXPOSE_SPOTLIGHT_RED",
+                        "BG_FACT_MIDNIGHT_WINDOW_MOON"
+                    )
+                )
+            StickerCategory.POLITICAL_EXPLAINER_2D ->
+                list.addAll(
+                    listOf(
+                        "BG_POL_PASTEL_SKY_STAGE",
+                        "BG_POL_MINT_UNITY_STAGE",
+                        "BG_POL_CREAM_EDITORIAL_STAGE",
+                        "BG_POL_AMBER_SUMMIT_STAGE",
+                        "BG_POL_LAVENDER_HISTORY_STAGE",
+                        "BG_POL_ROSE_ALERT_STAGE"
+                    )
+                )
             StickerCategory.SPORTS_EDU ->
                 list.addAll(listOf("BG_SPORTS_ARENA", "BG_LUXURY_GOLD_OBSIDIAN", "BG_COSMOS_NEBULA", "BG_SKY_DAYLIGHT"))
             StickerCategory.AIR_SKY ->
@@ -1601,6 +1908,9 @@ object OfflineStoryboardEngine {
         StickerCategory.BUSINESS_CORP -> "Business, Corporate & Trade Backdrop"
         StickerCategory.WATER_SKY -> "Water, Flood, Sky & Cosmos Backdrop"
         StickerCategory.ISLAMIC_CULTURE -> "Islamic & Cultural Backdrop"
+        StickerCategory.MORAL_STORY_2D -> "Islamic & Moral 2D Flat-Vector Backdrop"
+        StickerCategory.FACT_EXPLAINER_2D -> "Dark Dotted-Grid Fact Explainer 2D Backdrop"
+        StickerCategory.POLITICAL_EXPLAINER_2D -> "Pastel Flat-Vector Political News 2D Backdrop"
         StickerCategory.SPORTS_EDU -> "Sports & Education Backdrop"
         StickerCategory.AIR_SKY -> "Aviation & Sky Backdrop"
         StickerCategory.RIVER_BOAT -> "River & Maritime Backdrop"

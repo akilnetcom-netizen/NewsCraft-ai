@@ -118,7 +118,10 @@ object DocumentaryDioramaRenderer {
                 showEvidenceRing = true,
                 showMagnifier = true
             )
-            else -> return DocumentaryDioramaExtras.drawExtendedDiorama(canvas, w, h, themeId, p, t, alpha)
+            else -> return PoliticalExplainerDioramaRenderer.drawPoliticalDiorama(canvas, themeId, w.toFloat(), h.toFloat(), t) ||
+                FactExplainerDioramaRenderer.drawFactExplainerDiorama(canvas, w, h, themeId, p, t, alpha) ||
+                IslamicMoralDioramaRenderer.drawIslamicMoralDiorama(canvas, w, h, themeId, p, t, alpha) ||
+                DocumentaryDioramaExtras.drawExtendedDiorama(canvas, w, h, themeId, p, t, alpha)
         }
         return true
     }

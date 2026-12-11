@@ -71,6 +71,9 @@ object AnimatedStickerCanvasRenderer {
             StickerCategory.ENERGY_INDUSTRY -> Color.rgb(42, 24, 10) to Color.rgb(14, 14, 22)
             StickerCategory.BUSINESS_CORP -> Color.rgb(10, 44, 42) to Color.rgb(8, 18, 28)
             StickerCategory.ISLAMIC_CULTURE -> Color.rgb(8, 48, 40) to Color.rgb(6, 20, 22)
+            StickerCategory.MORAL_STORY_2D -> Color.rgb(22, 34, 62) to Color.rgb(12, 46, 38)
+            StickerCategory.FACT_EXPLAINER_2D -> Color.rgb(8, 18, 28) to Color.rgb(4, 9, 14)
+            StickerCategory.POLITICAL_EXPLAINER_2D -> Color.rgb(220, 235, 255) to Color.rgb(206, 236, 216)
             StickerCategory.FORCES_DEFENSE -> Color.rgb(16, 48, 28) to Color.rgb(8, 18, 22)
             StickerCategory.DOODLE_VFX -> Color.rgb(42, 16, 74) to Color.rgb(8, 12, 26)
             StickerCategory.CARTOON_SPOOKY -> Color.rgb(36, 14, 58) to Color.rgb(10, 8, 22)
@@ -510,7 +513,16 @@ object AnimatedStickerCanvasRenderer {
                 labelText = labelText,
                 typeface = typeface
             )
-            else -> AnimatedStickerExtraShapes.drawExtra(
+            AnimatedStickerKind.MORAL_CHARACTER_WALK,
+            AnimatedStickerKind.MORAL_DUA_HANDS_CHARACTER,
+            AnimatedStickerKind.SALAH_SUJOOD_CYCLE,
+            AnimatedStickerKind.FIVE_WAQT_CLOCKS_COUNTER,
+            AnimatedStickerKind.MISSED_SUJOOD_GRID_96,
+            AnimatedStickerKind.HADITH_BOOK_CARD,
+            AnimatedStickerKind.MORAL_EXAM_CHECK_CARD,
+            AnimatedStickerKind.TRUE_WEALTH_EMERALD_GEM,
+            AnimatedStickerKind.MORAL_VILLAGE_DIALOGUE,
+            AnimatedStickerKind.MORAL_SPLIT_CONTRAST_CARD -> AnimatedStickerIslamicMoralShapes.drawIslamicMoral(
                 c = canvas,
                 kind = kind,
                 r = r,
@@ -519,6 +531,37 @@ object AnimatedStickerCanvasRenderer {
                 labelText = labelText,
                 typeface = typeface
             )
+            AnimatedStickerKind.POL_RALLY_PODIUM_CROWD -> AnimatedStickerPoliticalShapesA.drawRallyPodiumCrowd(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_MAP_SOVEREIGNTY_BLOCK -> AnimatedStickerPoliticalShapesA.drawMapSovereigntyBlock(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_SIGNPOST_TARGET_CUT -> AnimatedStickerPoliticalShapesA.drawSignpostTargetCut(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_DIPLOMACY_PLANE_SHIP -> AnimatedStickerPoliticalShapesA.drawDiplomacyPlaneShip(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_BORDER_DRONE_FACEOFF -> AnimatedStickerPoliticalShapesA.drawBorderDroneFaceoff(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_ELECTION_FACTION_STANDOFF -> AnimatedStickerPoliticalShapesA.drawElectionFactionStandoff(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_TWO_PATH_V_FORK -> AnimatedStickerPoliticalShapesA.drawTwoPathVFork(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_UNITY_LINEUP_BANNER -> AnimatedStickerPoliticalShapesA.drawUnityLineupBanner(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_CALENDAR_DATE_SUNRISE -> AnimatedStickerPoliticalShapesB.drawCalendarDateSunrise(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_MEMORIAL_TRIBUTE_CANDLES -> AnimatedStickerPoliticalShapesB.drawMemorialTributeCandles(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_WATCHING_EYES_DOME -> AnimatedStickerPoliticalShapesB.drawWatchingEyesDome(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_HISTORY_3CARDS_STAMP -> AnimatedStickerPoliticalShapesB.drawHistory3CardsStamp(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_TIGER_ROAR_VICTORY -> AnimatedStickerPoliticalShapesB.drawTigerRoarVictory(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_FACTORY_RIBBON_LAUNCH -> AnimatedStickerPoliticalShapesB.drawFactoryRibbonLaunch(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_BORDER_GATE_BLOCKED -> AnimatedStickerPoliticalShapesB.drawBorderGateBlocked(canvas, r, t, labelText)
+            AnimatedStickerKind.POL_ROAD_BARRIER_STEPS -> AnimatedStickerPoliticalShapesB.drawRoadBarrierSteps(canvas, r, t, labelText)
+            else -> {
+                if (!AnimatedStickerFactExplainerShapesA.drawFactShapeA(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD) &&
+                    !AnimatedStickerFactExplainerShapesB.drawFactShapeB(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD)
+                ) {
+                    AnimatedStickerExtraShapes.drawExtra(
+                        c = canvas,
+                        kind = kind,
+                        r = r,
+                        t = t,
+                        alpha = alpha,
+                        labelText = labelText,
+                        typeface = typeface
+                    )
+                }
+            }
         }
     }
 

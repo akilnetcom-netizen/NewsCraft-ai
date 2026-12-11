@@ -24,6 +24,10 @@ import com.example.model.StickerCatalogPart35
 import com.example.model.StickerCatalogPart36
 import com.example.model.StickerCatalogPart37
 import com.example.model.StickerCatalogPart38
+import com.example.model.StickerCatalogPart39
+import com.example.model.StickerCatalogPart40
+import com.example.model.StickerCatalogPart41
+import com.example.model.StickerCatalogPart42
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
@@ -889,5 +893,191 @@ class ExampleUnitTest {
         val cue2PhotoClip = board.sceneClips.firstOrNull { it.uri == parliamentBg.imageUri }
         assertTrue("Expected custom BACKGROUND_SCENE photo clip in timeline", cue2PhotoClip != null && cue2PhotoClip.type == ClipType.PHOTO)
         assertTrue(board.stickers.any { it.customImageUri == shafiqur.imageUri })
+    }
+
+    @Test
+    fun islamicMoralStory_2d_category_pack_and_autoStoryboard() {
+        assertTrue(
+            "Expected >= 1000 entries in StickerCatalogPart39, got ${StickerCatalogPart39.entries.size}",
+            StickerCatalogPart39.entries.size >= 1_000
+        )
+        val all = StickerCatalogRegistry.allEntries
+        assertEquals("Duplicate catalog IDs found after adding Part 39", all.size, all.map { it.id }.distinct().size)
+
+        val bgIds = StickerCatalogRegistry.entriesForCategory(StickerCategory.BACKGROUNDS)
+            .map { it.sceneBgTheme }
+            .toSet()
+        listOf(
+            "BG_STORY_MORAL_BAZAAR",
+            "BG_STORY_MOSQUE_LANTERNS_DUSK",
+            "BG_STORY_FIVE_WAQT_NIGHT",
+            "BG_STORY_NOTEBOOK_PARCHMENT_GRID",
+            "BG_STORY_SPOTLIGHT_REPENTANCE",
+            "BG_STORY_SUNRISE_GRATITUDE_VILLAGE"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in BACKGROUNDS", expectedBg in bgIds)
+        }
+
+        val moralChecks = listOf(
+            "দুই সিজদার মাঝখানের দোয়া ও জায়নামাজ" to AnimatedStickerKind.SALAH_SUJOOD_CYCLE,
+            "পাঁচ ওয়াক্ত নামাজে ৪৮ রাকাত ফজর যোহর আসর" to AnimatedStickerKind.FIVE_WAQT_CLOCKS_COUNTER,
+            "একদিন নামাজ না পড়লে ৯৬ সেজদা বাকি থাকে" to AnimatedStickerKind.MISSED_SUJOOD_GRID_96,
+            "সহীহ বুখারী শরীফের সুন্দর হাদিস" to AnimatedStickerKind.HADITH_BOOK_CARD,
+            "জীবনের পরীক্ষা সবর ও ধৈর্য" to AnimatedStickerKind.MORAL_EXAM_CHECK_CARD,
+            "সত্যিকারের সম্পদ হলো মনের সন্তুষ্টি" to AnimatedStickerKind.TRUE_WEALTH_EMERALD_GEM,
+            "আলহামদুলিল্লাহ মোনাজাত ও শোকরিয়া দোয়া" to AnimatedStickerKind.MORAL_DUA_HANDS_CHARACTER
+        )
+        moralChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val cues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2600L, text = "পাঁচ ওয়াক্ত নামাজে মোট ৪৮ রাকাত পড়তে হয়"),
+            SubtitleCue(index = 2, startMs = 2600L, endMs = 5200L, text = "৪৮ রাকাত নামাজে ৯৬ সেজদা হিসাবের খাতায় জমা হয়"),
+            SubtitleCue(index = 3, startMs = 5200L, endMs = 7800L, text = "অথচ ইবলিশকে একটি সেজদার জন্য শয়তান বলা হয়েছিল"),
+            SubtitleCue(index = 4, startMs = 7800L, endMs = 10400L, text = "সহীহ বুখারী হাদিসে বলা হয়েছে সত্যিকারের সম্পদ সন্তুষ্টি"),
+            SubtitleCue(index = 5, startMs = 10400L, endMs = 13000L, text = "তাই প্রতিদিন আলহামদুলিল্লাহ বলে শোকরিয়া আদায় করুন")
+        )
+        val detected = OfflineStoryboardEngine.detectContentStyle(cues.joinToString(" ") { it.text })
+        assertEquals(AutoContentStyle.ISLAMIC_MORAL_STORY, detected)
+
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE, NewsTransition.DIP_BLACK),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertEquals(AutoContentStyle.ISLAMIC_MORAL_STORY, board.detectedStyle)
+        assertEquals(SubtitlePresetStyle.CREAM_STORY_PILL, board.recommendedSubPreset)
+        assertTrue(board.stickers.any { it.motionCardStyle == MotionCardStyle.CREAM_STORY_CARD })
+
+        val moralThemes = setOf(
+            "BG_STORY_MORAL_BAZAAR",
+            "BG_STORY_MOSQUE_LANTERNS_DUSK",
+            "BG_STORY_FIVE_WAQT_NIGHT",
+            "BG_STORY_NOTEBOOK_PARCHMENT_GRID",
+            "BG_STORY_SPOTLIGHT_REPENTANCE",
+            "BG_STORY_SUNRISE_GRATITUDE_VILLAGE"
+        )
+        assertTrue(
+            "Expected all clips to use Islamic & Moral 2D backdrops, got ${board.sceneClips.map { it.sceneThemeId }}",
+            board.sceneClips.all { it.sceneThemeId in moralThemes }
+        )
+        assertEquals("islamic_moral_story", NewsTemplateCatalog.getById("islamic_moral_story").id)
+    }
+
+    @Test
+    fun factExplainer_2d_unlimited_pack_and_script_adaptive_engine() {
+        val factAdded = StickerCatalogPart40.entries.size + StickerCatalogPart41.entries.size
+        assertTrue("Expected >= 6400 entries across Part40+Part41, got $factAdded", factAdded >= 6_400)
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected >= 25000 total catalog entries, got ${all.size}", all.size >= 25_000)
+        assertEquals("Duplicate catalog IDs found after adding Part40/41/42", all.size, all.map { it.id }.distinct().size)
+
+        val bgIds = StickerCatalogRegistry.entriesForCategory(StickerCategory.BACKGROUNDS).map { it.sceneBgTheme }.toSet()
+        listOf(
+            "BG_FACT_TACTICAL_GRID_MINT",
+            "BG_FACT_ARCHIVE_OLIVE_GOLD",
+            "BG_FACT_EXPOSE_SPOTLIGHT_RED",
+            "BG_FACT_SATELLITE_RADAR_MAP",
+            "BG_FACT_BLUEPRINT_SCHEMATIC",
+            "BG_FACT_MIDNIGHT_WINDOW_MOON"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in BACKGROUNDS", expectedBg in bgIds)
+        }
+
+        val factChecks = listOf(
+            "অরক্ষিত আকাশ সক্ষমতা চেকলিস্ট গ্রিড" to AnimatedStickerKind.FACT_CHECKLIST_2X2_GRID,
+            "বিদেশি কলকাঠি ও সুতো কাটা আধিপত্যবাদ" to AnimatedStickerKind.FACT_PUPPET_STRINGS_CONTROL,
+            "শিকলবন্দি চুক্তি ও গোলামির চুক্তি দলিল" to AnimatedStickerKind.FACT_CHAINED_DOCUMENT_SEAL,
+            "বড়শি ও লোভের ফাঁদ প্রতারণার টোপ" to AnimatedStickerKind.FACT_FISHING_HOOK_BAIT_TRAP,
+            "হিসাবটা করুন গুণফল সমীকরণ কোটি টাকার ব্যবসা" to AnimatedStickerKind.FACT_EQUATION_MULTIPLIER_BOARD,
+            "নথি ধ্বংস ও গোপন আর্কাইভ ফাইল পোড়ানো" to AnimatedStickerKind.FACT_BURNING_ARCHIVE_FILES
+        )
+        factChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val mintCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2600L, text = "ফ্যাক্ট বিশ্লেষণ: অরক্ষিত আকাশ ও ৫০ বছর ধরে প্রতিরক্ষা ঘাটতি"),
+            SubtitleCue(index = 2, startMs = 2600L, endMs = 5200L, text = "কলকাঠি ও সুতো দিয়ে কীভাবে সামরিক জোট নিয়ন্ত্রণ করা হয়")
+        )
+        val mintBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = mintCues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertEquals(AutoContentStyle.FACT_EXPLAINER_2D, mintBoard.detectedStyle)
+        assertEquals(SubtitlePresetStyle.FACT_MINT_PILL, mintBoard.recommendedSubPreset)
+        assertTrue(mintBoard.stickers.any { it.motionCardStyle == MotionCardStyle.FACT_HUD_CARD })
+        assertTrue(mintBoard.stickers.any { it.cardSubtext.startsWith("01  ") })
+        assertTrue(mintBoard.stickers.any { it.label.contains("৫০") })
+        assertTrue(mintBoard.sceneClips.all { it.sceneThemeId.startsWith("BG_FACT_") })
+
+        val archiveCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2600L, text = "১৯৭১ থেকে ১৯৭৪ ইতিহাস আর্কাইভ: ২০০ বগি ও নথি ধ্বংস"),
+            SubtitleCue(index = 2, startMs = 2600L, endMs = 5200L, text = "জাদুঘরের কামান ও গোপন জবানবন্দি ফ্যাক্ট বিশ্লেষণ")
+        )
+        val archiveBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = archiveCues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.FACT_EXPLAINER_2D
+        )
+        assertEquals(SubtitlePresetStyle.FACT_AMBER_PILL, archiveBoard.recommendedSubPreset)
+        assertEquals("fact_explainer_2d", NewsTemplateCatalog.getById("fact_explainer_2d").id)
+    }
+
+    @Test
+    fun politicalExplainer_2d_news_rajniti_category_and_storyboard() {
+        assertTrue(
+            "Expected >= 3200 entries in StickerCatalogPart42, got ${StickerCatalogPart42.entries.size}",
+            StickerCatalogPart42.entries.size >= 3_200
+        )
+        assertTrue("Expected >= 28000 total catalog entries", StickerCatalogRegistry.allEntries.size >= 28_000)
+
+        val bgIds = StickerCatalogRegistry.entriesForCategory(StickerCategory.BACKGROUNDS).map { it.sceneBgTheme }.toSet()
+        listOf(
+            "BG_POL_PASTEL_SKY_STAGE",
+            "BG_POL_CREAM_EDITORIAL_STAGE",
+            "BG_POL_ROSE_ALERT_STAGE",
+            "BG_POL_AMBER_SUMMIT_STAGE",
+            "BG_POL_LAVENDER_HISTORY_STAGE",
+            "BG_POL_MINT_UNITY_STAGE"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in BACKGROUNDS", expectedBg in bgIds)
+        }
+
+        val polChecks = listOf(
+            "জনসভা মহাসমাবেশ ও দলের বার্তা রাজনৈতিক সমাবেশ" to AnimatedStickerKind.POL_RALLY_PODIUM_CROWD,
+            "অভ্যন্তরীণ ইস্যু ও নাক গলানো হস্তক্ষেপ বন্ধ" to AnimatedStickerKind.POL_MAP_SOVEREIGNTY_BLOCK,
+            "রাজনীতি দুইটা দুই ধারা লড়াইয়ের রাজনীতি" to AnimatedStickerKind.POL_TWO_PATH_V_FORK,
+            "বিরোধী দলগুলো জাতীয় ঐক্য ও মেসেজ ক্লিয়ার" to AnimatedStickerKind.POL_UNITY_LINEUP_BANNER,
+            "৫ আগস্ট ঐতিহাসিক দিন গণঅভ্যুত্থান তারিখ" to AnimatedStickerKind.POL_CALENDAR_DATE_SUNRISE,
+            "কারখানা উদ্বোধন ফিতা কাটা ড্রোন কারখানা" to AnimatedStickerKind.POL_FACTORY_RIBBON_LAUNCH
+        )
+        polChecks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val polCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2600L, text = "আজকের জনসভা থেকে দলের বার্তা: অভ্যন্তরীণ ইস্যুতে নাক গলানো চলবে না"),
+            SubtitleCue(index = 2, startMs = 2600L, endMs = 5200L, text = "সামনের নির্বাচন ঘিরে বিরোধী দলগুলো ঐক্যবদ্ধ হয়ে মেসেজ ক্লিয়ার করেছে"),
+            SubtitleCue(index = 3, startMs = 5200L, endMs = 7800L, text = "৫ আগস্টের পর স্বাধীনতার পতাকা হাতে সবাই একসাথে দাঁড়াবে")
+        )
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = polCues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertEquals(AutoContentStyle.POLITICAL_EXPLAINER_2D, board.detectedStyle)
+        assertEquals(SubtitlePresetStyle.POLITICS_WHITE_PILL, board.recommendedSubPreset)
+        assertTrue(board.stickers.any { it.motionCardStyle == MotionCardStyle.POLITICAL_EDITORIAL_CARD })
+        assertTrue(
+            "Expected all clips to use BG_POL_* pastel backdrops, got ${board.sceneClips.map { it.sceneThemeId }}",
+            board.sceneClips.all { it.sceneThemeId.startsWith("BG_POL_") }
+        )
+        assertEquals("political_explainer_2d", NewsTemplateCatalog.getById("political_explainer_2d").id)
     }
 }
