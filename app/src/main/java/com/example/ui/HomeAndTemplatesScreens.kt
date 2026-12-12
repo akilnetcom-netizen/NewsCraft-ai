@@ -93,6 +93,7 @@ fun HomeScreen(
     onCreateNewFromMedia: () -> Unit,
     onQuickSampleProject: () -> Unit,
     onAutoDocumentaryProject: () -> Unit,
+    onEli5ExplainerProject: () -> Unit,
     onOpenTemplateGallery: () -> Unit,
     onSelectTemplate: (NewsTemplate) -> Unit,
     onOpenProject: (NewsProject) -> Unit,
@@ -342,6 +343,78 @@ fun HomeScreen(
                 }
             }
 
+            // Dedicated ELI5 2D Explainer Studio Launcher Feature
+            item {
+                Surface(
+                    onClick = onEli5ExplainerProject,
+                    color = Color(0xFF092018),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, Color(0xFFF59E0B).copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_eli5_studio_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = Color(0xFFF59E0B),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "ELI5 ২ডি",
+                                        color = Color(0xFF0D1110),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "ELI5 ২ডি এক্সপ্লেইনার স্টুডিও",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color(0xFFF0FDF4),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "ডার্ক এমারেল্ড বোর্ড, ফ্ল্যাট ভেক্টর অ্যানিমেশন ও অ্যাম্বার বক্স ক্যাপশন তৈরি করুন",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFA7F3D0),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF1E4D3B)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Launch ELI5 2D Studio",
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // 12 Default News Templates Carousel
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -366,7 +439,7 @@ fun HomeScreen(
                             onClick = onOpenTemplateGallery,
                             modifier = Modifier.testTag("see_all_templates_button")
                         ) {
-                            Text("See All 12", color = BroadcastCyan)
+                            Text("See All ${NewsTemplateCatalog.templates.size}", color = BroadcastCyan)
                         }
                     }
 
@@ -677,7 +750,7 @@ fun TemplatesScreen(
             }
             Column {
                 Text(
-                    text = "12 NEWS VIDEO TEMPLATES",
+                    text = "${NewsTemplateCatalog.templates.size} NEWS VIDEO TEMPLATES",
                     style = MaterialTheme.typography.headlineMedium,
                     color = TextPrimary
                 )

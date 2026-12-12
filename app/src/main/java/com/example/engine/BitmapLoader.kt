@@ -10,12 +10,25 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
 import com.example.R
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import java.io.File
 import java.io.FileInputStream
 import java.io.InputStream
+import java.util.Collections
+import java.util.concurrent.Executors
+
+data class VideoProbeMeta(
+    val durationMs: Long,
+    val width: Int,
+    val height: Int
+)
 
 /**
- * Low-RAM optimized media decoder and bounded cache (safe for 1GB-2GB RAM phones).
+ * Low-RAM optimized media decoder and bounded cache (safe for 1GB-2GB RAM phones)
+ * with non-blocking background frame decoding for lag-free live editor playback.
  */
 class BitmapLoader(private val context: Context) {
 
@@ -30,9 +43,20 @@ class BitmapLoader(private val context: Context) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
+    private val lastFrameByUri = object : LruCache<String, Bitmap>(12) {}
     private val blurCache = object : LruCache<String, Bitmap>(10) {}
     private val gifMovieCache = object : LruCache<String, Movie>(4) {}
     private val videoUriCache = HashMap<String, Boolean>(32)
+
+    private val pendingDecodeKeys = Collections.synchronizedSet(HashSet<String>())
+    private val decodeExecutor = Executors.newFixedThreadPool(2)
+
+    private val _frameReadyEvents = MutableSharedFlow<Long>(
+        replay = 0,
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val frameReadyEvents: SharedFlow<Long> = _frameReadyEvents.asSharedFlow()
 
     private var cachedRetrieverUri: String? = null
     private var cachedRetriever: MediaMetadataRetriever? = null
@@ -40,9 +64,11 @@ class BitmapLoader(private val context: Context) {
     @Synchronized
     fun clearCache() {
         bitmapCache.evictAll()
+        lastFrameByUri.evictAll()
         blurCache.evictAll()
         gifMovieCache.evictAll()
         videoUriCache.clear()
+        pendingDecodeKeys.clear()
         runCatching { cachedRetriever?.release() }
         cachedRetriever = null
         cachedRetrieverUri = null
@@ -74,21 +100,54 @@ class BitmapLoader(private val context: Context) {
     fun loadBitmap(
         uriStr: String,
         targetMaxDim: Int = 720,
-        videoTimeMs: Long = 0L
+        videoTimeMs: Long = 0L,
+        allowSyncDecode: Boolean = true
     ): Bitmap? {
         val isVideo = isVideoUri(uriStr)
         val timeBucket = if (isVideo) videoTimeMs / 66L else 0L
         val cacheKey = "$uriStr@$targetMaxDim@$timeBucket"
         bitmapCache.get(cacheKey)?.let { if (!it.isRecycled) return it }
 
-        val bmp = when {
-            uriStr.startsWith("drawable://") -> decodeDrawable(uriStr, targetMaxDim)
-            isVideo -> decodeVideoFrame(uriStr, targetMaxDim, videoTimeMs)
-            else -> decodeImageUri(uriStr, targetMaxDim)
+        if (uriStr.startsWith("drawable://")) {
+            val bmp = decodeDrawable(uriStr, targetMaxDim)
+            if (bmp != null) {
+                bitmapCache.put(cacheKey, bmp)
+                lastFrameByUri.put(uriStr, bmp)
+            }
+            return bmp
+        }
+
+        if (!allowSyncDecode) {
+            if (pendingDecodeKeys.add(cacheKey)) {
+                decodeExecutor.execute {
+                    try {
+                        val decoded = if (isVideo) {
+                            decodeVideoFrame(uriStr, targetMaxDim, videoTimeMs)
+                        } else {
+                            decodeImageUri(uriStr, targetMaxDim)
+                        }
+                        if (decoded != null) {
+                            bitmapCache.put(cacheKey, decoded)
+                            lastFrameByUri.put(uriStr, decoded)
+                            _frameReadyEvents.tryEmit(System.nanoTime())
+                        }
+                    } finally {
+                        pendingDecodeKeys.remove(cacheKey)
+                    }
+                }
+            }
+            return lastFrameByUri.get(uriStr)?.takeIf { !it.isRecycled }
+        }
+
+        val bmp = if (isVideo) {
+            decodeVideoFrame(uriStr, targetMaxDim, videoTimeMs)
+        } else {
+            decodeImageUri(uriStr, targetMaxDim)
         }
 
         if (bmp != null) {
             bitmapCache.put(cacheKey, bmp)
+            lastFrameByUri.put(uriStr, bmp)
         }
         return bmp
     }
@@ -102,11 +161,15 @@ class BitmapLoader(private val context: Context) {
         return tiny
     }
 
-    fun loadDefaultLogoBitmap(customUri: String?, targetSize: Int = 256): Bitmap? {
+    fun loadDefaultLogoBitmap(
+        customUri: String?,
+        targetSize: Int = 256,
+        allowSyncDecode: Boolean = true
+    ): Bitmap? {
         return if (!customUri.isNullOrBlank()) {
-            loadBitmap(customUri, targetSize)
+            loadBitmap(customUri, targetSize, allowSyncDecode = allowSyncDecode)
         } else {
-            loadBitmap("drawable://img_default_news_logo", targetSize)
+            loadBitmap("drawable://img_default_news_logo", targetSize, allowSyncDecode = allowSyncDecode)
         }
     }
 
@@ -130,6 +193,17 @@ class BitmapLoader(private val context: Context) {
         @Suppress("DEPRECATION")
         movie.draw(canvas, 0f, 0f)
         canvas.restore()
+    }
+
+    /**
+     * Standalone video frame decode for Trim & Crop modal (runs safely on caller IO thread).
+     */
+    fun decodeVideoPreviewFrame(uriStr: String, targetMaxDim: Int, timeMs: Long): Bitmap? {
+        return if (isVideoUri(uriStr)) {
+            decodeVideoFrame(uriStr, targetMaxDim, timeMs)
+        } else {
+            loadBitmap(uriStr, targetMaxDim, allowSyncDecode = true)
+        }
     }
 
     private fun decodeDrawable(uriStr: String, targetMaxDim: Int): Bitmap? {
@@ -191,6 +265,7 @@ class BitmapLoader(private val context: Context) {
         val result = uriStr.endsWith(".mp4", ignoreCase = true) ||
             uriStr.endsWith(".mov", ignoreCase = true) ||
             uriStr.endsWith(".mkv", ignoreCase = true) ||
+            uriStr.endsWith(".webm", ignoreCase = true) ||
             (runCatching { context.contentResolver.getType(Uri.parse(uriStr)) }.getOrNull()?.startsWith("video/") == true)
         if (videoUriCache.size < 64) {
             videoUriCache[uriStr] = result
@@ -230,19 +305,32 @@ class BitmapLoader(private val context: Context) {
         return scaled
     }
 
-    fun probeVideoDurationMs(uri: Uri): Long {
+    fun probeVideoMetadata(uri: Uri): VideoProbeMeta {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
             val dur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull() ?: 5000L
-            dur.coerceAtLeast(1000L)
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull() ?: 1280
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: 720
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+                ?.toIntOrNull() ?: 0
+            val swapped = rot == 90 || rot == 270
+            VideoProbeMeta(
+                durationMs = dur.coerceAtLeast(1000L),
+                width = if (swapped) h else w,
+                height = if (swapped) w else h
+            )
         } catch (_: Throwable) {
-            5000L
+            VideoProbeMeta(durationMs = 5000L, width = 1280, height = 720)
         } finally {
             runCatching { retriever.release() }
         }
     }
+
+    fun probeVideoDurationMs(uri: Uri): Long = probeVideoMetadata(uri).durationMs
 
     fun probeAudioDurationMs(uri: Uri): Long {
         val retriever = MediaMetadataRetriever()

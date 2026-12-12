@@ -5,6 +5,7 @@ import com.example.engine.OfflineStoryboardEngine
 import com.example.engine.ProceduralBgmSynth
 import com.example.engine.SrtParser
 import com.example.engine.YuvConverter
+import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
@@ -28,11 +29,16 @@ import com.example.model.StickerCatalogPart39
 import com.example.model.StickerCatalogPart40
 import com.example.model.StickerCatalogPart41
 import com.example.model.StickerCatalogPart42
+import com.example.model.StickerCatalogPart43
+import com.example.model.StickerCatalogPart44
+import com.example.model.StickerCatalogPart45
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
+import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleCue
 import com.example.model.SubtitlePresetStyle
+import com.example.model.SubtitleStyleConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1079,5 +1085,162 @@ class ExampleUnitTest {
             board.sceneClips.all { it.sceneThemeId.startsWith("BG_POL_") }
         )
         assertEquals("political_explainer_2d", NewsTemplateCatalog.getById("political_explainer_2d").id)
+    }
+
+    @Test
+    fun defense2d_5300_plus_catalog_clean_logo_and_trim_crop_checks() {
+        val addedCount = StickerCatalogPart43.entries.size + StickerCatalogPart44.entries.size
+        assertTrue("Expected >= 5300 entries in Part43+Part44, got $addedCount", addedCount >= 5_300)
+
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected >= 34000 total catalog entries, got ${all.size}", all.size >= 34_000)
+        assertEquals("Duplicate catalog IDs found after Part43+Part44", all.size, all.map { it.id }.distinct().size)
+
+        val bgIds = StickerCatalogRegistry.entriesForCategory(StickerCategory.BACKGROUNDS)
+            .map { it.sceneBgTheme }
+            .toSet()
+        listOf(
+            "BG_DEF_AIRSPACE_RADAR",
+            "BG_DEF_NIGHT_INTERCEPT",
+            "BG_DEF_MARITIME_FLEET",
+            "BG_DEF_COMMAND_BUNKER"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in BACKGROUNDS", expectedBg in bgIds)
+        }
+
+        val defenseSentence = "বাংলাদেশের আকাশে বাইশ হাজার ফুট উচ্চতায় অজ্ঞাত উড়ন্ত বস্তু শনাক্ত করার পর তা ভূপাতিত করেছে বাংলাদেশ বিমান বাহিনী"
+        val detected = OfflineStoryboardEngine.detectContentStyle(defenseSentence)
+        assertEquals(AutoContentStyle.DEFENSE_GEO_2D, detected)
+
+        val matchedKinds = OfflineStoryboardEngine.matchStickersForText(defenseSentence)
+        assertTrue(
+            "Expected at least one DEF_* animated vector shape for defense sentence, got $matchedKinds",
+            matchedKinds.any { it.name.startsWith("DEF_") }
+        )
+
+        val serbiaExplosionSentence = "সার্বিয়ার একটি সামরিক বিস্ফোরক তৈরির কারখানায় ভয়াবহ বিস্ফোরণের ঘটনায় প্রাণহানির সংখ্যা বেড়ে এগারো জনে দাঁড়িয়েছে"
+        val serbiaMatched = OfflineStoryboardEngine.matchStickersForText(serbiaExplosionSentence)
+        assertTrue(
+            "Expected blast/factory/casualty animated vector rather than plain fallback, got $serbiaMatched",
+            serbiaMatched.any { it != AnimatedStickerKind.DYNAMIC_KEYWORD_CARD }
+        )
+
+        val bafLogo = CustomTaggedAsset(
+            id = "baf_logo_1",
+            name = "বাংলাদেশ বিমান বাহিনী ও লোগো",
+            imageUri = "file:///data/user/0/com.example/files/custom_assets/baf_logo.png",
+            role = CustomAssetRole.LOGO_BADGE,
+            tags = listOf("বাংলাদেশ বিমান বাহিনী", "বিমান বাহিনী", "Air Force"),
+            createdAtMs = 500L
+        )
+        val cues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2800L, text = defenseSentence),
+            SubtitleCue(index = 2, startMs = 2800L, endMs = 5400L, text = "রাডার স্ক্রিনে এয়ার ডিফেন্স মিসাইল লঞ্চার প্রস্তুত রাখা হয়েছে")
+        )
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.AUTO_DETECT,
+            customAssets = listOf(bafLogo)
+        )
+
+        assertEquals(AutoContentStyle.DEFENSE_GEO_2D, board.detectedStyle)
+        assertEquals(SubtitlePresetStyle.DEFENSE_TACTICAL_BAR, board.recommendedSubPreset)
+        assertTrue(board.sceneClips.all { it.sceneThemeId.startsWith("BG_DEF_") })
+        assertTrue(board.stickers.any { it.motionCardStyle == MotionCardStyle.DEFENSE_RADAR_HUD })
+
+        val logoSticker = board.stickers.firstOrNull { it.customImageUri == bafLogo.imageUri }
+        assertTrue("Expected custom LOGO_BADGE sticker in storyboard", logoSticker != null)
+        logoSticker!!
+        assertFalse("LOGO_BADGE must hide text label on video", logoSticker.showLabelOnVideo)
+        assertEquals("", logoSticker.calloutBadge)
+        assertEquals("", logoSticker.cardSubtext)
+        assertEquals(MotionCardStyle.NONE, logoSticker.motionCardStyle)
+        assertTrue("LOGO_BADGE should render larger (${logoSticker.scale})", logoSticker.scale >= 1.4f)
+
+        val customSub = SubtitleStyleConfig(fontSizeScale = 1.95f, yNorm = 0.22f)
+        assertEquals(1.95f, customSub.fontSizeScale, 0.001f)
+        assertEquals(0.22f, customSub.yNorm, 0.001f)
+
+        val croppedClip = MediaClip(
+            uri = "content://media/video/1",
+            type = ClipType.VIDEO,
+            durationMs = 4500L,
+            sourceDurationMs = 12000L,
+            trimStartMs = 2000L,
+            trimEndMs = 6500L,
+            cropLeft = 0.12f,
+            cropTop = 0.08f,
+            cropRight = 0.88f,
+            cropBottom = 0.92f
+        )
+        assertEquals(0.12f, croppedClip.cropLeft, 0.001f)
+        assertEquals(0.92f, croppedClip.cropBottom, 0.001f)
+        assertEquals("defense_airspace_2d", NewsTemplateCatalog.getById("defense_airspace_2d").id)
+    }
+
+    @Test
+    fun eli5_explainer_2d_pack_studio_template_and_storyboard_checks() {
+        assertTrue(
+            "Expected >= 2200 ELI5 entries in Part45, got ${StickerCatalogPart45.entries.size}",
+            StickerCatalogPart45.entries.size >= 2_200
+        )
+
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected >= 36200 total catalog entries, got ${all.size}", all.size >= 36_200)
+        assertEquals("Duplicate catalog IDs found after Part45", all.size, all.map { it.id }.distinct().size)
+
+        val eli5Bgs = StickerCatalogRegistry.entriesForCategory(StickerCategory.ELI5_EXPLAINER_2D)
+            .map { it.sceneBgTheme }
+            .toSet()
+        listOf(
+            "BG_ELI5_EMERALD_STAGE",
+            "BG_ELI5_TIMELINE_DARK",
+            "BG_ELI5_BORDER_HORIZON",
+            "BG_ELI5_THEATER_DARK"
+        ).forEach { expectedBg ->
+            assertTrue("Missing $expectedBg in ELI5_EXPLAINER_2D", expectedBg in eli5Bgs)
+        }
+
+        val eli5Checks = listOf(
+            "সহজ ভাষায় পডিয়াম বক্তব্য ব্যাখ্যা" to AnimatedStickerKind.ELI5_PODIUM_SPEECH,
+            "ফাঁকা জমি ও সাইনপোস্ট সীমানা" to AnimatedStickerKind.ELI5_FENCE_SIGNPOST,
+            "পত্রিকার দাবি যাচাই সংবাদ" to AnimatedStickerKind.ELI5_NEWSPAPER_CLAIM,
+            "তালিকা ও প্রশ্নবোধক চিহ্ন সহজ প্রশ্ন" to AnimatedStickerKind.ELI5_CHECKLIST_QUESTION,
+            "পার্লামেন্ট বনাম চায়ের দোকান আলাপ" to AnimatedStickerKind.ELI5_CAPITOL_VS_TEASTALL,
+            "২০১৯ ২০২০ ২০২৫ তিন অধ্যায়ের সময়রেখা" to AnimatedStickerKind.ELI5_TIMELINE_CHAPTERS,
+            "আকাশসীমা ডগফাইট যুদ্ধবিমান তুলনা" to AnimatedStickerKind.ELI5_BORDER_DOGFIGHT,
+            "লাদাখ পাহাড়ি সীমান্ত ঘাঁটি" to AnimatedStickerKind.ELI5_MOUNTAIN_DETENTION,
+            "লাউডস্পিকারে গান ও বার্তা ঘোষণা" to AnimatedStickerKind.ELI5_BORDER_LOUDSPEAKER,
+            "সিনেমা বনাম বাস্তব ফিল্ম বনাম সত্য" to AnimatedStickerKind.ELI5_CINEMA_VS_REALITY,
+            "সাধারণ নাগরিকদের ঐক্য কোনো আপস নয়" to AnimatedStickerKind.ELI5_CITIZENS_SOLIDARITY,
+            "দিবাস্বপ্ন ও মিথ্যা প্রচারণা গুজব বাতিল" to AnimatedStickerKind.ELI5_MYTH_BUBBLE_DENIED
+        )
+        eli5Checks.forEach { (sentence, expectedKind) ->
+            val matched = OfflineStoryboardEngine.matchStickersForText(sentence)
+            assertTrue("Expected $expectedKind for '$sentence', got $matched", expectedKind in matched)
+        }
+
+        val detected = OfflineStoryboardEngine.detectContentStyle(
+            "সহজ ভাষায় চায়ের দোকানে সিনেমা বনাম বাস্তব আর দিবাস্বপ্ন নিয়ে আজকের ব্যাখ্যা"
+        )
+        assertEquals(AutoContentStyle.ELI5_EXPLAINER_2D, detected)
+
+        val eli5Cues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3000L, text = "সহজ ভাষায় ২০১৯, ২০২০ আর ২০২৫ এর তিন অধ্যায়"),
+            SubtitleCue(index = 2, startMs = 3000L, endMs = 6000L, text = "সিনেমা বনাম বাস্তবতায় মিথ্যা দিবাস্বপ্ন বাতিল"),
+            SubtitleCue(index = 3, startMs = 6000L, endMs = 9000L, text = "সীমান্তে লাউডস্পিকারে গান ও নাগরিক ঐক্য")
+        )
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = eli5Cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.ELI5_EXPLAINER_2D
+        )
+        assertEquals(AutoContentStyle.ELI5_EXPLAINER_2D, board.detectedStyle)
+        assertEquals(SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX, board.recommendedSubPreset)
+        assertEquals(SubtitleAnimation.WORD_HIGHLIGHT, board.recommendedSubAnim)
+        assertTrue(board.sceneClips.all { it.sceneThemeId.startsWith("BG_ELI5_") })
+        assertTrue(board.stickers.any { it.motionCardStyle == MotionCardStyle.ELI5_CLEAN_VECTOR })
+        assertEquals("eli5_explainer_2d", NewsTemplateCatalog.getById("eli5_explainer_2d").id)
     }
 }

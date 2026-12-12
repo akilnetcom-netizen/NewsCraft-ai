@@ -74,6 +74,8 @@ object AnimatedStickerCanvasRenderer {
             StickerCategory.MORAL_STORY_2D -> Color.rgb(22, 34, 62) to Color.rgb(12, 46, 38)
             StickerCategory.FACT_EXPLAINER_2D -> Color.rgb(8, 18, 28) to Color.rgb(4, 9, 14)
             StickerCategory.POLITICAL_EXPLAINER_2D -> Color.rgb(220, 235, 255) to Color.rgb(206, 236, 216)
+            StickerCategory.DEFENSE_AVIATION_2D -> Color.rgb(7, 22, 38) to Color.rgb(4, 11, 20)
+            StickerCategory.ELI5_EXPLAINER_2D -> Color.rgb(9, 32, 24) to Color.rgb(3, 10, 8)
             StickerCategory.FORCES_DEFENSE -> Color.rgb(16, 48, 28) to Color.rgb(8, 18, 22)
             StickerCategory.DOODLE_VFX -> Color.rgb(42, 16, 74) to Color.rgb(8, 12, 26)
             StickerCategory.CARTOON_SPOOKY -> Color.rgb(36, 14, 58) to Color.rgb(10, 8, 22)
@@ -548,7 +550,9 @@ object AnimatedStickerCanvasRenderer {
             AnimatedStickerKind.POL_BORDER_GATE_BLOCKED -> AnimatedStickerPoliticalShapesB.drawBorderGateBlocked(canvas, r, t, labelText)
             AnimatedStickerKind.POL_ROAD_BARRIER_STEPS -> AnimatedStickerPoliticalShapesB.drawRoadBarrierSteps(canvas, r, t, labelText)
             else -> {
-                if (!AnimatedStickerFactExplainerShapesA.drawFactShapeA(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD) &&
+                if (!AnimatedStickerDefenseShapes.drawDefenseShape(canvas, kind, r, t, alpha, labelText, typeface) &&
+                    !AnimatedStickerEli5Shapes.drawEli5Shape(canvas, kind, r, t, alpha, labelText, typeface) &&
+                    !AnimatedStickerFactExplainerShapesA.drawFactShapeA(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD) &&
                     !AnimatedStickerFactExplainerShapesB.drawFactShapeB(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD)
                 ) {
                     AnimatedStickerExtraShapes.drawExtra(

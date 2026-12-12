@@ -75,6 +75,26 @@ sealed interface ExportUiState {
     data class Error(val message: String) : ExportUiState
 }
 
+data class PendingVideoImport(
+    val uri: Uri,
+    val title: String,
+    val durationMs: Long,
+    val width: Int,
+    val height: Int
+)
+
+data class ConfiguredVideoImport(
+    val uri: Uri,
+    val title: String,
+    val sourceDurationMs: Long,
+    val trimStartMs: Long,
+    val trimEndMs: Long,
+    val cropLeft: Float,
+    val cropTop: Float,
+    val cropRight: Float,
+    val cropBottom: Float
+)
+
 enum class EditorToolTab(val label: String) {
     MEDIA("Clips"),
     AUDIO("Audio"),
@@ -167,6 +187,21 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun createDefaultProject(template: NewsTemplate): NewsProject {
         val settings = studioSettings.value
+        val isEli5 = template.id == "eli5_explainer_2d"
+        val baseSub = if (isEli5) {
+            SubtitleStyleConfig(
+                enabled = true,
+                preset = SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX,
+                animation = SubtitleAnimation.WORD_HIGHLIGHT,
+                lineMode = SubtitleLineMode.MULTILINE,
+                yNorm = 0.82f,
+                textColorArgb = SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX.defaultTextArgb,
+                highlightColorArgb = SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX.defaultHighlightArgb,
+                strokeColorArgb = SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX.defaultStrokeArgb
+            )
+        } else {
+            SubtitleStyleConfig()
+        }
         return NewsProject(
             title = template.name,
             templateId = template.id,
@@ -177,6 +212,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             liveBadgeLabel = template.defaultBadgeLabel,
             headlineText = template.sampleHeadline,
             tickerText = template.sampleTicker,
+            contentStyle = if (isEli5) AutoContentStyle.ELI5_EXPLAINER_2D else AutoContentStyle.AUTO_DETECT,
+            showLiveBadge = !isEli5,
+            showLowerThird = !isEli5,
+            showTicker = !isEli5,
+            showProgressBar = true,
+            subtitles = baseSub,
             audio = settings.toAudioConfig(template.defaultBgmPresetId),
             logo = settings.toLogoConfig()
         )
@@ -198,6 +239,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     fun createQuickSampleNewsProject() {
         val template = NewsTemplateCatalog.getById("breaking_24")
         startNewProjectFromTemplate(template, includeSampleMedia = true)
+    }
+
+    fun createEli5ExplainerProject(): Int {
+        val template = NewsTemplateCatalog.getById("eli5_explainer_2d")
+        startNewProjectFromTemplate(template, includeSampleMedia = false)
+        return generateAutoEli5Reel(replaceClips = true)
     }
 
     fun openProject(project: NewsProject) {
@@ -315,6 +362,100 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             if (_selectedClipId.value == null) {
                 _selectedClipId.value = newClips.firstOrNull()?.id
             }
+        }
+    }
+
+    suspend fun inspectPickedMediaUris(uris: List<Uri>): Pair<List<Uri>, List<PendingVideoImport>> = withContext(Dispatchers.IO) {
+        val photos = mutableListOf<Uri>()
+        val videos = mutableListOf<PendingVideoImport>()
+        uris.forEachIndexed { idx, uri ->
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            val mime = context.contentResolver.getType(uri) ?: ""
+            if (mime.startsWith("video/")) {
+                val meta = bitmapLoader.probeVideoMetadata(uri)
+                val dur = meta.durationMs.coerceIn(1500L, 180_000L)
+                videos.add(
+                    PendingVideoImport(
+                        uri = uri,
+                        title = queryDisplayName(uri) ?: "Video ${idx + 1}",
+                        durationMs = dur,
+                        width = meta.width,
+                        height = meta.height
+                    )
+                )
+            } else {
+                photos.add(uri)
+            }
+        }
+        photos to videos
+    }
+
+    fun addConfiguredVideoClips(configs: List<ConfiguredVideoImport>) {
+        if (configs.isEmpty()) return
+        val project = _currentProject.value
+        val template = NewsTemplateCatalog.getById(project.templateId)
+        val startIndex = project.clips.size
+        val newClips = configs.mapIndexed { offset, cfg ->
+            val safeEnd = cfg.trimEndMs.coerceIn(800L, cfg.sourceDurationMs.coerceAtLeast(1500L))
+            val safeStart = cfg.trimStartMs.coerceIn(0L, (safeEnd - 800L).coerceAtLeast(0L))
+            val trimmedDur = (safeEnd - safeStart).coerceAtLeast(800L)
+            val idx = startIndex + offset
+            MediaClip(
+                uri = cfg.uri.toString(),
+                type = ClipType.VIDEO,
+                title = cfg.title,
+                durationMs = trimmedDur,
+                sourceDurationMs = cfg.sourceDurationMs.coerceAtLeast(safeEnd),
+                trimStartMs = safeStart,
+                trimEndMs = safeEnd,
+                cropLeft = cfg.cropLeft.coerceIn(0f, 0.85f),
+                cropTop = cfg.cropTop.coerceIn(0f, 0.85f),
+                cropRight = cfg.cropRight.coerceIn(cfg.cropLeft + 0.15f, 1f),
+                cropBottom = cfg.cropBottom.coerceIn(cfg.cropTop + 0.15f, 1f),
+                motionPreset = PhotoMotionPreset.STATIC,
+                transitionOut = template.defaultTransitionCycle[idx % template.defaultTransitionCycle.size],
+                filter = template.defaultFilter
+            )
+        }
+        val updatedClips = project.clips + newClips
+        updateProject(project.copy(clips = updatedClips))
+        if (_selectedClipId.value == null || newClips.isNotEmpty()) {
+            _selectedClipId.value = newClips.firstOrNull()?.id ?: _selectedClipId.value
+        }
+    }
+
+    fun applyClipTrimAndCrop(
+        clipId: String,
+        trimStartMs: Long,
+        trimEndMs: Long,
+        cropLeft: Float,
+        cropTop: Float,
+        cropRight: Float,
+        cropBottom: Float
+    ) {
+        updateClip(clipId, recordUndo = true) { clip ->
+            val maxSource = clip.sourceDurationMs.coerceAtLeast(clip.durationMs).coerceAtLeast(1500L)
+            val safeEnd = if (clip.type == ClipType.VIDEO) trimEndMs.coerceIn(800L, maxSource) else clip.trimEndMs
+            val safeStart = if (clip.type == ClipType.VIDEO) trimStartMs.coerceIn(0L, (safeEnd - 800L).coerceAtLeast(0L)) else clip.trimStartMs
+            val nextDur = if (clip.type == ClipType.VIDEO) (safeEnd - safeStart).coerceAtLeast(800L) else clip.durationMs
+            val cl = cropLeft.coerceIn(0f, 0.85f)
+            val ct = cropTop.coerceIn(0f, 0.85f)
+            val cr = cropRight.coerceIn(cl + 0.15f, 1f)
+            val cb = cropBottom.coerceIn(ct + 0.15f, 1f)
+            clip.copy(
+                durationMs = nextDur,
+                trimStartMs = safeStart,
+                trimEndMs = safeEnd,
+                cropLeft = cl,
+                cropTop = ct,
+                cropRight = cr,
+                cropBottom = cb
+            )
         }
     }
 
@@ -860,6 +1001,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         val isPortrait = asset.role == CustomAssetRole.PERSON_PORTRAIT
+        val isLogoBadge = asset.role == CustomAssetRole.LOGO_BADGE
         val isGif = asset.imageUri.endsWith(".gif", ignoreCase = true)
         val item = AnimatedStickerItem(
             kind = if (isPortrait) AnimatedStickerKind.DYNAMIC_KEYWORD_CARD else AnimatedStickerKind.BREAKING_SIREN,
@@ -868,14 +1010,23 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             customImageUri = if (isGif) null else asset.imageUri,
             customImageIsPortrait = isPortrait,
             label = asset.name,
-            calloutBadge = asset.name,
-            cardSubtext = asset.subtitle,
+            showLabelOnVideo = !isLogoBadge,
+            calloutBadge = if (isPortrait) asset.name else "",
+            cardSubtext = if (isPortrait) asset.subtitle else "",
             motionCardStyle = if (isPortrait) MotionCardStyle.GLASS_PHOTO_CARD else MotionCardStyle.NONE,
             startMs = start,
             endMs = start + 4000L,
-            xNorm = if (isPortrait) 0.50f else 0.72f,
-            yNorm = if (isPortrait) 0.42f else 0.28f,
-            scale = if (isPortrait) 1.08f else 0.88f,
+            xNorm = if (isPortrait || isLogoBadge) 0.50f else 0.72f,
+            yNorm = when {
+                isPortrait -> 0.42f
+                isLogoBadge -> 0.39f
+                else -> 0.28f
+            },
+            scale = when {
+                isLogoBadge -> 1.62f
+                isPortrait -> 1.08f
+                else -> 0.88f
+            },
             motion = asset.preferredMotion
         )
         updateProject(project.copy(animatedStickers = project.animatedStickers + item))
@@ -1113,6 +1264,90 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = docSub
+            )
+        )
+        _selectedClipId.value = finalClips.firstOrNull()?.id
+        seekTo(300L)
+        return generated.stickers.size
+    }
+
+    fun generateAutoEli5Reel(replaceClips: Boolean = true): Int {
+        val project = _currentProject.value
+        val template = NewsTemplateCatalog.getById("eli5_explainer_2d")
+        val eli5SampleScript = """
+            00:00 - 00:03 সহজ ভাষায় আজকের জটিল বিষয়টি একদম পরিষ্কারভাবে বুঝে নেওয়া যাক
+            00:03 - 00:06 ২০১৯, ২০২০ আর ২০২৫ এই তিন অধ্যায়ের সময়রেখায় আসল বদল ঘটেছে
+            00:06 - 00:09 ক্যাপিটল বনাম চায়ের দোকানের আলাপেই লুকিয়ে আছে সাধারণ মানুষের প্রশ্ন
+            00:09 - 00:12 সীমান্তের ফাঁকা জমিতে লাউডস্পিকারে গান আর প্রচারণার আসল ঘটনা কী
+            00:12 - 00:15 সিনেমা বনাম বাস্তবতায় কল্পকাহিনী আর মিথ্যা দিবাস্বপ্ন এবার বাতিল
+            00:15 - 00:18 নাগরিক ঐক্য আর সত্য তথ্যেই তৈরি হবে সবার জন্য পরিষ্কার উত্তর
+        """.trimIndent()
+
+        val workingProject = if (project.subtitles.cues.isEmpty() && project.scriptText.isBlank()) {
+            project.copy(scriptText = eli5SampleScript)
+        } else {
+            project
+        }
+
+        val isAutoOrEmptySubs = workingProject.subtitles.cues.isEmpty() ||
+            workingProject.subtitles.fileName.startsWith("Auto_")
+        val cues = if (workingProject.scriptText.isNotBlank() && isAutoOrEmptySubs) {
+            OfflineStoryboardEngine.buildCuesFromProject(
+                workingProject.copy(subtitles = workingProject.subtitles.copy(cues = emptyList()))
+            )
+        } else {
+            OfflineStoryboardEngine.buildCuesFromProject(workingProject)
+        }
+        if (cues.isEmpty()) return 0
+
+        val generated = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = template.defaultTransitionCycle,
+            documentaryMode = false,
+            contentStyle = AutoContentStyle.ELI5_EXPLAINER_2D,
+            customAssets = customAssets.value
+        )
+
+        val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
+            generated.sceneClips
+        } else {
+            workingProject.clips
+        }
+        val finalOverlays = if (replaceClips || workingProject.textOverlays.isEmpty()) {
+            generated.textOverlays
+        } else {
+            workingProject.textOverlays
+        }
+
+        val eli5Preset = SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX
+        val eli5Sub = workingProject.subtitles.copy(
+            enabled = true,
+            fileName = workingProject.subtitles.fileName.ifBlank { "Auto_ELI5_Captions" },
+            preset = eli5Preset,
+            animation = SubtitleAnimation.WORD_HIGHLIGHT,
+            lineMode = SubtitleLineMode.MULTILINE,
+            yNorm = 0.82f,
+            textColorArgb = eli5Preset.defaultTextArgb,
+            highlightColorArgb = eli5Preset.defaultHighlightArgb,
+            strokeColorArgb = eli5Preset.defaultStrokeArgb,
+            cues = if (isAutoOrEmptySubs) generated.cues else workingProject.subtitles.cues
+        )
+
+        updateProject(
+            workingProject.copy(
+                templateId = template.id,
+                aspectRatio = AspectRatioOption.RATIO_9_16,
+                primaryColorHex = template.primaryColorHex,
+                accentColorHex = template.accentColorHex,
+                contentStyle = AutoContentStyle.ELI5_EXPLAINER_2D,
+                showLowerThird = false,
+                showTicker = false,
+                showLiveBadge = false,
+                showProgressBar = true,
+                clips = finalClips,
+                animatedStickers = generated.stickers,
+                textOverlays = finalOverlays,
+                subtitles = eli5Sub
             )
         )
         _selectedClipId.value = finalClips.firstOrNull()?.id

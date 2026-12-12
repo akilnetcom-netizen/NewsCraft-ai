@@ -239,6 +239,95 @@ fun SubtitleToolPanel(
             }
         }
 
+        // Always-visible Quick Controls for Subtitle Size (বড়-ছোট) & Vertical Position (উপর-নিচ)
+        Surface(
+            color = StudioSurfaceElevated,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.35f))
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "সাইজ (বড়-ছোট): ${(subtitles.fontSizeScale * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(
+                            "S" to 0.70f,
+                            "M" to 1.00f,
+                            "L" to 1.35f,
+                            "XL" to 1.75f
+                        ).forEach { (tag, scaleVal) ->
+                            val selected = kotlin.math.abs(subtitles.fontSizeScale - scaleVal) < 0.08f
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateConfig(true) { it.copy(fontSizeScale = scaleVal) } },
+                                label = { Text(tag, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BroadcastCyan,
+                                    selectedLabelColor = StudioBlack
+                                ),
+                                modifier = Modifier.testTag("sub_size_quick_${tag.lowercase()}")
+                            )
+                        }
+                    }
+                }
+                Slider(
+                    value = subtitles.fontSizeScale.coerceIn(0.50f, 2.30f),
+                    onValueChange = { s -> onUpdateConfig(false) { it.copy(fontSizeScale = s) } },
+                    valueRange = 0.50f..2.30f,
+                    colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan),
+                    modifier = Modifier.testTag("sub_size_quick_slider")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "উপর-নিচ পজিশন: ${(subtitles.yNorm * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(
+                            "উপরে" to 0.20f,
+                            "মাঝে" to 0.50f,
+                            "নিচে" to 0.78f
+                        ).forEach { (label, yVal) ->
+                            val selected = kotlin.math.abs(subtitles.yNorm - yVal) < 0.07f
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateConfig(true) { it.copy(yNorm = yVal) } },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BreakingAmber,
+                                    selectedLabelColor = StudioBlack
+                                ),
+                                modifier = Modifier.testTag("sub_pos_quick_${label}")
+                            )
+                        }
+                    }
+                }
+                Slider(
+                    value = subtitles.yNorm.coerceIn(0.08f, 0.92f),
+                    onValueChange = { y -> onUpdateConfig(false) { it.copy(yNorm = y) } },
+                    valueRange = 0.08f..0.92f,
+                    colors = SliderDefaults.colors(thumbColor = BreakingAmber, activeTrackColor = BreakingAmber),
+                    modifier = Modifier.testTag("sub_pos_quick_slider")
+                )
+            }
+        }
+
         // Screenshot-style Sub-Navigation Bar: Presets | Color | Font | Style | Animation
         Row(
             modifier = Modifier
@@ -374,17 +463,17 @@ fun SubtitleToolPanel(
             SubtitleSubTab.STYLE -> {
                 Text("Text Size: ${(subtitles.fontSizeScale * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 Slider(
-                    value = subtitles.fontSizeScale,
+                    value = subtitles.fontSizeScale.coerceIn(0.50f, 2.30f),
                     onValueChange = { s -> onUpdateConfig(false) { it.copy(fontSizeScale = s) } },
-                    valueRange = 0.7f..1.55f,
+                    valueRange = 0.50f..2.30f,
                     colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
                 )
 
                 Text("Vertical Position: ${(subtitles.yNorm * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 Slider(
-                    value = subtitles.yNorm,
+                    value = subtitles.yNorm.coerceIn(0.08f, 0.92f),
                     onValueChange = { y -> onUpdateConfig(false) { it.copy(yNorm = y) } },
-                    valueRange = 0.16f..0.84f,
+                    valueRange = 0.08f..0.92f,
                     colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson)
                 )
 
@@ -741,6 +830,66 @@ private fun SubtitlePresetCard(
                                     fontSize = 15.sp
                                 )
                             )
+                        }
+                    }
+                    SubtitlePresetStyle.DEFENSE_TACTICAL_BAR -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF0A1424))
+                                .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("প্রতিরক্ষা ", color = Color(0xFFF8FAFC), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFFEF4444))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text("এলার্ট", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0E1729))
+                                .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("বিশ্লেষণ ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFF38BDF8))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text("২ডি", color = Color(0xFF07111F), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF141E1C))
+                                .border(1.dp, Color(0xFF334741), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("সহজ ", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0xFFF59E0B))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            ) {
+                                Text("ব্যাখ্যা", color = Color(0xFF0D1110), fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                            }
                         }
                     }
                 }

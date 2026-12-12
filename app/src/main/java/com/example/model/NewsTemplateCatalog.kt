@@ -422,6 +422,62 @@ object NewsTemplateCatalog {
             sampleHeadline = "আজকের প্রসঙ্গ: রাজনৈতিক বিশ্লেষণ ও ঐক্যের বার্তা",
             sampleTicker = "নিউজ রাজনীতি ২ডি • সমসাময়িক রাজনৈতিক ও কূটনৈতিক বিশ্লেষণ • ",
             defaultBgmPresetId = "studio_ambient"
+        ),
+        NewsTemplate(
+            id = "defense_airspace_2d",
+            name = "ডিফেন্স ও বিশ্ব ২ডি",
+            category = "Defense 2D",
+            description = "Tactical radar sweep, fighter jet intercept & maritime patrol 2D visuals with DEFENCE tactical captions.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF0EA5E9L,
+            accentColorHex = 0xFFEF4444L,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "DEFENSE",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.DIAG_SWEEP,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.WIPE_BAR,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.CROSSFADE
+            ),
+            defaultClipDurationMs = 2400L,
+            defaultFilter = NewsFilter.BROADCAST_CRISP,
+            sampleHeadline = "আকাশসীমার অখণ্ডতা ও সশস্ত্র বাহিনীর সতর্ক প্রহরা",
+            sampleTicker = "ডিফেন্স ও বিশ্ব ২ডি • রাডার নজরদারি ও প্রতিরক্ষা বিশ্লেষণ • ",
+            defaultBgmPresetId = "urgent_pulse"
+        ),
+        NewsTemplate(
+            id = "eli5_explainer_2d",
+            name = "ELI5 ২ডি স্টুডিও",
+            category = "ELI5 2D",
+            description = "Dark emerald chalkboard stage with clean outlined 2D flat-vector explainer scenes, timeline pills & amber word-highlight captions.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF0F4C3AL,
+            accentColorHex = 0xFFF59E0BL,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "ELI5 ২ডি",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.STATIC,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.CROSSFADE
+            ),
+            defaultClipDurationMs = 2400L,
+            defaultFilter = NewsFilter.NONE,
+            sampleHeadline = "জটিল বিষয় সহজ ভাষায়: ২ডি ভিজ্যুয়াল এক্সপ্লেইনার",
+            sampleTicker = "ELI5 ২ডি • সহজ ও পরিষ্কার অ্যানিমেটেড ব্যাখ্যা • ",
+            defaultBgmPresetId = "studio_ambient"
         )
     )
 

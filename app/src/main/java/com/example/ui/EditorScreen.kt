@@ -154,7 +154,8 @@ fun EditorScreen(
     onAutoDocumentaryReel: () -> Unit,
     onAutoAnimateAll: () -> Unit,
     onMoveClip: (Int, Int) -> Unit,
-    onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
+    onUpdateClip: (String, Boolean, (MediaClip) -> MediaClip) -> Unit,
+    onOpenTrimCropForClip: (MediaClip) -> Unit,
     onApplyFitModeAll: (FitMode) -> Unit,
     onSplitClip: (String) -> Unit,
     onDuplicateClip: (String) -> Unit,
@@ -306,6 +307,7 @@ fun EditorScreen(
             isPlaying = isPlaying,
             playheadFlow = playheadFlow,
             lowRamMode = studioSettings.lowRamMode,
+            bitmapLoader = bitmapLoader,
             frameRenderer = frameRenderer,
             onTogglePlayPause = onTogglePlayPause,
             onSeekTo = onSeekTo,
@@ -477,6 +479,7 @@ fun EditorScreen(
                     onAutoAnimateAll = onAutoAnimateAll,
                     onMoveClip = onMoveClip,
                     onUpdateClip = onUpdateClip,
+                    onOpenTrimCrop = onOpenTrimCropForClip,
                     onApplyFitModeAll = onApplyFitModeAll,
                     onSplitClip = onSplitClip,
                     onDuplicateClip = onDuplicateClip,
@@ -573,10 +576,10 @@ fun EditorScreen(
                 EditorToolTab.FILTER -> FilterToolPanel(
                     selectedClip = selectedClip,
                     onSelectFilterForClip = { filter ->
-                        selectedClip?.let { c -> onUpdateClip(c.id) { it.copy(filter = filter) } }
+                        selectedClip?.let { c -> onUpdateClip(c.id, true) { it.copy(filter = filter) } }
                     },
                     onUpdateTone = { bright, cont ->
-                        selectedClip?.let { c -> onUpdateClip(c.id) { it.copy(brightness = bright, contrast = cont) } }
+                        selectedClip?.let { c -> onUpdateClip(c.id, false) { it.copy(brightness = bright, contrast = cont) } }
                     },
                     onApplyFilterToAll = onApplyFilterToAll
                 )
@@ -654,6 +657,7 @@ private fun PlaybackStageAndScrubber(
     isPlaying: Boolean,
     playheadFlow: StateFlow<Long>,
     lowRamMode: Boolean,
+    bitmapLoader: BitmapLoader,
     frameRenderer: NewsFrameRenderer,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
@@ -661,14 +665,12 @@ private fun PlaybackStageAndScrubber(
     onUpdateStickerPosition: (String, Float, Float) -> Unit,
     stageModifier: Modifier = Modifier
 ) {
-    val playheadMs by playheadFlow.collectAsStateWithLifecycle()
     val targetBitmapDim = if (lowRamMode) 480 else 640
     var dragEditMode by remember { mutableStateOf(false) }
     var stageSize by remember { mutableStateOf(IntSize(1, 1)) }
     var activeDragStickerId by remember { mutableStateOf<String?>(null) }
     var snapXActive by remember { mutableStateOf(false) }
     var snapYActive by remember { mutableStateOf(false) }
-    val latestPlayheadMs by rememberUpdatedState(playheadMs)
     val latestStickers by rememberUpdatedState(project.animatedStickers)
     val latestIsPlaying by rememberUpdatedState(isPlaying)
 
@@ -709,7 +711,7 @@ private fun PlaybackStageAndScrubber(
                             val sh = stageSize.height.coerceAtLeast(1).toFloat()
                             val nx = (startOffset.x / sw).coerceIn(0f, 1f)
                             val ny = (startOffset.y / sh).coerceIn(0f, 1f)
-                            val curPlayhead = latestPlayheadMs
+                            val curPlayhead = playheadFlow.value
                             val stickersPool = latestStickers
                             val visible = stickersPool.filter { curPlayhead in it.startMs..it.endMs }
                             val pool = visible.ifEmpty { stickersPool }
@@ -762,38 +764,16 @@ private fun PlaybackStageAndScrubber(
                     if (dragEditMode) Modifier else Modifier.clickable(onClick = onTogglePlayPause)
                 )
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width.toInt().coerceAtLeast(2)
-                val h = size.height.toInt().coerceAtLeast(2)
-                drawIntoCanvas { canvas ->
-                    frameRenderer.renderFrame(
-                        canvas = canvas.nativeCanvas,
-                        width = w,
-                        height = h,
-                        project = project,
-                        positionMs = playheadMs,
-                        targetBitmapDim = targetBitmapDim
-                    )
-                }
-
-                if (dragEditMode) {
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-                    drawLine(
-                        color = if (snapXActive) BroadcastCyan else BroadcastCyan.copy(alpha = 0.28f),
-                        start = Offset(size.width / 2f, 0f),
-                        end = Offset(size.width / 2f, size.height),
-                        strokeWidth = if (snapXActive) 3f else 1.5f,
-                        pathEffect = dash
-                    )
-                    drawLine(
-                        color = if (snapYActive) BroadcastCyan else BroadcastCyan.copy(alpha = 0.28f),
-                        start = Offset(0f, size.height / 2f),
-                        end = Offset(size.width, size.height / 2f),
-                        strokeWidth = if (snapYActive) 3f else 1.5f,
-                        pathEffect = dash
-                    )
-                }
-            }
+            StageRenderCanvas(
+                project = project,
+                playheadFlow = playheadFlow,
+                bitmapLoader = bitmapLoader,
+                frameRenderer = frameRenderer,
+                targetBitmapDim = targetBitmapDim,
+                dragEditMode = dragEditMode,
+                snapXActive = snapXActive,
+                snapYActive = snapYActive
+            )
 
             if (dragEditMode) {
                 Surface(
@@ -834,27 +814,11 @@ private fun PlaybackStageAndScrubber(
             )
         }
 
-        Text(
-            text = formatMs(playheadMs),
-            style = MaterialTheme.typography.labelSmall,
-            color = BroadcastCyan
-        )
-
-        val maxMs = project.totalDurationMs.coerceAtLeast(1000L).toFloat()
-        Slider(
-            value = playheadMs.toFloat().coerceIn(0f, maxMs),
-            onValueChange = { onSeekTo(it.toLong()) },
-            valueRange = 0f..maxMs,
-            colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp)
-        )
-
-        Text(
-            text = formatMs(project.totalDurationMs),
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary
+        PlayheadTimeScrubber(
+            playheadFlow = playheadFlow,
+            totalDurationMs = project.totalDurationMs,
+            onSeekTo = onSeekTo,
+            modifier = Modifier.weight(1f)
         )
 
         IconButton(
@@ -880,6 +844,96 @@ private fun PlaybackStageAndScrubber(
                 tint = BreakingAmber
             )
         }
+    }
+}
+
+@Composable
+private fun StageRenderCanvas(
+    project: NewsProject,
+    playheadFlow: StateFlow<Long>,
+    bitmapLoader: BitmapLoader,
+    frameRenderer: NewsFrameRenderer,
+    targetBitmapDim: Int,
+    dragEditMode: Boolean,
+    snapXActive: Boolean,
+    snapYActive: Boolean
+) {
+    val playheadMs by playheadFlow.collectAsStateWithLifecycle()
+    val frameReadyTick by bitmapLoader.frameReadyEvents.collectAsStateWithLifecycle(initialValue = 0L)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        // Observe background frame decode completions without blocking UI thread
+        @Suppress("UNUSED_VARIABLE")
+        val decodedRev = frameReadyTick
+        val w = size.width.toInt().coerceAtLeast(2)
+        val h = size.height.toInt().coerceAtLeast(2)
+        drawIntoCanvas { canvas ->
+            frameRenderer.renderFrame(
+                canvas = canvas.nativeCanvas,
+                width = w,
+                height = h,
+                project = project,
+                positionMs = playheadMs,
+                targetBitmapDim = targetBitmapDim,
+                allowSyncBitmapDecode = false
+            )
+        }
+
+        if (dragEditMode) {
+            val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+            drawLine(
+                color = if (snapXActive) BroadcastCyan else BroadcastCyan.copy(alpha = 0.28f),
+                start = Offset(size.width / 2f, 0f),
+                end = Offset(size.width / 2f, size.height),
+                strokeWidth = if (snapXActive) 3f else 1.5f,
+                pathEffect = dash
+            )
+            drawLine(
+                color = if (snapYActive) BroadcastCyan else BroadcastCyan.copy(alpha = 0.28f),
+                start = Offset(0f, size.height / 2f),
+                end = Offset(size.width, size.height / 2f),
+                strokeWidth = if (snapYActive) 3f else 1.5f,
+                pathEffect = dash
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayheadTimeScrubber(
+    playheadFlow: StateFlow<Long>,
+    totalDurationMs: Long,
+    onSeekTo: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val playheadMs by playheadFlow.collectAsStateWithLifecycle()
+    val maxMs = totalDurationMs.coerceAtLeast(1000L).toFloat()
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = formatMs(playheadMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = BroadcastCyan
+        )
+
+        Slider(
+            value = playheadMs.toFloat().coerceIn(0f, maxMs),
+            onValueChange = { onSeekTo(it.toLong()) },
+            valueRange = 0f..maxMs,
+            colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp)
+        )
+
+        Text(
+            text = formatMs(totalDurationMs),
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
+        )
     }
 }
 

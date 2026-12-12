@@ -16,6 +16,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -24,12 +28,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.model.ClipType
+import com.example.model.MediaClip
 import com.example.model.NewsTemplateCatalog
 import com.example.ui.EditorScreen
 import com.example.ui.HomeScreen
 import com.example.ui.TemplatesScreen
+import com.example.ui.VideoTrimCropDialog
 import com.example.ui.theme.NewsCutTheme
+import com.example.viewmodel.ConfiguredVideoImport
 import com.example.viewmodel.NewsEditorViewModel
+import com.example.viewmodel.PendingVideoImport
+import kotlinx.coroutines.launch
 import java.io.File
 
 private const val ROUTE_HOME = "home"
@@ -68,14 +78,29 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     val isRecording by vm.isRecordingVoiceover.collectAsStateWithLifecycle()
     val recordingSec by vm.recordingSeconds.collectAsStateWithLifecycle()
     val exportState by vm.exportState.collectAsStateWithLifecycle()
+    val coroutineScope = rememberCoroutineScope()
+
+    var pendingVideoQueue by remember { mutableStateOf<List<PendingVideoImport>>(emptyList()) }
+    var configuredVideosBuffer by remember { mutableStateOf<List<ConfiguredVideoImport>>(emptyList()) }
+    var editingTrimCropClip by remember { mutableStateOf<MediaClip?>(null) }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            vm.addVisualMediaUris(uris)
-            if (navController.currentDestination?.route != ROUTE_EDITOR) {
-                navController.navigate(ROUTE_EDITOR)
+            coroutineScope.launch {
+                val (photos, videos) = vm.inspectPickedMediaUris(uris)
+                if (photos.isNotEmpty()) {
+                    vm.addVisualMediaUris(photos)
+                }
+                if (navController.currentDestination?.route != ROUTE_EDITOR) {
+                    navController.navigate(ROUTE_EDITOR)
+                }
+                if (videos.isNotEmpty()) {
+                    vm.pause()
+                    configuredVideosBuffer = emptyList()
+                    pendingVideoQueue = videos
+                }
             }
         }
     }
@@ -193,6 +218,11 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     Toast.makeText(context, "$count documentary visuals generated offline!", Toast.LENGTH_SHORT).show()
                     navController.navigate(ROUTE_EDITOR)
                 },
+                onEli5ExplainerProject = {
+                    val count = vm.createEli5ExplainerProject()
+                    Toast.makeText(context, "ELI5 2D স্টুডিও প্রস্তুত ($count অ্যানিমেশন)!", Toast.LENGTH_SHORT).show()
+                    navController.navigate(ROUTE_EDITOR)
+                },
                 onOpenTemplateGallery = {
                     navController.navigate(ROUTE_TEMPLATES)
                 },
@@ -256,7 +286,11 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onAutoAnimateAll = vm::autoAnimateAllClips,
                 onMoveClip = vm::moveClip,
-                onUpdateClip = { clipId, transform -> vm.updateClip(clipId, true, transform) },
+                onUpdateClip = vm::updateClip,
+                onOpenTrimCropForClip = { clip ->
+                    vm.pause()
+                    editingTrimCropClip = clip
+                },
                 onApplyFitModeAll = vm::applyFitModeToAll,
                 onSplitClip = vm::splitClipAtPlayhead,
                 onDuplicateClip = vm::duplicateClip,
@@ -367,6 +401,111 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onDismissExport = vm::dismissExportDialog,
                 onPlayVideo = ::playExportedVideo,
                 onShareVideo = ::shareExportedVideo
+            )
+        }
+    }
+
+    val activePendingVideo = pendingVideoQueue.firstOrNull()
+    if (activePendingVideo != null) {
+        val totalQueue = configuredVideosBuffer.size + pendingVideoQueue.size
+        val currentIdx = configuredVideosBuffer.size
+        VideoTrimCropDialog(
+            mediaUri = activePendingVideo.uri.toString(),
+            title = activePendingVideo.title,
+            isVideo = true,
+            sourceDurationMs = activePendingVideo.durationMs,
+            sourceWidth = activePendingVideo.width,
+            sourceHeight = activePendingVideo.height,
+            initialTrimStartMs = 0L,
+            initialTrimEndMs = activePendingVideo.durationMs,
+            initialCropLeft = 0f,
+            initialCropTop = 0f,
+            initialCropRight = 1f,
+            initialCropBottom = 1f,
+            queueIndex = currentIdx,
+            queueTotal = totalQueue,
+            bitmapLoader = vm.bitmapLoader,
+            onConfirm = { trimStart, trimEnd, cLeft, cTop, cRight, cBottom ->
+                val configured = ConfiguredVideoImport(
+                    uri = activePendingVideo.uri,
+                    title = activePendingVideo.title,
+                    sourceDurationMs = activePendingVideo.durationMs,
+                    trimStartMs = trimStart,
+                    trimEndMs = trimEnd,
+                    cropLeft = cLeft,
+                    cropTop = cTop,
+                    cropRight = cRight,
+                    cropBottom = cBottom
+                )
+                val updatedConfigured = configuredVideosBuffer + configured
+                val remaining = pendingVideoQueue.drop(1)
+                if (remaining.isEmpty()) {
+                    vm.addConfiguredVideoClips(updatedConfigured)
+                    configuredVideosBuffer = emptyList()
+                    pendingVideoQueue = emptyList()
+                } else {
+                    configuredVideosBuffer = updatedConfigured
+                    pendingVideoQueue = remaining
+                }
+            },
+            onSkipAll = {
+                val defaults = pendingVideoQueue.map { v ->
+                    ConfiguredVideoImport(
+                        uri = v.uri,
+                        title = v.title,
+                        sourceDurationMs = v.durationMs,
+                        trimStartMs = 0L,
+                        trimEndMs = v.durationMs,
+                        cropLeft = 0f,
+                        cropTop = 0f,
+                        cropRight = 1f,
+                        cropBottom = 1f
+                    )
+                }
+                vm.addConfiguredVideoClips(configuredVideosBuffer + defaults)
+                configuredVideosBuffer = emptyList()
+                pendingVideoQueue = emptyList()
+            },
+            onCancel = {
+                if (configuredVideosBuffer.isNotEmpty()) {
+                    vm.addConfiguredVideoClips(configuredVideosBuffer)
+                }
+                configuredVideosBuffer = emptyList()
+                pendingVideoQueue = emptyList()
+            }
+        )
+    } else {
+        val editClip = editingTrimCropClip
+        if (editClip != null) {
+            val isVid = editClip.type == ClipType.VIDEO
+            val srcDur = editClip.sourceDurationMs.coerceAtLeast(editClip.durationMs).coerceAtLeast(1500L)
+            VideoTrimCropDialog(
+                mediaUri = editClip.uri,
+                title = editClip.title,
+                isVideo = isVid,
+                sourceDurationMs = srcDur,
+                sourceWidth = 16,
+                sourceHeight = 9,
+                initialTrimStartMs = editClip.trimStartMs,
+                initialTrimEndMs = editClip.trimEndMs.coerceIn(800L, srcDur),
+                initialCropLeft = editClip.cropLeft,
+                initialCropTop = editClip.cropTop,
+                initialCropRight = editClip.cropRight,
+                initialCropBottom = editClip.cropBottom,
+                bitmapLoader = vm.bitmapLoader,
+                onConfirm = { trimStart, trimEnd, cLeft, cTop, cRight, cBottom ->
+                    vm.applyClipTrimAndCrop(
+                        clipId = editClip.id,
+                        trimStartMs = trimStart,
+                        trimEndMs = trimEnd,
+                        cropLeft = cLeft,
+                        cropTop = cTop,
+                        cropRight = cRight,
+                        cropBottom = cBottom
+                    )
+                    editingTrimCropClip = null
+                },
+                onCancel = { editingTrimCropClip = null }
             )
         }
     }

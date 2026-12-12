@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
@@ -114,7 +116,8 @@ fun ClipsToolPanel(
     onAutoDocumentaryReel: () -> Unit,
     onAutoAnimateAll: () -> Unit,
     onMoveClip: (Int, Int) -> Unit,
-    onUpdateClip: (String, (MediaClip) -> MediaClip) -> Unit,
+    onUpdateClip: (String, Boolean, (MediaClip) -> MediaClip) -> Unit,
+    onOpenTrimCrop: (MediaClip) -> Unit,
     onApplyFitModeAll: (FitMode) -> Unit,
     onSplitClip: (String) -> Unit,
     onDuplicateClip: (String) -> Unit,
@@ -226,6 +229,27 @@ fun ClipsToolPanel(
                 }
             }
 
+            if (selectedClip.type != ClipType.ANIMATED_SCENE) {
+                OutlinedButton(
+                    onClick = { onOpenTrimCrop(selectedClip) },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.7f)),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("clip_trim_crop_button")
+                ) {
+                    Icon(Icons.Default.Crop, contentDescription = null, tint = BroadcastCyan, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (selectedClip.type == ClipType.VIDEO) "Trim & Crop Video" else "Crop Frame",
+                        color = BroadcastCyan,
+                        maxLines = 1
+                    )
+                }
+            }
+
             // Frame Fit Mode: Smart Auto-Fit prevents cropping when switching to 9:16 or 1:1
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -241,7 +265,7 @@ fun ClipsToolPanel(
                 items(FitMode.entries) { mode ->
                     FilterChip(
                         selected = selectedClip.fitMode == mode,
-                        onClick = { onUpdateClip(selectedClip.id) { it.copy(fitMode = mode) } },
+                        onClick = { onUpdateClip(selectedClip.id, true) { it.copy(fitMode = mode) } },
                         label = { Text(mode.label, maxLines = 1) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = BroadcastCyan,
@@ -267,7 +291,7 @@ fun ClipsToolPanel(
             Slider(
                 value = selectedClip.durationMs.toFloat().coerceIn(1500f, 15000f),
                 onValueChange = { ms ->
-                    onUpdateClip(selectedClip.id) { it.copy(durationMs = ms.toLong()) }
+                    onUpdateClip(selectedClip.id, false) { it.copy(durationMs = ms.toLong()) }
                 },
                 valueRange = 1500f..15000f,
                 colors = SliderDefaults.colors(thumbColor = NewsCrimson, activeTrackColor = NewsCrimson)
@@ -279,7 +303,7 @@ fun ClipsToolPanel(
                     items(PhotoMotionPreset.entries) { motion ->
                         FilterChip(
                             selected = selectedClip.motionPreset == motion,
-                            onClick = { onUpdateClip(selectedClip.id) { it.copy(motionPreset = motion) } },
+                            onClick = { onUpdateClip(selectedClip.id, true) { it.copy(motionPreset = motion) } },
                             label = { Text(motion.label) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = BroadcastCyan,
@@ -294,7 +318,7 @@ fun ClipsToolPanel(
                     listOf(0.5f, 1.0f, 1.5f, 2.0f).forEach { spd ->
                         FilterChip(
                             selected = selectedClip.speed == spd,
-                            onClick = { onUpdateClip(selectedClip.id) { it.copy(speed = spd) } },
+                            onClick = { onUpdateClip(selectedClip.id, true) { it.copy(speed = spd) } },
                             label = { Text("${spd}x") }
                         )
                     }
@@ -306,7 +330,7 @@ fun ClipsToolPanel(
                 items(NewsTransition.entries) { trans ->
                     FilterChip(
                         selected = selectedClip.transitionOut == trans,
-                        onClick = { onUpdateClip(selectedClip.id) { it.copy(transitionOut = trans) } },
+                        onClick = { onUpdateClip(selectedClip.id, true) { it.copy(transitionOut = trans) } },
                         label = { Text(trans.label) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = NewsCrimson,
@@ -1213,9 +1237,9 @@ fun LogoGifToolPanel(
 
         Text("Logo Size: ${(logo.sizePercent * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         Slider(
-            value = logo.sizePercent,
+            value = logo.sizePercent.coerceIn(0.07f, 0.48f),
             onValueChange = onSetSize,
-            valueRange = 0.07f..0.26f
+            valueRange = 0.07f..0.48f
         )
 
         Text("Opacity: ${(logo.opacity * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)

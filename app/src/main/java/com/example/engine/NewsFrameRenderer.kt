@@ -84,8 +84,9 @@ class NewsFrameRenderer(
 
     private var cachedSubKey: String = ""
     private var cachedSubLines: List<List<Pair<String, Int>>> = emptyList()
+    private var cachedSubJoinedLines: List<String> = emptyList()
 
-    private val filterCache = HashMap<String, ColorMatrixColorFilter?>(12)
+    private val filterCache = HashMap<Long, ColorMatrixColorFilter?>(12)
 
     companion object {
         private val WHITESPACE_REGEX = Regex("""\s+""")
@@ -100,7 +101,11 @@ class NewsFrameRenderer(
         val hasCustomTone = abs(clip.brightness) > 0.01f || abs(clip.contrast - 1f) > 0.01f
         if (clip.filter == NewsFilter.NONE && !hasCustomTone) return null
 
-        val key = "${clip.filter.ordinal}_${(clip.brightness * 100).toInt()}_${(clip.contrast * 100).toInt()}"
+        val bInt = (clip.brightness * 100f).toInt()
+        val cInt = (clip.contrast * 100f).toInt()
+        val key = (clip.filter.ordinal.toLong() shl 32) xor
+            ((bInt.toLong() and 0xFFFFL) shl 16) xor
+            (cInt.toLong() and 0xFFFFL)
         filterCache[key]?.let { return it }
 
         val cm = ColorMatrix()
@@ -140,7 +145,10 @@ class NewsFrameRenderer(
             ))
             cm.postConcat(tone)
         }
-        return ColorMatrixColorFilter(cm).also { filterCache[key] = it }
+        return ColorMatrixColorFilter(cm).also {
+            if (filterCache.size >= 32) filterCache.clear()
+            filterCache[key] = it
+        }
     }
 
     fun renderFrame(
@@ -149,14 +157,17 @@ class NewsFrameRenderer(
         height: Int,
         project: NewsProject,
         positionMs: Long,
-        targetBitmapDim: Int = 720
+        targetBitmapDim: Int = 720,
+        allowSyncBitmapDecode: Boolean = true
     ) {
         canvas.drawColor(Color.rgb(9, 12, 18))
 
         val clips = project.clips
         if (clips.isEmpty()) {
             drawEmptyStage(canvas, width, height, project)
-            drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim, -1, 0f)
+            drawBroadcastChrome(
+                canvas, width, height, project, positionMs, targetBitmapDim, -1, 0f, allowSyncBitmapDecode
+            )
             return
         }
 
@@ -193,7 +204,8 @@ class NewsFrameRenderer(
                 progress = currentProgress,
                 localMs = clipLocalMs,
                 targetDim = targetBitmapDim,
-                alpha = 255
+                alpha = 255,
+                allowSyncBitmapDecode = allowSyncBitmapDecode
             )
         } else {
             val t = ((clipLocalMs - (clipEffectiveDurMs - transDur)).toFloat() / transDur.toFloat()).coerceIn(0f, 1f)
@@ -209,12 +221,16 @@ class NewsFrameRenderer(
                 transition = transition,
                 t = t,
                 primaryColor = project.primaryColorHex.toInt(),
-                targetDim = targetBitmapDim
+                targetDim = targetBitmapDim,
+                allowSyncBitmapDecode = allowSyncBitmapDecode
             )
         }
 
         drawBroadcastVignette(canvas, width, height)
-        drawBroadcastChrome(canvas, width, height, project, positionMs, targetBitmapDim, activeIdx, currentProgress)
+        drawBroadcastChrome(
+            canvas, width, height, project, positionMs, targetBitmapDim,
+            activeIdx, currentProgress, allowSyncBitmapDecode
+        )
     }
 
     private fun effectiveDurationMs(clip: MediaClip): Long =
@@ -267,22 +283,23 @@ class NewsFrameRenderer(
         transition: NewsTransition,
         t: Float,
         primaryColor: Int,
-        targetDim: Int
+        targetDim: Int,
+        allowSyncBitmapDecode: Boolean
     ) {
         val eased = easeInOut(t)
         when (transition) {
             NewsTransition.CROSSFADE -> {
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
-                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, (eased * 255).toInt())
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, (eased * 255).toInt(), allowSyncBitmapDecode)
             }
             NewsTransition.FLASH_WHITE -> {
                 if (t < 0.5f) {
-                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                     val flashAlpha = ((t / 0.5f) * 235).toInt()
                     solidPaint.color = Color.argb(flashAlpha, 255, 255, 255)
                     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), solidPaint)
                 } else {
-                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                     val flashAlpha = (((1f - t) / 0.5f) * 235).toInt()
                     solidPaint.color = Color.argb(flashAlpha, 255, 255, 255)
                     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), solidPaint)
@@ -291,31 +308,31 @@ class NewsFrameRenderer(
             NewsTransition.SLIDE_LEFT -> {
                 canvas.save()
                 canvas.translate(-width * eased, 0f)
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
 
                 canvas.save()
                 canvas.translate(width * (1f - eased), 0f)
-                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
             }
             NewsTransition.SLIDE_RIGHT -> {
                 canvas.save()
                 canvas.translate(width * eased, 0f)
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
 
                 canvas.save()
                 canvas.translate(-width * (1f - eased), 0f)
-                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
             }
             NewsTransition.WIPE_BAR -> {
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                 val wipeX = width * eased
                 canvas.save()
                 canvas.clipRect(0f, 0f, wipeX, height.toFloat())
-                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
                 solidPaint.color = primaryColor
                 val barW = width * 0.025f
@@ -326,33 +343,33 @@ class NewsFrameRenderer(
                     val zoom = 1f + (t / 0.5f) * 0.25f
                     canvas.save()
                     canvas.scale(zoom, zoom, width / 2f, height / 2f)
-                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                     canvas.restore()
                 } else {
                     val zoom = 1.2f - ((t - 0.5f) / 0.5f) * 0.2f
                     canvas.save()
                     canvas.scale(zoom, zoom, width / 2f, height / 2f)
-                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                     canvas.restore()
                 }
             }
             NewsTransition.SHUTTER_BLIND -> {
-                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                 val split = (height / 2f) * eased
                 canvas.save()
                 canvas.clipRect(0f, 0f, width.toFloat(), (height / 2f) - split)
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
                 canvas.save()
                 canvas.clipRect(0f, (height / 2f) + split, width.toFloat(), height.toFloat())
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
             }
             NewsTransition.GLITCH_SCAN -> {
                 val baseClip = if (t < 0.5f) outgoing else incoming
                 val baseProg = if (t < 0.5f) outProgress else 0f
                 val baseMs = if (t < 0.5f) outLocalMs else 0L
-                drawClipFrame(canvas, width, height, baseClip, baseProg, baseMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, baseClip, baseProg, baseMs, targetDim, 255, allowSyncBitmapDecode)
                 for (b in 0 until 5) {
                     val y = height * ((b * 0.19f + t * 0.7f) % 1f)
                     solidPaint.color = if (b % 2 == 0) Color.argb(130, 6, 182, 212) else Color.argb(130, 225, 29, 72)
@@ -362,14 +379,14 @@ class NewsFrameRenderer(
             NewsTransition.DIP_BLACK -> {
                 if (t < 0.5f) {
                     val alpha = ((1f - (t / 0.5f)) * 255).toInt()
-                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, alpha)
+                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, alpha, allowSyncBitmapDecode)
                 } else {
                     val alpha = (((t - 0.5f) / 0.5f) * 255).toInt()
-                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, alpha)
+                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, alpha, allowSyncBitmapDecode)
                 }
             }
             NewsTransition.IRIS_CIRCLE -> {
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
                 val cx = width * 0.50f
                 val cy = height * 0.55f
                 val maxR = kotlin.math.hypot(width.toFloat(), height.toFloat()) * 0.78f
@@ -378,14 +395,14 @@ class NewsFrameRenderer(
                 clipPath.reset()
                 clipPath.addCircle(cx, cy, r, Path.Direction.CW)
                 canvas.clipPath(clipPath)
-                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
                 canvas.restore()
                 strokePaint.color = Color.argb(((1f - eased) * 180f).toInt().coerceIn(0, 180), 232, 165, 72)
                 strokePaint.strokeWidth = (minOf(width, height) * 0.008f).coerceAtLeast(2.5f)
                 canvas.drawCircle(cx, cy, r, strokePaint)
             }
             NewsTransition.HARD_CUT -> {
-                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255)
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
             }
         }
     }
@@ -398,7 +415,8 @@ class NewsFrameRenderer(
         progress: Float,
         localMs: Long,
         targetDim: Int,
-        alpha: Int
+        alpha: Int,
+        allowSyncBitmapDecode: Boolean = true
     ) {
         if (clip.type == ClipType.ANIMATED_SCENE) {
             val isStoryDiorama = clip.sceneThemeId.startsWith("BG_STORY_")
@@ -453,15 +471,32 @@ class NewsFrameRenderer(
         }
 
         val sampleTime = if (clip.type == ClipType.VIDEO) {
-            clip.trimStartMs + (localMs * clip.speed).toLong()
+            val maxTrimEnd = clip.trimEndMs.coerceAtLeast(clip.trimStartMs + 100L)
+            (clip.trimStartMs + (localMs * clip.speed).toLong()).coerceIn(clip.trimStartMs, maxTrimEnd)
         } else {
             0L
         }
-        val bmp = bitmapLoader.loadBitmap(clip.uri, targetDim, sampleTime) ?: return
+        val bmp = bitmapLoader.loadBitmap(
+            uriStr = clip.uri,
+            targetMaxDim = targetDim,
+            videoTimeMs = sampleTime,
+            allowSyncDecode = allowSyncBitmapDecode
+        ) ?: return
 
-        val scaleX = width.toFloat() / bmp.width.toFloat()
-        val scaleY = height.toFloat() / bmp.height.toFloat()
-        val bmpRatio = bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+        val cL = clip.cropLeft.coerceIn(0f, 0.85f)
+        val cT = clip.cropTop.coerceIn(0f, 0.85f)
+        val cR = clip.cropRight.coerceIn(cL + 0.1f, 1f)
+        val cB = clip.cropBottom.coerceIn(cT + 0.1f, 1f)
+        val isCropped = cL > 0.005f || cT > 0.005f || cR < 0.995f || cB < 0.995f
+
+        val srcL = bmp.width * cL
+        val srcT = bmp.height * cT
+        val srcW = (bmp.width * (cR - cL)).coerceAtLeast(8f)
+        val srcH = (bmp.height * (cB - cT)).coerceAtLeast(8f)
+
+        val scaleX = width.toFloat() / srcW
+        val scaleY = height.toFloat() / srcH
+        val bmpRatio = srcW / srcH
         val canvasRatio = width.toFloat() / height.coerceAtLeast(1)
 
         // Smart Auto-Fit: if orientation/aspect ratio differs (e.g. wide photo in 9:16), never crop people/scene!
@@ -470,9 +505,15 @@ class NewsFrameRenderer(
 
         val baseScale = if (useBlurBackdrop) {
             val blurBmp = bitmapLoader.loadBlurredBackdrop(clip.uri, bmp)
+            srcRect.set(
+                (blurBmp.width * cL).toInt().coerceIn(0, blurBmp.width - 1),
+                (blurBmp.height * cT).toInt().coerceIn(0, blurBmp.height - 1),
+                (blurBmp.width * cR).toInt().coerceIn(1, blurBmp.width),
+                (blurBmp.height * cB).toInt().coerceIn(1, blurBmp.height)
+            )
             rectF.set(0f, 0f, width.toFloat(), height.toFloat())
             backdropPaint.alpha = alpha
-            canvas.drawBitmap(blurBmp, null, rectF, backdropPaint)
+            canvas.drawBitmap(blurBmp, srcRect, rectF, backdropPaint)
             solidPaint.color = Color.argb((alpha * 0.45f).toInt(), 6, 9, 14)
             canvas.drawRect(rectF, solidPaint)
             minOf(scaleX, scaleY)
@@ -529,7 +570,7 @@ class NewsFrameRenderer(
 
         val finalScale = baseScale * motionScale
         matrix.reset()
-        matrix.postTranslate(-bmp.width / 2f, -bmp.height / 2f)
+        matrix.postTranslate(-(srcL + srcW / 2f), -(srcT + srcH / 2f))
         matrix.postScale(finalScale, finalScale)
         if (rotationDeg != 0f) {
             matrix.postRotate(rotationDeg)
@@ -542,8 +583,8 @@ class NewsFrameRenderer(
         bitmapPaint.colorFilter = getColorFilter(clip)
 
         if (useBlurBackdrop) {
-            val dispW = bmp.width * baseScale
-            val dispH = bmp.height * baseScale
+            val dispW = srcW * baseScale
+            val dispH = srcH * baseScale
             rectF.set(
                 (width / 2f) - dispW / 2f,
                 verticalBias - dispH / 2f,
@@ -554,6 +595,19 @@ class NewsFrameRenderer(
             solidPaint.color = Color.argb((alpha * 0.35f).toInt(), 255, 255, 255)
             canvas.drawRect(rectF.left - 1.5f, rectF.top - 1.5f, rectF.right + 1.5f, rectF.bottom + 1.5f, solidPaint)
 
+            canvas.save()
+            canvas.clipRect(rectF)
+            canvas.drawBitmap(bmp, matrix, bitmapPaint)
+            canvas.restore()
+        } else if (isCropped) {
+            val dispW = srcW * finalScale
+            val dispH = srcH * finalScale
+            rectF.set(
+                (width / 2f + panX) - dispW / 2f,
+                (verticalBias + panY) - dispH / 2f,
+                (width / 2f + panX) + dispW / 2f,
+                (verticalBias + panY) + dispH / 2f
+            )
             canvas.save()
             canvas.clipRect(rectF)
             canvas.drawBitmap(bmp, matrix, bitmapPaint)
@@ -595,21 +649,27 @@ class NewsFrameRenderer(
         positionMs: Long,
         targetBitmapDim: Int,
         activeClipIndex: Int = -1,
-        clipProgress: Float = 0f
+        clipProgress: Float = 0f,
+        allowSyncBitmapDecode: Boolean = true
     ) {
         val primary = project.primaryColorHex.toInt()
         val accent = project.accentColorHex.toInt()
         val minDim = minOf(w, h).toFloat()
+        val hasTopLeftLiveBadge = project.showLiveBadge && project.liveBadgeLabel.isNotBlank()
 
         project.animatedStickers.forEach { st ->
             if (positionMs in st.startMs..st.endMs) {
-                drawAnimatedStickerOverlay(canvas, w, h, st, positionMs, primary, accent)
+                drawAnimatedStickerOverlay(
+                    canvas, w, h, st, positionMs, primary, accent, allowSyncBitmapDecode
+                )
             }
         }
 
         project.textOverlays.forEach { item ->
             if (positionMs in item.startMs..item.endMs) {
-                drawCustomOverlay(canvas, w, h, item, positionMs, primary, accent)
+                drawCustomOverlay(
+                    canvas, w, h, item, positionMs, primary, accent, hasTopLeftLiveBadge
+                )
             }
         }
 
@@ -617,7 +677,7 @@ class NewsFrameRenderer(
             drawActiveSubtitle(canvas, w, h, project.subtitles, positionMs)
         }
 
-        if (project.showLiveBadge && project.liveBadgeLabel.isNotBlank()) {
+        if (hasTopLeftLiveBadge) {
             val padX = w * 0.032f
             val padY = h * 0.042f
             val label = project.liveBadgeLabel.uppercase()
@@ -648,7 +708,7 @@ class NewsFrameRenderer(
         }
 
         if (project.logo.enabled) {
-            drawChannelLogo(canvas, w, h, project, positionMs, targetBitmapDim)
+            drawChannelLogo(canvas, w, h, project, positionMs, targetBitmapDim, allowSyncBitmapDecode)
         }
 
         val tickerH = if (project.showTicker && project.tickerText.isNotBlank()) minDim * 0.078f else 0f
@@ -723,11 +783,12 @@ class NewsFrameRenderer(
         h: Int,
         project: NewsProject,
         positionMs: Long,
-        targetBitmapDim: Int
+        targetBitmapDim: Int,
+        allowSyncBitmapDecode: Boolean = true
     ) {
         val logoCfg = project.logo
         val minDim = minOf(w, h).toFloat()
-        val logoSize = minDim * logoCfg.sizePercent.coerceIn(0.07f, 0.28f)
+        val logoSize = minDim * logoCfg.sizePercent.coerceIn(0.07f, 0.48f)
         val cx = w * logoCfg.position.xNorm
         val cy = h * logoCfg.position.yNorm
         val left = (cx - logoSize / 2f).coerceIn(w * 0.025f, w - logoSize - w * 0.025f)
@@ -749,7 +810,8 @@ class NewsFrameRenderer(
         } else {
             val bmp: Bitmap? = bitmapLoader.loadDefaultLogoBitmap(
                 customUri = logoCfg.customUri,
-                targetSize = (targetBitmapDim / 3).coerceAtLeast(160)
+                targetSize = (targetBitmapDim / 2).coerceAtLeast(220),
+                allowSyncDecode = allowSyncBitmapDecode
             )
             if (bmp != null) {
                 rectF.set(left, top, left + logoSize, top + logoSize)
@@ -974,7 +1036,8 @@ class NewsFrameRenderer(
         st: AnimatedStickerItem,
         positionMs: Long,
         primaryColor: Int,
-        accentColor: Int
+        accentColor: Int,
+        allowSyncBitmapDecode: Boolean = true
     ) {
         val customGif = if (!st.customGifUri.isNullOrBlank()) {
             bitmapLoader.loadLogoMovieIfGif(st.customGifUri)
@@ -982,7 +1045,11 @@ class NewsFrameRenderer(
             null
         }
         val customBitmap = if (customGif == null && !st.customImageUri.isNullOrBlank()) {
-            bitmapLoader.loadBitmap(st.customImageUri, targetMaxDim = 512)
+            bitmapLoader.loadBitmap(
+                uriStr = st.customImageUri,
+                targetMaxDim = 512,
+                allowSyncDecode = allowSyncBitmapDecode
+            )
         } else {
             null
         }
@@ -1016,7 +1083,7 @@ class NewsFrameRenderer(
                         bitmap = customBitmap,
                         centerX = cx,
                         centerY = cy,
-                        sizePx = visualSize * if (st.customImageIsPortrait) 1.12f else 1.04f,
+                        sizePx = visualSize * if (st.customImageIsPortrait) 1.12f else 1.16f,
                         timeMs = localMs,
                         motion = st.motion,
                         alpha = alpha,
@@ -1035,7 +1102,7 @@ class NewsFrameRenderer(
                         motion = st.motion,
                         alpha = alpha,
                         applyMotion = true,
-                        labelText = st.label,
+                        labelText = if (st.showLabelOnVideo) st.label else "",
                         typeface = resolveTypeface(st.label, headlineTypeface),
                         catalogId = st.catalogId
                     )
@@ -1045,7 +1112,7 @@ class NewsFrameRenderer(
         }
 
         val minDim = minOf(w, h).toFloat()
-        val stickerSize = (minDim * 0.28f * st.scale.coerceIn(0.4f, 2.2f)).coerceIn(36f, minDim * 0.65f)
+        val stickerSize = (minDim * 0.28f * st.scale.coerceIn(0.4f, 2.85f)).coerceIn(36f, minDim * 0.80f)
         val cx = w * st.xNorm.coerceIn(0.10f, 0.90f)
         val cy = h * st.yNorm.coerceIn(0.12f, 0.80f)
         val localTimeMs = (positionMs - st.startMs).coerceAtLeast(0L)
@@ -1072,7 +1139,7 @@ class NewsFrameRenderer(
                 alpha = 255,
                 isPortrait = st.customImageIsPortrait,
                 accentColor = accentColor,
-                drawStandaloneBacking = true
+                drawStandaloneBacking = st.showLabelOnVideo
             )
         } else {
             AnimatedStickerCanvasRenderer.drawSticker(
@@ -1085,14 +1152,14 @@ class NewsFrameRenderer(
                 motion = st.motion,
                 alpha = 255,
                 applyMotion = true,
-                labelText = st.label,
+                labelText = if (st.showLabelOnVideo) st.label else "",
                 typeface = resolveTypeface(st.label, headlineTypeface),
                 catalogId = st.catalogId
             )
         }
 
-        // Documentary Callout Context Pill Badge above animated visual
-        if (st.calloutBadge.isNotBlank()) {
+        // Documentary Callout Context Pill Badge above animated visual (hidden cleanly when showLabelOnVideo = false)
+        if (st.showLabelOnVideo && st.calloutBadge.isNotBlank()) {
             val badgeText = st.calloutBadge
             textPaint.typeface = resolveTypeface(badgeText, headlineTypeface)
             textPaint.textSize = (minDim * 0.032f).coerceIn(11f, 36f)
@@ -1149,7 +1216,8 @@ class NewsFrameRenderer(
         item: com.example.model.TextOverlayItem,
         positionMs: Long,
         primary: Int,
-        accent: Int
+        accent: Int,
+        avoidTopLeftBadge: Boolean = false
     ) {
         val minDim = minOf(w, h).toFloat()
         val elapsedMs = (positionMs - item.startMs).coerceAtLeast(0L).toFloat()
@@ -1212,7 +1280,12 @@ class NewsFrameRenderer(
             } else {
                 (w * item.xNorm - boxW / 2f).coerceIn(w * 0.04f, w - boxW - w * 0.04f)
             }
-            val top = (h * item.yNorm - boxH / 2f + slideY).coerceIn(h * 0.04f, h - boxH - h * 0.05f)
+            val minSafeTop = if (avoidTopLeftBadge && item.xNorm < 0.45f) {
+                maxOf(h * 0.132f, h * 0.048f + minDim * 0.088f)
+            } else {
+                h * 0.04f
+            }
+            val top = (h * item.yNorm - boxH / 2f + slideY).coerceIn(minSafeTop, (h - boxH - h * 0.05f).coerceAtLeast(minSafeTop))
             rectF.set(left, top, left + boxW, top + boxH)
 
             val (bgColor, stripeColor, mainColor) = when (item.style) {
@@ -1345,7 +1418,7 @@ class NewsFrameRenderer(
         }
         val resolvedFace = resolveTypeface(cue.text, baseTypeface)
         val minDim = minOf(w, h).toFloat()
-        val baseTextSize = (minDim * 0.048f * sub.fontSizeScale.coerceIn(0.65f, 1.65f)).coerceIn(13f, 76f)
+        val baseTextSize = (minDim * 0.048f * sub.fontSizeScale.coerceIn(0.45f, 2.40f)).coerceIn(11f, 112f)
 
         // Animation state
         var animAlpha = 1f
@@ -1398,7 +1471,9 @@ class NewsFrameRenderer(
         }
         if ((sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
                 sub.preset == SubtitlePresetStyle.KINETIC_NEON ||
-                sub.preset == SubtitlePresetStyle.ROAST_CRIMSON) &&
+                sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ||
+                sub.preset == SubtitlePresetStyle.DEFENSE_TACTICAL_BAR ||
+                sub.preset == SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT) &&
             sub.animation != SubtitleAnimation.TYPEWRITER
         ) {
             activeWordIdx = (progress * rawWords.size).toInt().coerceIn(0, rawWords.size - 1)
@@ -1415,25 +1490,29 @@ class NewsFrameRenderer(
         textPaint.textSize = baseTextSize
         textPaint.textAlign = Paint.Align.CENTER
 
-        val maxLineW = w * 0.84f
+        val maxLineW = w * 0.90f
         val subCacheKey = "${cue.text}|${shownWords.size}|${sub.lineMode.ordinal}|${sub.font.ordinal}|${(sub.fontSizeScale * 100).toInt()}|${maxLineW.toInt()}"
-        val lines: List<List<Pair<String, Int>>> = if (cachedSubKey == subCacheKey && cachedSubLines.isNotEmpty()) {
-            cachedSubLines
+        val lines: List<List<Pair<String, Int>>>
+        val joinedLines: List<String>
+        if (cachedSubKey == subCacheKey && cachedSubLines.isNotEmpty()) {
+            lines = cachedSubLines
+            joinedLines = cachedSubJoinedLines
         } else {
-            buildSubtitleLines(
+            lines = buildSubtitleLines(
                 originalText = cue.text,
                 shownWords = shownWords,
                 lineMode = sub.lineMode,
                 maxLineWidthPx = maxLineW
-            ).also {
-                cachedSubKey = subCacheKey
-                cachedSubLines = it
-            }
+            )
+            joinedLines = lines.map { lp -> lp.joinToString(" ") { it.first } }
+            cachedSubKey = subCacheKey
+            cachedSubLines = lines
+            cachedSubJoinedLines = joinedLines
         }
         if (lines.isEmpty()) return
 
         val centerX = w / 2f
-        val anchorY = h * sub.yNorm.coerceIn(0.14f, 0.86f) + animOffsetY
+        val anchorY = h * sub.yNorm.coerceIn(0.08f, 0.92f) + animOffsetY
         val lineSpacing = baseTextSize * 1.26f
         val totalBlockH = lines.size * lineSpacing
 
@@ -1445,11 +1524,7 @@ class NewsFrameRenderer(
         val highlightColor = applyAlpha(sub.highlightColorArgb.toInt(), alphaInt)
         val strokeColor = applyAlpha(sub.strokeColorArgb.toInt(), alphaInt)
 
-        // Block-level container presets (Chat Bubbles, Ghosted, Quiet Headline)
-        val maxRenderedLineW = lines.maxOf { lineWords ->
-            val str = lineWords.joinToString(" ") { it.first }
-            textPaint.measureText(str)
-        }
+        val maxRenderedLineW = joinedLines.maxOfOrNull { textPaint.measureText(it) } ?: 0f
 
         if (sub.preset == SubtitlePresetStyle.CHAT_BUBBLES ||
             sub.preset == SubtitlePresetStyle.GHOSTED ||
@@ -1460,18 +1535,23 @@ class NewsFrameRenderer(
             sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL ||
             sub.preset == SubtitlePresetStyle.FACT_MINT_PILL ||
             sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL ||
-            sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL
+            sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL ||
+            sub.preset == SubtitlePresetStyle.DEFENSE_TACTICAL_BAR ||
+            sub.preset == SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT ||
+            sub.preset == SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX
         ) {
             val isFactPill = sub.preset == SubtitlePresetStyle.FACT_MINT_PILL || sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL
             val isPolPill = sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL
+            val isDefOrGlass = sub.preset == SubtitlePresetStyle.DEFENSE_TACTICAL_BAR || sub.preset == SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT
+            val isEli5 = sub.preset == SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX
             val padH = when {
                 sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isPolPill -> baseTextSize * 0.98f
-                isFactPill -> baseTextSize * 0.78f
+                isFactPill || isDefOrGlass || isEli5 -> baseTextSize * 0.80f
                 else -> baseTextSize * 0.65f
             }
             val padV = when {
                 sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isPolPill -> baseTextSize * 0.46f
-                isFactPill -> baseTextSize * 0.40f
+                isFactPill || isDefOrGlass || isEli5 -> baseTextSize * 0.39f
                 else -> baseTextSize * 0.34f
             }
             val topB = anchorY - totalBlockH / 2f - padV
@@ -1480,11 +1560,13 @@ class NewsFrameRenderer(
                 SubtitlePresetStyle.CHAT_BUBBLES, SubtitlePresetStyle.POLITICS_WHITE_PILL -> (botB - topB) * 0.50f
                 SubtitlePresetStyle.CREAM_STORY_PILL -> baseTextSize * 0.68f
                 SubtitlePresetStyle.FACT_MINT_PILL, SubtitlePresetStyle.FACT_AMBER_PILL -> baseTextSize * 0.46f
+                SubtitlePresetStyle.DEFENSE_TACTICAL_BAR, SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT,
+                SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX -> baseTextSize * 0.36f
                 SubtitlePresetStyle.GHOSTED, SubtitlePresetStyle.DOC_WORD_BOX,
                 SubtitlePresetStyle.KINETIC_NEON, SubtitlePresetStyle.ROAST_CRIMSON -> baseTextSize * 0.38f
                 else -> baseTextSize * 0.16f
             }
-            if (sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isFactPill || isPolPill) {
+            if (sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || isFactPill || isPolPill || isDefOrGlass || isEli5) {
                 rectF.set(centerX - maxRenderedLineW / 2f - padH, topB + 6f, centerX + maxRenderedLineW / 2f + padH, botB + 9f)
                 solidPaint.color = if (isPolPill) {
                     Color.argb((alphaInt * 0.14f).toInt(), 15, 23, 42)
@@ -1506,7 +1588,9 @@ class NewsFrameRenderer(
                 SubtitlePresetStyle.FACT_MINT_PILL -> Color.argb((alphaInt * 0.90f).toInt(), 15, 20, 28)
                 SubtitlePresetStyle.FACT_AMBER_PILL -> Color.argb((alphaInt * 0.90f).toInt(), 20, 23, 17)
                 SubtitlePresetStyle.POLITICS_WHITE_PILL -> Color.argb((alphaInt * 0.98f).toInt(), 255, 255, 255)
-                else -> highlightColor
+                SubtitlePresetStyle.DEFENSE_TACTICAL_BAR -> Color.argb((alphaInt * 0.92f).toInt(), 8, 18, 32)
+                SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT -> Color.argb((alphaInt * 0.84f).toInt(), 12, 20, 34)
+                SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX -> Color.argb((alphaInt * 0.92f).toInt(), 20, 30, 28)
             }
             canvas.drawRoundRect(rectF, radius, radius, solidPaint)
             if (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX ||
@@ -1514,7 +1598,9 @@ class NewsFrameRenderer(
                 sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ||
                 sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL ||
                 isFactPill ||
-                isPolPill
+                isPolPill ||
+                isDefOrGlass ||
+                isEli5
             ) {
                 strokePaint.color = when (sub.preset) {
                     SubtitlePresetStyle.ROAST_CRIMSON -> Color.argb((alphaInt * 0.65f).toInt(), 244, 63, 94)
@@ -1523,6 +1609,9 @@ class NewsFrameRenderer(
                     SubtitlePresetStyle.FACT_MINT_PILL -> Color.argb((alphaInt * 0.28f).toInt(), 46, 242, 167)
                     SubtitlePresetStyle.FACT_AMBER_PILL -> Color.argb((alphaInt * 0.30f).toInt(), 251, 191, 36)
                     SubtitlePresetStyle.POLITICS_WHITE_PILL -> Color.argb((alphaInt * 0.75f).toInt(), 203, 213, 225)
+                    SubtitlePresetStyle.DEFENSE_TACTICAL_BAR -> Color.argb((alphaInt * 0.72f).toInt(), 239, 68, 68)
+                    SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT -> Color.argb((alphaInt * 0.55f).toInt(), 56, 189, 248)
+                    SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX -> Color.argb((alphaInt * 0.65f).toInt(), 51, 71, 65)
                     else -> Color.argb((alphaInt * 0.48f).toInt(), 56, 189, 248)
                 }
                 strokePaint.strokeWidth = (baseTextSize * 0.048f).coerceAtLeast(1.3f)
@@ -1539,7 +1628,7 @@ class NewsFrameRenderer(
                 1.0f
             }
             textPaint.textSize = baseTextSize * scaleFactor
-            val lineText = wordPairs.joinToString(" ") { it.first }
+            val lineText = joinedLines[lineIdx]
             val lineW = textPaint.measureText(lineText)
             val baselineY = startTopY + lineIdx * lineSpacing
 
@@ -1566,7 +1655,10 @@ class NewsFrameRenderer(
                     sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL ||
                     sub.preset == SubtitlePresetStyle.FACT_MINT_PILL ||
                     sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL ||
-                    sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL) && activeWordIdx >= 0
+                    sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL ||
+                    sub.preset == SubtitlePresetStyle.DEFENSE_TACTICAL_BAR ||
+                    sub.preset == SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT ||
+                    sub.preset == SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX) && activeWordIdx >= 0
             ) {
                 // Draw word by word so active spoken word pops with highlight
                 val spaceW = textPaint.measureText(" ")
@@ -1588,8 +1680,11 @@ class NewsFrameRenderer(
                     val wordTextColor = when {
                         isHot && (sub.preset == SubtitlePresetStyle.CREAM_STORY_PILL || sub.preset == SubtitlePresetStyle.POLITICS_WHITE_PILL) ->
                             highlightColor
-                        isHot && (sub.preset == SubtitlePresetStyle.FACT_MINT_PILL || sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL) ->
-                            Color.argb(alphaInt, 8, 14, 12)
+                        isHot && (sub.preset == SubtitlePresetStyle.FACT_MINT_PILL ||
+                            sub.preset == SubtitlePresetStyle.FACT_AMBER_PILL ||
+                            sub.preset == SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT ||
+                            sub.preset == SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX) ->
+                            Color.argb(alphaInt, 13, 17, 16)
                         isHot && (sub.preset == SubtitlePresetStyle.DOC_WORD_BOX || sub.preset == SubtitlePresetStyle.KINETIC_NEON) ->
                             Color.argb(alphaInt, 10, 13, 20)
                         isHot && sub.preset == SubtitlePresetStyle.ROAST_CRIMSON ->
@@ -1682,7 +1777,10 @@ class NewsFrameRenderer(
             SubtitlePresetStyle.CREAM_STORY_PILL,
             SubtitlePresetStyle.FACT_MINT_PILL,
             SubtitlePresetStyle.FACT_AMBER_PILL,
-            SubtitlePresetStyle.POLITICS_WHITE_PILL -> {
+            SubtitlePresetStyle.POLITICS_WHITE_PILL,
+            SubtitlePresetStyle.DEFENSE_TACTICAL_BAR,
+            SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT,
+            SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX -> {
                 // Crisp high-contrast ink directly on pill background with zero muddy shadow
                 textPaint.style = Paint.Style.FILL
                 textPaint.color = textColor

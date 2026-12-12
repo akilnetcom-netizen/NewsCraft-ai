@@ -315,7 +315,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
         dao.deleteById(id)
     }
 
-    private fun encodeProject(p: NewsProject): String {
+    internal fun encodeProject(p: NewsProject): String {
         val root = JSONObject().apply {
             put("id", p.id)
             put("title", p.title)
@@ -348,6 +348,10 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("sourceDurationMs", c.sourceDurationMs)
                         put("trimStartMs", c.trimStartMs)
                         put("trimEndMs", c.trimEndMs)
+                        put("cropLeft", c.cropLeft.toDouble())
+                        put("cropTop", c.cropTop.toDouble())
+                        put("cropRight", c.cropRight.toDouble())
+                        put("cropBottom", c.cropBottom.toDouble())
                         put("fitMode", c.fitMode.name)
                         put("motionPreset", c.motionPreset.name)
                         put("transitionOut", c.transitionOut.name)
@@ -374,6 +378,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("calloutBadge", st.calloutBadge)
                         put("cardSubtext", st.cardSubtext)
                         put("motionCardStyle", st.motionCardStyle.name)
+                        put("showLabelOnVideo", st.showLabelOnVideo)
                         put("isNegated", st.isNegated)
                         put("sfxKind", st.sfxKind.name)
                         put("startMs", st.startMs)
@@ -455,7 +460,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
         return root.toString()
     }
 
-    private fun decodeProject(jsonStr: String): NewsProject {
+    internal fun decodeProject(jsonStr: String): NewsProject {
         val root = JSONObject(jsonStr)
         val clipsArr = root.optJSONArray("clips") ?: JSONArray()
         val clips = buildList {
@@ -471,6 +476,10 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         sourceDurationMs = o.optLong("sourceDurationMs", 4000L),
                         trimStartMs = o.optLong("trimStartMs", 0L),
                         trimEndMs = o.optLong("trimEndMs", 4000L),
+                        cropLeft = o.optDouble("cropLeft", 0.0).toFloat().coerceIn(0f, 0.9f),
+                        cropTop = o.optDouble("cropTop", 0.0).toFloat().coerceIn(0f, 0.9f),
+                        cropRight = o.optDouble("cropRight", 1.0).toFloat().coerceIn(0.1f, 1f),
+                        cropBottom = o.optDouble("cropBottom", 1.0).toFloat().coerceIn(0.1f, 1f),
                         fitMode = enumOrDefault(o.optString("fitMode"), FitMode.AUTO_FIT),
                         motionPreset = enumOrDefault(o.optString("motionPreset"), PhotoMotionPreset.ZOOM_IN),
                         transitionOut = enumOrDefault(o.optString("transitionOut"), NewsTransition.FLASH_WHITE),
@@ -502,6 +511,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         calloutBadge = o.optString("calloutBadge", ""),
                         cardSubtext = o.optString("cardSubtext", ""),
                         motionCardStyle = enumOrDefault(o.optString("motionCardStyle"), MotionCardStyle.NONE),
+                        showLabelOnVideo = o.optBoolean("showLabelOnVideo", true),
                         isNegated = o.optBoolean("isNegated", false),
                         sfxKind = enumOrDefault(o.optString("sfxKind"), AutoSfxKind.AUTO),
                         startMs = o.optLong("startMs", 0L),

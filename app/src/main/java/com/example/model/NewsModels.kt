@@ -114,6 +114,8 @@ enum class AutoContentStyle(val label: String, val bnLabel: String) {
     ISLAMIC_MORAL_STORY("Islamic & Moral 2D", "ইসলামিক ও নৈতিক গল্প"),
     FACT_EXPLAINER_2D("Fact Explainer 2D", "ফ্যাক্ট এক্সপ্লেইনার ২ডি"),
     POLITICAL_EXPLAINER_2D("News Politics 2D", "নিউজ রাজনীতি"),
+    DEFENSE_GEO_2D("Defense & Aviation 2D", "ডিফেন্স ও বিশ্ব ২ডি"),
+    ELI5_EXPLAINER_2D("ELI5 2D", "ELI5 এক্সপ্লেইনার"),
     FUNNY_MEME("Funny / Meme", "ফানি ও মিম"),
     ROASTING_NEWS("Roasting News", "রোস্টিং নিউজ"),
     BREAKING_NEWS("Breaking News", "ব্রেকিং নিউজ")
@@ -148,7 +150,10 @@ enum class SubtitlePresetStyle(
     CREAM_STORY_PILL("Cream Story Pill", true, 0xFF1F1A17L, 0xFF0F7A4DL, 0x00000000L),
     FACT_MINT_PILL("Fact Mint Pill", false, 0xFFE6EEF6L, 0xFF2EF2A7L, 0x00000000L),
     FACT_AMBER_PILL("Fact Amber Pill", false, 0xFFF4EFE4L, 0xFFFBBF24L, 0x00000000L),
-    POLITICS_WHITE_PILL("Politics White Pill", false, 0xFF0F172AL, 0xFF16A34AL, 0x00000000L)
+    POLITICS_WHITE_PILL("Politics White Pill", false, 0xFF0F172AL, 0xFF16A34AL, 0x00000000L),
+    DEFENSE_TACTICAL_BAR("Defense Tactical", true, 0xFFF8FAFCL, 0xFFEF4444L, 0xFF0A0D14L),
+    EDITORIAL_GLASS_SPLIT("Editorial Glass", true, 0xFFFFFFFFL, 0xFF38BDF8L, 0xFF090D16L),
+    ELI5_HIGHLIGHT_BOX("ELI5 Amber Box", false, 0xFFFFFFFFL, 0xFFF59E0BL, 0xFF141E1CL)
 }
 
 enum class SubtitleFontOption(val label: String) {
@@ -215,6 +220,8 @@ enum class StickerCategory(val label: String) {
     MORAL_STORY_2D("Islamic & Moral 2D"),
     FACT_EXPLAINER_2D("Fact Explainer 2D"),
     POLITICAL_EXPLAINER_2D("নিউজ রাজনীতি"),
+    DEFENSE_AVIATION_2D("Defense & Aero 2D"),
+    ELI5_EXPLAINER_2D("ELI5 ২ডি"),
     FORCES_DEFENSE("Army & Navy"),
     DOODLE_VFX("Arrows & VFX"),
     CARTOON_SPOOKY("Comic & Spooky"),
@@ -254,7 +261,9 @@ enum class MotionCardStyle(val label: String) {
     DOC_EDITORIAL_CLEAN("Doc Clean Scene"),
     CREAM_STORY_CARD("Cream Story Card"),
     FACT_HUD_CARD("Fact Explainer HUD"),
-    POLITICAL_EDITORIAL_CARD("Politics Pastel Card")
+    POLITICAL_EDITORIAL_CARD("Politics Pastel Card"),
+    DEFENSE_RADAR_HUD("Defense Radar HUD"),
+    ELI5_CLEAN_VECTOR("ELI5 Flat Vector")
 }
 
 enum class AutoSfxKind(val label: String) {
@@ -468,7 +477,7 @@ enum class AnimatedStickerKind(
     // Geopolitics, Airspace, Radar, Diplomacy & 3D Newsreel Motion Graphics Elements (12 new primitives)
     DRONE_BORDER_FLEET("Airspace Drone Fleet", "আকাশসীমায় ড্রোন বহর", StickerCategory.FORCES_DEFENSE, StickerMotion.FLY_ACROSS, listOf("drone fleet", "airspace drone", "border drone", "uav", "আকাশসীমা", "আকাশসীমায়", "ড্রোন বহর", "চালকবিহীন")),
     BORDER_COUNTRY_MAP("Border Country Map", "দেশের সীমান্ত মানচিত্র", StickerCategory.MILITARY_BORDER, StickerMotion.PULSE, listOf("country map", "bangladesh map", "west border", "borderline", "সীমান্ত এলাকা", "পশ্চিম সীমান্ত", "বাংলাদেশ মানচিত্র", "সীমানা")),
-    DEFENSE_SWEEP_RADAR("Air Defense Radar", "এয়ার ডিফেন্স রাডার", StickerCategory.FORCES_DEFENSE, StickerMotion.PULSE, listOf("air defense", "radar sweep", "radar track", "radar lock", "রাডার", "রাডারে", "বিমান প্রতিরক্ষা", "নজরদারি রাডার")),
+    DEFENSE_SWEEP_RADAR("Air Defense Radar", "এয়ার ডিফেন্স রাডার", StickerCategory.FORCES_DEFENSE, StickerMotion.PULSE, listOf("air defense", "radar sweep", "radar track", "radar lock", "রাডার", "রাডারে", "এয়ার ডিফেন্স রাডার", "বিমান প্রতিরক্ষা", "নজরদারি রাডার")),
     DAWN_TO_NOON_ARC("Dawn to Noon Timeline", "ভোর থেকে দুপুর সময়রেখা", StickerCategory.TIME_EVENT, StickerMotion.FLOAT, listOf("dawn", "noon", "morning to noon", "timeline arc", "সকাল থেকে", "ভোর থেকে", "দুপুর পর্যন্ত", "সূর্যোদয় সময়")),
     THOUGHT_QUESTION_MAN("Analyst Question Thought", "চিন্তা ও প্রশ্নবোধক", StickerCategory.PEOPLE_NEWS, StickerMotion.BOUNCE, listOf("why question", "thought bubble", "wonder", "analyst", "কেন প্রশ্ন", "চিন্তা", "প্রশ্নবোধক", "বিস্ময়")),
     MAGNIFY_INSPECT("Magnifying Lens Inspect", "আতশকাঁচ ও অনুসন্ধান", StickerCategory.DOODLE_VFX, StickerMotion.FLOAT, listOf("magnifying", "inspect", "investigate", "clue", "আতশকাঁচ", "খুঁজছে", "অনুসন্ধান", "যাচাই-বাছাই")),
@@ -597,6 +606,34 @@ enum class AnimatedStickerKind(
     POL_BORDER_GATE_BLOCKED("Blocked Border Gates", "দুই সীমান্ত গেট বন্ধ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.SHAKE, listOf("সীমান্ত গেট বন্ধ", "পালানোর জায়গা নেই", "এই দেশেই থাকবো", "দুই পাশের গেট", "blocked border gate", "closed frontier")),
     POL_ROAD_BARRIER_STEPS("Road Barrier & 2 Steps", "রাস্তা বন্ধ ও ২ করণীয় ধাপ", StickerCategory.POLITICAL_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("দুটো কাজ", "করণীয় ধাপ", "কোন রাস্তা খোলা নেই", "দ্রুত প্রস্তুতি", "road barrier steps", "two action plan")),
 
+    // Defense & Aviation 2D Tactical Primitives (12 reusable vector primitives)
+    DEF_FIGHTER_JET_INTERCEPT("Fighter Jet Intercept", "যুদ্ধবিমান ইন্টারসেপ্ট", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.FLY_ACROSS, listOf("যুদ্ধবিমান", "বিমান বাহিনী", "ইন্টারসেপ্ট", "ফাইটার জেট", "আকাশ প্রতিরক্ষা", "fighter jet", "air force")),
+    DEF_RADAR_UFO_LOCK("Radar Target Lock", "রাডার শনাক্ত ও অজ্ঞাত বস্তু", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.PULSE, listOf("রাডার", "অজ্ঞাত উড়ন্ত বস্তু", "শনাক্ত", "ভূপাতিত", "আকাশসীমা", "radar lock", "ufo detect")),
+    DEF_AIR_DEFENSE_BATTERY("Air Defense Battery", "আকাশ প্রতিরক্ষা ও মিসাইল", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.SHAKE, listOf("ভূপাতিত করেছে", "আকাশসীমায়", "প্রতিরোধমূলক", "এয়ার ডিফেন্স", "air defense", "sam battery")),
+    DEF_NAVAL_FRIGATE_PATROL("Naval Frigate Patrol", "নৌবাহিনী ফ্রিগেট টহল", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.FLOAT, listOf("নৌবাহিনী", "জাহাজ টহল", "বঙ্গোপসাগর", "সমুদ্রসীমা", "নৌঘাঁটি", "naval frigate", "patrol ship")),
+    DEF_CYBER_SHIELD_DOME("National Cyber Shield", "জাতীয় সাইবার ও সার্বভৌমত্ব ঢাল", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.PULSE, listOf("সার্বভৌমত্ব", "অখণ্ডতা", "প্রতিরোধমূলক ব্যবস্থা", "সাইবার প্রতিরক্ষা", "cyber shield", "national defense")),
+    DEF_SATELLITE_TRACK_ORBIT("Recon Satellite Track", "স্যাটেলাইট ও নজরদারি কক্ষপথ", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.SPIN_ORBIT, listOf("স্যাটেলাইট", "নজরদারি", "গোয়েন্দা তথ্য", "উচ্চতায়", "হাজার ফুট", "recon satellite", "orbit track")),
+    DEF_MISSILE_TRAJECTORY_ARC("Missile Intercept Arc", "ক্ষেপণাস্ত্র প্রতিরোধ গতিপথ", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.FLY_ACROSS, listOf("হুমকি প্রতিহত", "মিসাইল আঘাত", "আঘাত হানা", "ক্ষেপণাস্ত্র প্রতিরোধ", "missile arc", "intercept path")),
+    DEF_FLAG_HONOR_SALUTE("Armed Forces Honor", "সশস্ত্র বাহিনী ও স্যালুট", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.POP_SPRING, listOf("সশস্ত্র বাহিনী", "সর্বোচ্চ সতর্কাবস্থায়", "রাষ্ট্রীয় নিরাপত্তা", "বীরত্ব", "armed forces", "honor salute")),
+    DEF_HELI_RESCUE_HOVER("Tactical Heli Hover", "সামরিক হেলিকপ্টার টহল", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.FLOAT, listOf("সামরিক হেলিকপ্টার", "উদ্ধার অভিযান", "বিশেষ টহল", "কমব্যাট হেলি", "tactical heli", "chopper hover")),
+    DEF_BORDER_CHECKPOST_GATE("Border Watchtower", "সীমান্ত পর্যবেক্ষণ টাওয়ার", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.PULSE, listOf("সীমান্ত নজরদারি", "বিজিবি টহল", "চেকপোস্ট", "নিরাপত্তা চৌকি", "border tower", "watchpost")),
+    DEF_TACTICAL_BRIEF_MAP("Tactical Airspace Map", "ট্যাকটিক্যাল আকাশসীমা ম্যাপ", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.POP_SPRING, listOf("এয়ারস্পেস ম্যাপ", "অবস্থান নির্ণয়", "সমন্বয় কেন্দ্র", "প্রতিরক্ষা মানচিত্র", "tactical map", "airspace brief")),
+    DEF_SONAR_PING_WAVE("Sonar & Signal Wave", "সোনার ও সিগন্যাল সতর্কতা", StickerCategory.DEFENSE_AVIATION_2D, StickerMotion.PULSE, listOf("সিগন্যাল", "সতর্কতা সংকেত", "সোনার তরঙ্গ", "জরুরি অ্যালার্ট", "sonar ping", "signal alert")),
+
+    // ELI5 2D Flat-Vector Dark-Emerald Explainer Primitives (12 reusable primitives)
+    ELI5_PODIUM_SPEECH("ELI5 Podium Speech", "পডিয়াম ভাষণ ও বাবল", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.BOUNCE, listOf("পডিয়াম ভাষণ", "বক্তব্য বাবল", "পডিয়ামে বক্তা", "ক্যালেন্ডার ১৬ ডিসেম্বর", "eli5 podium", "speech bubble")),
+    ELI5_FENCE_SIGNPOST("ELI5 Fence & Signpost", "ফাঁকা জমি ও বেড়া", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("ফাঁকা জমি", "কাঠের বেড়া", "সাইনবোর্ড কাটা", "বাড়ি দখল", "eli5 fence", "empty plot")),
+    ELI5_NEWSPAPER_CLAIM("ELI5 Newspaper Claim", "পত্রিকা ও মাইক দাবি", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.PULSE, listOf("সংবাদপত্র দাবি", "গুজব পত্রিকা", "মাইক সংবাদ", "eli5 newspaper", "media claim")),
+    ELI5_CHECKLIST_QUESTION("ELI5 Checklist & Question", "কাগজ চেকলিস্ট ও প্রশ্ন", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.BOUNCE, listOf("তালিকা প্রশ্ন", "নথির প্রশ্ন", "চেকলিস্ট প্রশ্নবোধক", "eli5 checklist", "question sheet")),
+    ELI5_CAPITOL_VS_TEASTALL("ELI5 Capitol vs Teastall", "পার্লামেন্ট বনাম চায়ের দোকান", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.POP_SPRING, listOf("চায়ের দোকান", "পার্লামেন্ট বনাম", "বড় ভবন বনাম", "কেতলি চা", "eli5 teastall", "capitol debate")),
+    ELI5_TIMELINE_CHAPTERS("ELI5 Year Timeline", "সাল অধ্যায় টাইমলাইন", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("সাল টাইমলাইন", "২০১৯ ২০২০ ২০২৫", "অধ্যায় শিরোনাম", "গোল্ডেন হেডলাইন", "eli5 timeline", "year chapter")),
+    ELI5_BORDER_DOGFIGHT("ELI5 Border Dogfight", "সীমান্ত পতাকা ও জেট সংঘর্ষ", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.FLY_ACROSS, listOf("পতাকা সংঘর্ষ", "সীমান্ত আকাশযুদ্ধ", "প্যারাসুট আটক", "বিমান পতন", "eli5 dogfight", "border clash")),
+    ELI5_MOUNTAIN_DETENTION("ELI5 Mountain Lock", "পাহাড় নদী ও আটক বলয়", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.PULSE, listOf("লাদাখ", "পাহাড় নদী", "আটক বক্স", "তালাবদ্ধ সেনা", "eli5 mountain", "detention box")),
+    ELI5_BORDER_LOUDSPEAKER("ELI5 Loudspeaker Music", "সীমান্ত মাইক ও সুর", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.BOUNCE, listOf("লাউডস্পিকারে গান", "সীমান্তে মাইক", "ডিস্কো সুর", "মিউজিক নোট", "eli5 loudspeaker", "border music")),
+    ELI5_CINEMA_VS_REALITY("ELI5 Cinema vs Reality", "সিনেমা বনাম বাস্তব", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.ZOOM_SLAM, listOf("বাস্তব সিনেমা", "থিয়েটার পর্দা", "হিরো কল্পনা", "অ্যাকশন পর্দা", "eli5 cinema", "cinema vs reality")),
+    ELI5_CITIZENS_SOLIDARITY("ELI5 Citizens Solidarity", "নাগরিক ঐক্য ও পতাকা", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.GLIDE_RISE, listOf("কোনো আপস নয়", "হাত ধরে ঐক্য", "নাগরিক সংহতি", "স্বাধীনতা অধিকার", "eli5 citizens", "solidarity")),
+    ELI5_MYTH_BUBBLE_DENIED("ELI5 Myth Bubble Cut", "দিবাস্বপ্ন ও মিথ্যা প্রচারণা", StickerCategory.ELI5_EXPLAINER_2D, StickerMotion.SHAKE, listOf("দিবাস্বপ্ন", "মিথ্যা প্রচারণা", "মিথ্যা মিডিয়া", "কাল্পনিক বিজয়", "eli5 myth", "daydream")),
+
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 
@@ -611,6 +648,7 @@ data class AnimatedStickerItem(
     val calloutBadge: String = "",
     val cardSubtext: String = "",
     val motionCardStyle: MotionCardStyle = MotionCardStyle.NONE,
+    val showLabelOnVideo: Boolean = true,
     val isNegated: Boolean = false,
     val sfxKind: AutoSfxKind = AutoSfxKind.AUTO,
     val startMs: Long = 0L,
@@ -630,6 +668,10 @@ data class MediaClip(
     val sourceDurationMs: Long = 4000L,
     val trimStartMs: Long = 0L,
     val trimEndMs: Long = 4000L,
+    val cropLeft: Float = 0f,
+    val cropTop: Float = 0f,
+    val cropRight: Float = 1f,
+    val cropBottom: Float = 1f,
     val fitMode: FitMode = FitMode.AUTO_FIT,
     val motionPreset: PhotoMotionPreset = PhotoMotionPreset.ZOOM_IN,
     val transitionOut: NewsTransition = NewsTransition.FLASH_WHITE,

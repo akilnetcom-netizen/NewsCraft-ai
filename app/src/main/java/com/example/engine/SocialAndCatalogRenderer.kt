@@ -56,6 +56,12 @@ object SocialAndCatalogRenderer {
         if (DocumentaryDioramaRenderer.drawStoryDiorama(canvas, w, h, themeId, progress, localMs, alpha)) {
             return true
         }
+        if (DefenseAeroDioramaRenderer.drawDefenseBackdrop(canvas, w, h, themeId, progress, localMs, alpha)) {
+            return true
+        }
+        if (Eli5DioramaRenderer.drawEli5Backdrop(canvas, w, h, themeId, progress, localMs, alpha)) {
+            return true
+        }
         val t = localMs / 1000f
         val minDim = minOf(w, h).toFloat()
 

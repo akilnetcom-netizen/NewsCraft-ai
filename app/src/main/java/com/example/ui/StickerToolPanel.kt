@@ -44,6 +44,7 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -476,6 +477,25 @@ fun StickerToolPanel(
                                     }
                                 }
 
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "ভিডিওতে নাম দেখাও (Show Name)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextPrimary
+                                    )
+                                    Switch(
+                                        checked = selectedSticker.showLabelOnVideo,
+                                        onCheckedChange = { show ->
+                                            onUpdateSticker(selectedSticker.id, true) { it.copy(showLabelOnVideo = show) }
+                                        },
+                                        modifier = Modifier.testTag("sticker_show_label_switch")
+                                    )
+                                }
+
                                 Text("Timing Trim (${formatMs(selectedSticker.startMs)} - ${formatMs(selectedSticker.endMs)})", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 val projDur = project.totalDurationMs.coerceAtLeast(selectedSticker.endMs).coerceAtLeast(2000L).toFloat()
                                 RangeSlider(
@@ -517,9 +537,9 @@ fun StickerToolPanel(
 
                                 Text("Size: ${(selectedSticker.scale * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 Slider(
-                                    value = selectedSticker.scale,
+                                    value = selectedSticker.scale.coerceIn(0.4f, 2.8f),
                                     onValueChange = { s -> onUpdateSticker(selectedSticker.id, false) { it.copy(scale = s) } },
-                                    valueRange = 0.5f..1.8f,
+                                    valueRange = 0.4f..2.8f,
                                     colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
                                 )
 
@@ -583,6 +603,7 @@ fun StickerToolPanel(
 
                 val quickTopics = remember {
                     listOf(
+                        "ELI5", "দিবাস্বপ্ন", "পডিয়াম", "সিনেমা", "চায়ের দোকান",
                         "পেশা", "খাদ্য", "পত্র", "বস্ত্র", "আবাসস্থান", "যানজট", "জলবায়ু", "বইমেলা", "রেমিট্যান্স", "প্রতারণা",
                         "Traffic", "Climate", "Culture", "Remittance", "Civic", "Scam", "Agro", "Mindset",
                         "Roast", "Funny", "Meme", "Kinetic", "Stat", "Fact", "VIP", "Crown", "Live", "Podcast",

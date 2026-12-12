@@ -81,7 +81,7 @@ object MotionCardRenderer {
         val animAlpha = (255 * (enterP / 0.45f).coerceIn(0f, 1f) * exitP).toInt().coerceIn(0, 255)
         val enterSlideY = (1f - enterP) * minDim * 0.045f
 
-        val baseScale = item.scale.coerceIn(0.6f, 1.85f)
+        val baseScale = item.scale.coerceIn(0.45f, 2.5f)
         val floatY = sin(t * 2.7f) * minDim * 0.010f
         val cx = w * item.xNorm.coerceIn(0.18f, 0.82f)
         val cy = h * item.yNorm.coerceIn(0.18f, 0.72f) + enterSlideY + floatY
@@ -99,7 +99,7 @@ object MotionCardRenderer {
 
             drawInnerVisual(cx, cy, visualSize * 0.90f, localMs, animAlpha)
 
-            val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -176,7 +176,7 @@ object MotionCardRenderer {
             drawInnerVisual(cx, cy, visualSize * 0.96f, localMs, animAlpha)
 
             // Warm cream rounded caption pill underneath
-            val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -255,7 +255,7 @@ object MotionCardRenderer {
             drawInnerVisual(cx, cy, visualSize * 0.96f, localMs, animAlpha)
 
             // Crisp floating dark translucent outline caption pill underneath
-            val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -291,6 +291,55 @@ object MotionCardRenderer {
                 strokePaint.strokeWidth = (arm * 0.36f).coerceAtLeast(2.8f)
                 canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
                 canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+            }
+            canvas.restore()
+            return
+        }
+
+        if (item.motionCardStyle == MotionCardStyle.ELI5_CLEAN_VECTOR) {
+            val visualSize = (minDim * 0.45f * baseScale).coerceIn(minDim * 0.28f, minDim * 0.60f)
+            val topicText = item.cardSubtext.trim().ifBlank { "সহজ ব্যাখ্যা" }.take(28)
+            val badgeAccent = if (item.isNegated) Color.rgb(239, 68, 68) else Color.rgb(245, 158, 11)
+
+            // Optional floating top chapter/topic pill with clean forest-emerald & amber rim
+            textPaint.typeface = headlineFace
+            textPaint.textAlign = Paint.Align.CENTER
+            textPaint.textSize = (minDim * 0.028f).coerceIn(11f, 28f)
+            val tPadH = textPaint.textSize * 1.15f
+            val tPadV = textPaint.textSize * 0.36f
+            val tW = (textPaint.measureText(topicText) + tPadH * 2f).coerceIn(w * 0.30f, w * 0.78f)
+            val tH = textPaint.textSize + tPadV * 2f
+            val tCy = h * 0.068f
+            val tRad = tH * 0.5f
+            rectF.set(w * 0.5f - tW * 0.5f, tCy - tH * 0.5f, w * 0.5f + tW * 0.5f, tCy + tH * 0.5f)
+            fillPaint.color = Color.argb((animAlpha * 0.90f).toInt(), 12, 34, 26)
+            canvas.drawRoundRect(rectF, tRad, tRad, fillPaint)
+            strokePaint.color = Color.argb((animAlpha * 0.85f).toInt(), Color.red(badgeAccent), Color.green(badgeAccent), Color.blue(badgeAccent))
+            strokePaint.strokeWidth = (minDim * 0.0032f).coerceAtLeast(1.6f)
+            canvas.drawRoundRect(rectF, tRad, tRad, strokePaint)
+            textPaint.color = Color.argb(animAlpha, 240, 253, 244)
+            canvas.drawText(topicText, w * 0.5f, tCy + textPaint.textSize * 0.34f, textPaint)
+
+            // Horizon accent strip right beneath the vector stage subject
+            val horizonY = (cy + visualSize * 0.52f).coerceAtMost(h * 0.65f)
+            strokePaint.color = Color.argb((animAlpha * 0.72f).toInt(), 52, 211, 153)
+            strokePaint.strokeWidth = (minDim * 0.0045f).coerceAtLeast(2.2f)
+            canvas.drawLine(w * 0.14f, horizonY, w * 0.86f, horizonY, strokePaint)
+
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+            drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
+
+            if (item.isNegated) {
+                val rx = (cx + visualSize * 0.42f).coerceAtMost(w - minDim * 0.07f)
+                val ry = (cy - visualSize * 0.38f).coerceAtLeast(h * 0.14f)
+                val arm = (visualSize * 0.095f).coerceIn(10f, 26f)
+                fillPaint.color = Color.argb(animAlpha, 220, 38, 38)
+                canvas.drawCircle(rx, ry, arm * 1.45f, fillPaint)
+                strokePaint.color = Color.argb(animAlpha, 255, 255, 255)
+                strokePaint.strokeWidth = (arm * 0.34f).coerceAtLeast(2.6f)
+                canvas.drawLine(rx - arm * 0.68f, ry - arm * 0.68f, rx + arm * 0.68f, ry + arm * 0.68f, strokePaint)
+                canvas.drawLine(rx + arm * 0.68f, ry - arm * 0.68f, rx - arm * 0.68f, ry + arm * 0.68f, strokePaint)
             }
             canvas.restore()
             return
@@ -461,9 +510,15 @@ object MotionCardRenderer {
                 Color.argb((animAlpha * 0.95f).toInt(), 8, 22, 46),
                 Color.rgb(236, 72, 153)
             )
+            MotionCardStyle.DEFENSE_RADAR_HUD -> Triple(
+                Color.argb((animAlpha * 0.94f).toInt(), 8, 24, 42),
+                Color.argb((animAlpha * 0.97f).toInt(), 4, 11, 20),
+                if (item.isNegated) Color.rgb(239, 68, 68) else Color.rgb(34, 211, 238)
+            )
             MotionCardStyle.CREAM_STORY_CARD,
             MotionCardStyle.FACT_HUD_CARD,
             MotionCardStyle.POLITICAL_EDITORIAL_CARD,
+            MotionCardStyle.ELI5_CLEAN_VECTOR,
             MotionCardStyle.NONE -> Triple(
                 Color.argb(animAlpha, 14, 18, 28),
                 Color.argb(animAlpha, 8, 12, 20),
@@ -554,6 +609,17 @@ object MotionCardRenderer {
                 strokePaint.strokeWidth = 2.5f
                 canvas.drawLine(left, scanY, right, scanY, strokePaint)
             }
+            MotionCardStyle.DEFENSE_RADAR_HUD -> {
+                // Tactical airspace concentric radar rings + sweep arc inside card
+                strokePaint.color = Color.argb((animAlpha * 0.28f).toInt(), 34, 211, 238)
+                strokePaint.strokeWidth = 1.6f
+                canvas.drawCircle(cx, cy, cardW * 0.36f, strokePaint)
+                canvas.drawCircle(cx, cy, cardW * 0.20f, strokePaint)
+                val deg = (t * 95f) % 360f
+                innerRectF.set(cx - cardW * 0.36f, cy - cardW * 0.36f, cx + cardW * 0.36f, cy + cardW * 0.36f)
+                fillPaint.color = Color.argb((animAlpha * 0.16f).toInt(), 34, 211, 238)
+                canvas.drawArc(innerRectF, deg - 36f, 36f, true, fillPaint)
+            }
             else -> {
                 // Soft upper radial highlight behind photo-card subject
                 fillPaint.color = Color.argb((animAlpha * 0.14f).toInt(), 56, 189, 248)
@@ -567,6 +633,7 @@ object MotionCardRenderer {
             item.isNegated -> "FACT CHECK • FALSE / NO"
             item.cardSubtext.isNotBlank() -> item.cardSubtext.uppercase()
             item.motionCardStyle == MotionCardStyle.TACTICAL_HUD_CARD -> "INTEL VISUAL • LIVE"
+            item.motionCardStyle == MotionCardStyle.DEFENSE_RADAR_HUD -> "AIRSPACE • RADAR"
             item.motionCardStyle == MotionCardStyle.EDITORIAL_FRAME -> "NEWS DESK • VISUAL"
             item.motionCardStyle == MotionCardStyle.ROAST_MEME_CARD -> "ROAST DESK • HOT TAKE"
             item.motionCardStyle == MotionCardStyle.COMIC_POP_CARD -> "COMEDY & MEME • POP"
@@ -604,7 +671,7 @@ object MotionCardRenderer {
         canvas.drawRect(left, top + headerH - 2.5f, left + cardW * beatProg, top + headerH, fillPaint)
 
         // Footer caption band inside card
-        val footerText = item.calloutBadge.ifBlank { item.label }.trim()
+        val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
         val hasFooter = footerText.isNotBlank()
         val footerH = if (hasFooter) cardH * 0.21f else 0f
         if (hasFooter) {
@@ -635,13 +702,14 @@ object MotionCardRenderer {
         strokePaint.strokeWidth = (cardW * 0.011f).coerceIn(1.6f, 4f)
         canvas.drawRoundRect(rectF, radius, radius, strokePaint)
 
-        // Viewfinder / Photo-Frame corner brackets for GLASS_PHOTO_CARD, TACTICAL_HUD_CARD, CYBER_KINETIC_CARD, DOC_CHRONICLE_CARD, LUXURY_GOLD_CARD & NEON_GLASS_HOLO
+        // Viewfinder / Photo-Frame corner brackets for GLASS_PHOTO_CARD, TACTICAL_HUD_CARD, CYBER_KINETIC_CARD, DOC_CHRONICLE_CARD, LUXURY_GOLD_CARD, NEON_GLASS_HOLO & DEFENSE_RADAR_HUD
         if (item.motionCardStyle == MotionCardStyle.GLASS_PHOTO_CARD ||
             item.motionCardStyle == MotionCardStyle.TACTICAL_HUD_CARD ||
             item.motionCardStyle == MotionCardStyle.CYBER_KINETIC_CARD ||
             item.motionCardStyle == MotionCardStyle.DOC_CHRONICLE_CARD ||
             item.motionCardStyle == MotionCardStyle.LUXURY_GOLD_CARD ||
-            item.motionCardStyle == MotionCardStyle.NEON_GLASS_HOLO
+            item.motionCardStyle == MotionCardStyle.NEON_GLASS_HOLO ||
+            item.motionCardStyle == MotionCardStyle.DEFENSE_RADAR_HUD
         ) {
             val brLen = cardW * 0.085f
             val inset = cardW * 0.03f

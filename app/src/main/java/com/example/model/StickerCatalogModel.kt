@@ -107,7 +107,7 @@ internal fun bgEntry(
  */
 object StickerCatalogRegistry {
     val allEntries: List<StickerCatalogEntry> by lazy {
-        ArrayList<StickerCatalogEntry>(29_800).apply {
+        ArrayList<StickerCatalogEntry>(38_500).apply {
             addAll(StickerCatalogPart1.entries)
             addAll(StickerCatalogPart2.entries)
             addAll(StickerCatalogPart3.entries)
@@ -150,6 +150,9 @@ object StickerCatalogRegistry {
             addAll(StickerCatalogPart40.entries)
             addAll(StickerCatalogPart41.entries)
             addAll(StickerCatalogPart42.entries)
+            addAll(StickerCatalogPart43.entries)
+            addAll(StickerCatalogPart44.entries)
+            addAll(StickerCatalogPart45.entries)
         }
     }
 
@@ -165,14 +168,21 @@ object StickerCatalogRegistry {
         }
     }
 
+    private fun foldBengaliChars(s: String): String = s.lowercase().trim()
+        .replace("\u09DF", "য়")
+        .replace("\u09DC", "ড়")
+        .replace("\u09DD", "ঢ়")
+        .replace("ী", "ি")
+        .replace("ূ", "ু")
+
     /** Zero-allocation case-insensitive search matcher across title, bnTitle, emblem, and keywords. */
     fun matchesSearchTokens(entry: StickerCatalogEntry, tokens: List<String>): Boolean {
         for (i in tokens.indices) {
-            val tok = tokens[i]
-            val hit = entry.title.contains(tok, ignoreCase = true) ||
-                entry.bnTitle.contains(tok, ignoreCase = true) ||
+            val tok = foldBengaliChars(tokens[i])
+            val hit = foldBengaliChars(entry.title).contains(tok) ||
+                foldBengaliChars(entry.bnTitle).contains(tok) ||
                 (entry.emblem.isNotEmpty() && entry.emblem.contains(tok, ignoreCase = true)) ||
-                entry.keywords.any { it.contains(tok, ignoreCase = true) }
+                entry.keywords.any { foldBengaliChars(it).contains(tok) }
             if (!hit) return false
         }
         return true
@@ -187,10 +197,7 @@ object StickerCatalogRegistry {
     private val bnNormSuffix = Regex("(গুলোর|গুলি|গুলো|দেরকে|দের|গুলোয়|টিতে|টির|টিকে|য়|তে|কে|ের|র)$")
 
     internal fun normalizeForIndex(raw: String): String {
-        val cleaned = raw.lowercase().trim()
-            .replace("য়", "য়")
-            .replace("ী", "ি")
-            .replace("ূ", "ু")
+        val cleaned = foldBengaliChars(raw)
         val step1 = bnNormSuffix.replace(cleaned, "")
         return if (step1.length >= 4 && step1.endsWith("ে")) {
             step1.dropLast(1)
@@ -200,7 +207,7 @@ object StickerCatalogRegistry {
     }
 
     /**
-     * Inverted keyword -> entries index built lazily once for O(1) storyboard matching across 18,000+ items.
+     * Inverted keyword -> entries index built lazily once for O(1) storyboard matching across 34,000+ items.
      */
     val keywordIndex: Map<String, List<StickerCatalogEntry>> by lazy {
         val map = HashMap<String, LinkedHashSet<StickerCatalogEntry>>(16_384)
@@ -209,10 +216,7 @@ object StickerCatalogRegistry {
                 entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE
             ) continue
             for (kw in entry.keywords) {
-                val lower = kw.lowercase().trim()
-                    .replace("য়", "য়")
-                    .replace("ী", "ি")
-                    .replace("ূ", "ু")
+                val lower = foldBengaliChars(kw)
                 if (lower.isNotEmpty()) {
                     map.getOrPut(lower) { LinkedHashSet() }.add(entry)
                     val norm = normalizeForIndex(lower)
