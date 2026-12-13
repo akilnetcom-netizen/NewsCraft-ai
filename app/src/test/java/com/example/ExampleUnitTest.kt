@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.engine.AudioMixEncoder
+import com.example.engine.BeatSemanticIntent
 import com.example.engine.OfflineStoryboardEngine
 import com.example.engine.ProceduralBgmSynth
 import com.example.engine.SrtParser
@@ -32,6 +33,10 @@ import com.example.model.StickerCatalogPart42
 import com.example.model.StickerCatalogPart43
 import com.example.model.StickerCatalogPart44
 import com.example.model.StickerCatalogPart45
+import com.example.model.StickerCatalogPart46
+import com.example.model.StickerCatalogPart47
+import com.example.model.StickerCatalogPart48
+import com.example.model.StickerCatalogPart49
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
@@ -1242,5 +1247,179 @@ class ExampleUnitTest {
         assertTrue(board.sceneClips.all { it.sceneThemeId.startsWith("BG_ELI5_") })
         assertTrue(board.stickers.any { it.motionCardStyle == MotionCardStyle.ELI5_CLEAN_VECTOR })
         assertEquals("eli5_explainer_2d", NewsTemplateCatalog.getById("eli5_explainer_2d").id)
+    }
+
+    @Test
+    fun flatVector20k_and_advanced20k_catalog_zero_duplicates_fast_search_and_deep_script_analyzer() {
+        val flatCount = StickerCatalogPart46.entries.size + StickerCatalogPart47.entries.size
+        val advCount = StickerCatalogPart48.entries.size + StickerCatalogPart49.entries.size
+        assertTrue("Expected >= 20,000 FLAT_VECTOR_2D items in Part46+Part47, got $flatCount", flatCount >= 20_000)
+        assertTrue("Expected >= 20,000 ADVANCED_2D items in Part48+Part49, got $advCount", advCount >= 20_000)
+        assertTrue(StickerCatalogPart46.entries.all { it.category == StickerCategory.FLAT_VECTOR_2D })
+        assertTrue(StickerCatalogPart47.entries.all { it.category == StickerCategory.FLAT_VECTOR_2D })
+        assertTrue(StickerCatalogPart48.entries.all { it.category == StickerCategory.ADVANCED_2D })
+        assertTrue(StickerCatalogPart49.entries.all { it.category == StickerCategory.ADVANCED_2D })
+
+        val all = StickerCatalogRegistry.allEntries
+        assertTrue("Expected >= 78,000 total catalog entries, got ${all.size}", all.size >= 78_000)
+        assertEquals("Duplicate catalog IDs found after Part46..Part49", all.size, all.map { it.id }.distinct().size)
+
+        // Verify optimized compound fallback stays compact (~3k instead of 78k+)
+        assertTrue(
+            "Expected compoundFallbackEntries to be compact (<= 4500), got ${StickerCatalogRegistry.compoundFallbackEntries.size}",
+            StickerCatalogRegistry.compoundFallbackEntries.size <= 4_500
+        )
+
+        // Verify fast batch search across 78k+ items
+        val t0 = System.nanoTime()
+        val funnelSearch = StickerCatalogRegistry.searchEntries(
+            baseList = StickerCatalogRegistry.entriesForCategory(StickerCategory.ADVANCED_2D),
+            tokens = listOf("funnel")
+        )
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+        assertTrue("Expected Funnel hits in ADVANCED_2D, got ${funnelSearch.size}", funnelSearch.isNotEmpty())
+        assertTrue("Expected fast search <= 500ms, took ${elapsedMs}ms", elapsedMs <= 500L)
+
+        // Verify semantic intent analyzer classification
+        assertEquals(
+            BeatSemanticIntent.BEFORE_AFTER,
+            OfflineStoryboardEngine.analyzeBeatSemantics("আগে ছিল কাগজের নথি বনাম এখন সম্পূর্ণ ডিজিটাল ব্যবস্থা").intent
+        )
+        assertEquals(
+            BeatSemanticIntent.CAUSE_EFFECT,
+            OfflineStoryboardEngine.analyzeBeatSemantics("মূল্যবৃদ্ধির কারণে বাজারে ডমিনো প্রভাব পড়েছে").intent
+        )
+        assertEquals(
+            BeatSemanticIntent.FUNNEL_FILTER,
+            OfflineStoryboardEngine.analyzeBeatSemantics("প্রথম ধাপ থেকে শেষ ধাপ পর্যন্ত বাছাই ও ফানেল প্রক্রিয়া").intent
+        )
+        assertEquals(
+            BeatSemanticIntent.RISK_HEATMAP,
+            OfflineStoryboardEngine.analyzeBeatSemantics("হ্যাকিং ও সাইবার ঝুঁকি মোকাবিলায় জরুরি পদক্ষেপ").intent
+        )
+        assertEquals(
+            BeatSemanticIntent.KPI_METRIC,
+            OfflineStoryboardEngine.analyzeBeatSemantics("রপ্তানি প্রবৃদ্ধি ৪৫% বেড়ে নতুন রেকর্ড গড়েছে").intent
+        )
+        assertEquals(
+            BeatSemanticIntent.NONE,
+            OfflineStoryboardEngine.analyzeBeatSemantics("আজকে ক্যাকটাস উদ্ভিদের জেরোফাইটিক রূপান্তর প্রক্রিয়া").intent
+        )
+
+        // End-to-end Deep Script Analyzer storyboard test: varied multi-concept Bengali script
+        val richCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 2800L, text = "রপ্তানি প্রবৃদ্ধি ৩৮% বেড়ে অর্থনীতিতে নতুন গতি এসেছে"),
+            SubtitleCue(index = 2, startMs = 2800L, endMs = 5600L, text = "আগে ছিল ফেরি পারাপার বনাম এখন আধুনিক মেট্রো সেতু"),
+            SubtitleCue(index = 3, startMs = 5600L, endMs = 8400L, text = "এর ফলে সরবরাহ শৃঙ্খলে ডমিনো প্রভাব ও খরচ কমেছে"),
+            SubtitleCue(index = 4, startMs = 8400L, endMs = 11200L, text = "তবে সাইবার ঝুঁকি ও প্রতারণা প্রতিরোধে সুরক্ষা তালা জরুরি"),
+            SubtitleCue(index = 5, startMs = 11200L, endMs = 14000L, text = "২০২০ থেকে ২০২৫ সময়রেখায় সৌর ও বায়ু বিদ্যুৎ দ্বিগুণ হয়েছে")
+        )
+        val result = OfflineStoryboardEngine.generateStoryboard(
+            cues = richCues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+        assertTrue(
+            "Expected zero DYNAMIC_KEYWORD_CARD fallbacks on rich analytical script, got ${result.stickers.map { it.kind }}",
+            result.stickers.none { it.kind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD }
+        )
+        assertTrue(
+            "Expected FLAT_* or ADV_* shapes in analytical storyboard, got ${result.stickers.map { it.kind }}",
+            result.stickers.any { it.kind.name.startsWith("ADV_") || it.kind.name.startsWith("FLAT_") }
+        )
+        assertTrue(
+            "Expected quantitative metric '৩৮%' extracted on storyboard card",
+            result.stickers.any { it.label.contains("৩৮%") }
+        )
+        assertTrue(
+            "Expected diverse sticker kinds (>= 4 distinct kinds)",
+            result.stickers.map { it.kind }.distinct().size >= 4
+        )
+    }
+
+    @Test
+    fun gazaSportsTragedy_srt_matches_domain_visuals_without_social_countdown_flag_or_blank_gaps() {
+        val srt = """
+            1
+            00:00:00,000 --> 00:00:07,980
+            মধ্য গাজার মাগাজি শরণার্থীশিবিরে ইসরায়েলি বিমান হামলায় ফিলিস্তিনের সাবেক জাতীয় বাস্কেটবল দলের খেলোয়াড় মুসা খালেদ মুসা নিহত হয়েছেন।
+
+            2
+            00:00:08,480 --> 00:00:12,970
+            ঊনচল্লিশ বছর বয়সী এই খেলোয়াড় খাদামাত আল-মাগাজি ক্লাবের অধিনায়ক ছিলেন।
+
+            3
+            00:00:13,470 --> 00:00:23,020
+            ফিলিস্তিন অলিম্পিক কমিটির তথ্যমতে, গাজায় যুদ্ধ শুরুর পর থেকে এ পর্যন্ত দেশটির ক্রীড়া ও যুব আন্দোলনের এক হাজার তেইশ জন সদস্য প্রাণ হারিয়েছেন।
+        """.trimIndent()
+
+        val cues = OfflineStoryboardEngine.parseScriptToTimedCues(srt)
+        assertEquals(3, cues.size)
+
+        val board = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            contentStyle = AutoContentStyle.AUTO_DETECT
+        )
+
+        assertEquals(AutoContentStyle.DOCUMENTARY, board.detectedStyle)
+
+        val forbiddenKinds = setOf(
+            AnimatedStickerKind.SUBSCRIBE_CTA,
+            AnimatedStickerKind.FOLLOW_SUBSCRIBE_PILL,
+            AnimatedStickerKind.COUNTDOWN_TIMER,
+            AnimatedStickerKind.DAWN_TO_NOON_ARC,
+            AnimatedStickerKind.SUMMIT_FLAG
+        )
+        val foundForbidden = board.stickers.filter { it.kind in forbiddenKinds }
+        assertTrue(
+            "Expected zero off-domain social/countdown/sunrise/Bangladesh-flag stickers, found: ${foundForbidden.map { it.kind to it.calloutBadge }}",
+            foundForbidden.isEmpty()
+        )
+
+        assertTrue(
+            "Expected zero meaningless 'পর পর্যন্ত' badges",
+            board.stickers.none { it.calloutBadge.trim() == "পর পর্যন্ত" }
+        )
+        assertTrue(
+            "Expected extracted '৩৯ বছর' metric in storyboard stickers, got ${board.stickers.map { it.label }}",
+            board.stickers.any { it.label.contains("৩৯ বছর") }
+        )
+        assertTrue(
+            "Expected extracted '১,০২৩ জন' metric in storyboard stickers, got ${board.stickers.map { it.label }}",
+            board.stickers.any { it.label.contains("১,০২৩ জন") }
+        )
+
+        val expectedDomainKinds = setOf(
+            AnimatedStickerKind.ADV_GEO_PIN_RADAR,
+            AnimatedStickerKind.DEF_MISSILE_TRAJECTORY_ARC,
+            AnimatedStickerKind.MEDAL_RIBBON_HONOR,
+            AnimatedStickerKind.POL_MEMORIAL_TRIBUTE_CANDLES,
+            AnimatedStickerKind.FACT_PEOPLE_MATRIX_STAT,
+            AnimatedStickerKind.SPOTLIGHT_TROPHY,
+            AnimatedStickerKind.SPORTS_TROPHY,
+            AnimatedStickerKind.ADV_PERSONA_QUOTE_SPLIT,
+            AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4,
+            AnimatedStickerKind.EXPLOSION,
+            AnimatedStickerKind.AIRPLANE,
+            AnimatedStickerKind.CASUALTY_TRIBUTE,
+            AnimatedStickerKind.MICROPHONE,
+            AnimatedStickerKind.SHIELD_DEFENSE,
+            AnimatedStickerKind.ARMY_TANK
+        )
+        assertTrue(
+            "Expected conflict/geo/sports/tribute visuals in Gaza storyboard, got ${board.stickers.map { it.kind }}",
+            board.stickers.any { it.kind in expectedDomainKinds }
+        )
+
+        // Ensure 500ms inter-cue gaps (7980..8480ms and 12970..13470ms) do NOT leave blank visual screen
+        assertTrue(
+            "Expected active visual sticker covering 8100ms transition gap",
+            board.stickers.any { 8100L in it.startMs..it.endMs }
+        )
+        assertTrue(
+            "Expected active visual sticker covering 13100ms transition gap",
+            board.stickers.any { 13100L in it.startMs..it.endMs }
+        )
     }
 }

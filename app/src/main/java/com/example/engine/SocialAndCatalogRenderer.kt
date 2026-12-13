@@ -710,17 +710,13 @@ object SocialAndCatalogRenderer {
             }
             StickerBadgeStyle.HUD_EMBLEM -> {
                 val primary = entry.primaryArgb.toInt()
-                val accent = entry.accentArgb.toInt()
-                // Glowing radar aura ring in entry's unique dual-tone palette
-                fillPaint.color = applyAlpha(primary, (alpha * 0.24f).toInt())
-                canvas.drawCircle(0f, 0f, r * 0.96f, fillPaint)
-                strokePaint.color = applyAlpha(accent, (alpha * 0.72f).toInt())
-                strokePaint.strokeWidth = r * 0.05f
-                canvas.drawCircle(0f, 0f, r * 0.92f, strokePaint)
+                // Subtle soft ambient stage glow so dark outlines pop on any background without boxy sticker rings or tag pills
+                fillPaint.color = applyAlpha(primary, (alpha * 0.14f).toInt())
+                canvas.drawCircle(0f, 0f, r * 0.88f, fillPaint)
 
-                // Draw underlying multi-part vector illustration scaled nicely inside ring
+                // Draw underlying multi-part 2D vector animation crisp and large (borderless)
                 canvas.save()
-                canvas.scale(0.76f, 0.76f)
+                canvas.scale(0.98f, 0.98f)
                 AnimatedStickerCanvasRenderer.drawStickerCoreOnly(
                     canvas = canvas,
                     kind = entry.baseKind,
@@ -731,23 +727,6 @@ object SocialAndCatalogRenderer {
                     typeface = typeface
                 )
                 canvas.restore()
-
-                // Crisp broadcast emblem pill at bottom
-                if (entry.emblem.isNotBlank()) {
-                    val tag = entry.emblem
-                    textPaint.typeface = typeface ?: Typeface.DEFAULT_BOLD
-                    textPaint.textSize = (r * 0.26f).coerceAtLeast(9f)
-                    val pillW = maxOf(r * 0.72f, textPaint.measureText(tag) + r * 0.26f)
-                    val pillH = r * 0.34f
-                    rectF.set(-pillW / 2f, r * 0.56f, pillW / 2f, r * 0.56f + pillH)
-                    fillPaint.color = applyAlpha(primary, (alpha * 0.95f).toInt())
-                    canvas.drawRoundRect(rectF, pillH * 0.42f, pillH * 0.42f, fillPaint)
-                    strokePaint.color = applyAlpha(accent, alpha)
-                    strokePaint.strokeWidth = r * 0.03f
-                    canvas.drawRoundRect(rectF, pillH * 0.42f, pillH * 0.42f, strokePaint)
-                    textPaint.color = Color.argb(alpha, 255, 255, 255)
-                    canvas.drawText(tag, 0f, r * 0.56f + pillH * 0.74f, textPaint)
-                }
             }
         }
     }

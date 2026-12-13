@@ -36,7 +36,7 @@ object StickerCatalogPart9 {
             Triple("চেক ও ক্রস সিম্বল", "Check Cross Symbol", listOf("symbol", "check", "সিম্বল", "চিহ্ন")),
             Triple("তারা ও টার্গেট সিম্বল", "Star Target Symbol", listOf("symbol", "star", "সিম্বল", "প্রতীক")),
             Triple("ব্রেকিং কাউন্টডাউন", "Breaking Countdown", listOf("countdown", "timer", "কাউন্টডাউন", "সময়")),
-            Triple("লাইভ শুরু কাউন্টার", "Start Timer", listOf("countdown", "start", "কাউন্টডাউন", "শুরু")),
+            Triple("লাইভ শুরু কাউন্টার", "Start Timer", listOf("countdown", "start", "কাউন্টডাউন", "কাউন্টডাউন শুরু")),
             Triple("কনফেত্তি সেলিব্রেশন", "Confetti Celebrate", listOf("celebration", "confetti", "সেলিব্রেশন", "উৎসব")),
             Triple("বিজয় ও বেলুন উদযাপন", "Victory Fireworks", listOf("celebration", "fireworks", "উদযাপন", "বিজয়")),
             Triple("বিটিং হার্ট ইফেক্ট", "Beating Heart", listOf("heart", "love", "হার্ট", "ভালোবাসা")),

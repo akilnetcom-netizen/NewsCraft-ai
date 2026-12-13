@@ -87,17 +87,14 @@ object MotionCardRenderer {
         val cy = h * item.yNorm.coerceIn(0.18f, 0.72f) + enterSlideY + floatY
 
         if (item.motionCardStyle == MotionCardStyle.DOC_EDITORIAL_CLEAN) {
-            val visualSize = (minDim * 0.30f * baseScale).coerceIn(minDim * 0.20f, minDim * 0.44f)
+            val visualSize = (minDim * 0.46f * baseScale).coerceIn(minDim * 0.28f, minDim * 0.62f)
             canvas.save()
             canvas.scale(animScale, animScale, cx, cy)
-            // Soft subtle backdrop aura so vector reads crisply without hiding the full-frame diorama
-            fillPaint.color = Color.argb((animAlpha * 0.28f).toInt(), 16, 26, 25)
-            canvas.drawCircle(cx, cy, visualSize * 0.62f, fillPaint)
-            strokePaint.color = Color.argb((animAlpha * 0.38f).toInt(), 232, 165, 72)
-            strokePaint.strokeWidth = (minDim * 0.004f).coerceAtLeast(1.8f)
-            canvas.drawCircle(cx, cy, visualSize * 0.62f, strokePaint)
+            // Soft subtle backdrop aura so 2D vector motion graphic reads crisply on any dark/editorial scene
+            fillPaint.color = Color.argb((animAlpha * 0.16f).toInt(), Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            canvas.drawCircle(cx, cy, visualSize * 0.58f, fillPaint)
 
-            drawInnerVisual(cx, cy, visualSize * 0.90f, localMs, animAlpha)
+            drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
 
             val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
             if (footerText.isNotBlank()) {
@@ -435,6 +432,74 @@ object MotionCardRenderer {
                 textPaint.color = Color.argb((animAlpha * 0.95f).toInt(), 220, 38, 38)
                 canvas.drawText(stampText, 0f, textPaint.textSize * 0.34f, textPaint)
                 canvas.restore()
+            }
+            canvas.restore()
+            return
+        }
+
+        val isCustomMedia = !item.customImageUri.isNullOrBlank() || !item.customGifUri.isNullOrBlank()
+        val keepFramedCard = isCustomMedia ||
+            item.motionCardStyle == MotionCardStyle.ROAST_MEME_CARD ||
+            item.motionCardStyle == MotionCardStyle.COMIC_POP_CARD ||
+            item.motionCardStyle == MotionCardStyle.LUXURY_GOLD_CARD ||
+            item.motionCardStyle == MotionCardStyle.DEFENSE_RADAR_HUD
+
+        if (!keepFramedCard) {
+            // Open-stage borderless 2D vector motion graphics (replaces cramped sticker boxes)
+            val visualSize = (minDim * 0.46f * baseScale).coerceIn(minDim * 0.28f, minDim * 0.62f)
+            val stageRim = when (item.motionCardStyle) {
+                MotionCardStyle.EDITORIAL_FRAME -> if (item.isNegated) Color.rgb(239, 68, 68) else accentColor
+                MotionCardStyle.TACTICAL_HUD_CARD -> Color.rgb(16, 185, 129)
+                MotionCardStyle.DOC_CHRONICLE_CARD -> Color.rgb(245, 158, 11)
+                MotionCardStyle.CYBER_KINETIC_CARD -> Color.rgb(6, 182, 212)
+                MotionCardStyle.NEON_GLASS_HOLO -> Color.rgb(236, 72, 153)
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD -> primaryColor
+                else -> Color.rgb(56, 189, 248)
+            }
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+            val glow = 0.80f + 0.20f * abs(sin(t * 2.6f))
+            fillPaint.color = applyColorAlpha(stageRim, (animAlpha * 0.14f * glow).toInt())
+            canvas.drawCircle(cx, cy, visualSize * 0.60f, fillPaint)
+            fillPaint.color = Color.argb((animAlpha * 0.08f).toInt(), 255, 255, 255)
+            canvas.drawCircle(cx, cy, visualSize * 0.42f, fillPaint)
+
+            drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
+
+            // Sleek minimal accent rule + caption pill below the open-stage vector
+            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            if (footerText.isNotBlank()) {
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.030f).coerceIn(11f, 32f)
+                val maxW = w * 0.72f
+                val m = textPaint.measureText(footerText)
+                if (m > maxW && m > 1f) textPaint.textSize *= (maxW / m)
+                val padH = textPaint.textSize * 0.85f
+                val padV = textPaint.textSize * 0.34f
+                val pillW = textPaint.measureText(footerText) + padH * 2f
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.58f).coerceAtMost(h * 0.70f)
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.88f).toInt(), 12, 18, 28)
+                canvas.drawRoundRect(rectF, pillH * 0.32f, pillH * 0.32f, fillPaint)
+                fillPaint.color = applyColorAlpha(if (item.isNegated) Color.rgb(239, 68, 68) else stageRim, animAlpha)
+                canvas.drawRect(rectF.left, rectF.top, rectF.left + (minDim * 0.010f).coerceAtLeast(3.5f), rectF.bottom, fillPaint)
+                textPaint.color = Color.argb(animAlpha, 241, 245, 249)
+                canvas.drawText(footerText, cx + minDim * 0.003f, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
+            if (item.isNegated) {
+                val rx = (cx + visualSize * 0.44f).coerceAtMost(w - minDim * 0.07f)
+                val ry = (cy - visualSize * 0.42f).coerceAtLeast(minDim * 0.07f)
+                val badgeR = (visualSize * 0.14f).coerceIn(12f, minDim * 0.055f)
+                fillPaint.color = Color.argb(animAlpha, 185, 28, 28)
+                canvas.drawCircle(rx, ry, badgeR, fillPaint)
+                strokePaint.color = Color.argb(animAlpha, 255, 255, 255)
+                strokePaint.strokeWidth = (badgeR * 0.24f).coerceAtLeast(2f)
+                val arm = badgeR * 0.45f
+                canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+                canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
             }
             canvas.restore()
             return

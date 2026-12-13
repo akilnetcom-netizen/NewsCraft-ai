@@ -162,32 +162,30 @@ fun StickerToolPanel(
     }
     val favFilterKey = if (showFavoritesOnly) studioSettings.favoriteCatalogIds else emptySet<String>()
     val filteredEntries by produceState<List<StickerCatalogEntry>>(
-        initialValue = StickerCatalogRegistry.entriesForCategory(selectedCategory),
+        initialValue = emptyList(),
         selectedCategory,
         showFavoritesOnly,
         favFilterKey,
         searchQuery
     ) {
-        val baseList = StickerCatalogRegistry.entriesForCategory(selectedCategory)
         val trimmed = searchQuery.trim()
-        if (trimmed.isEmpty() && !showFavoritesOnly) {
-            value = baseList
-        } else {
-            if (trimmed.isNotEmpty()) delay(65L)
-            value = withContext(Dispatchers.Default) {
+        if (trimmed.isNotEmpty()) delay(65L)
+        value = withContext(Dispatchers.Default) {
+            val baseList = StickerCatalogRegistry.entriesForCategory(selectedCategory)
+            if (trimmed.isEmpty() && !showFavoritesOnly) {
+                baseList
+            } else {
                 val tokens = if (trimmed.isEmpty()) {
                     emptyList()
                 } else {
                     trimmed.split(Regex("""\s+""")).filter { it.isNotEmpty() }
                 }
-                val result = ArrayList<StickerCatalogEntry>(minOf(baseList.size, 512))
-                for (i in baseList.indices) {
-                    val entry = baseList[i]
-                    if (showFavoritesOnly && entry.id !in favFilterKey) continue
-                    if (tokens.isNotEmpty() && !StickerCatalogRegistry.matchesSearchTokens(entry, tokens)) continue
-                    result.add(entry)
-                }
-                result
+                StickerCatalogRegistry.searchEntries(
+                    baseList = baseList,
+                    tokens = tokens,
+                    favoriteIds = favFilterKey,
+                    favoritesOnly = showFavoritesOnly
+                )
             }
         }
     }
@@ -603,6 +601,7 @@ fun StickerToolPanel(
 
                 val quickTopics = remember {
                     listOf(
+                        "ফ্ল্যাট ২ডি", "অ্যাডভান্স ২ডি", "Funnel", "KPI", "Domino", "Timeline", "Before", "Risk", "AI",
                         "ELI5", "দিবাস্বপ্ন", "পডিয়াম", "সিনেমা", "চায়ের দোকান",
                         "পেশা", "খাদ্য", "পত্র", "বস্ত্র", "আবাসস্থান", "যানজট", "জলবায়ু", "বইমেলা", "রেমিট্যান্স", "প্রতারণা",
                         "Traffic", "Climate", "Culture", "Remittance", "Civic", "Scam", "Agro", "Mindset",

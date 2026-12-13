@@ -617,7 +617,9 @@ object AudioMixEncoder {
             AnimatedStickerKind.DEF_AIR_DEFENSE_BATTERY,
             AnimatedStickerKind.DEF_MISSILE_TRAJECTORY_ARC,
             AnimatedStickerKind.ELI5_TIMELINE_CHAPTERS,
-            AnimatedStickerKind.ELI5_BORDER_DOGFIGHT -> AutoSfxKind.IMPACT_BOOM
+            AnimatedStickerKind.ELI5_BORDER_DOGFIGHT,
+            AnimatedStickerKind.FLAT_ROCKET_LAUNCH_2D,
+            AnimatedStickerKind.ADV_CAUSE_EFFECT_DOMINO -> AutoSfxKind.IMPACT_BOOM
 
             AnimatedStickerKind.GRID_MATRIX_COUNTER,
             AnimatedStickerKind.STEP_NUMBER_BADGE,
@@ -638,7 +640,19 @@ object AudioMixEncoder {
             AnimatedStickerKind.TIMELINE_MILESTONE_ARC,
             AnimatedStickerKind.WEATHER_RADAR_DOPPLER,
             AnimatedStickerKind.ELI5_CHECKLIST_QUESTION,
-            AnimatedStickerKind.ELI5_CINEMA_VS_REALITY -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.ELI5_CINEMA_VS_REALITY,
+            AnimatedStickerKind.FLAT_SCALES_BALANCE,
+            AnimatedStickerKind.FLAT_CALENDAR_PLANNER,
+            AnimatedStickerKind.FLAT_WALLET_COINS,
+            AnimatedStickerKind.FLAT_HOURGLASS_FLOW,
+            AnimatedStickerKind.ADV_FUNNEL_CONVERSION,
+            AnimatedStickerKind.ADV_FLOWCHART_DECISION,
+            AnimatedStickerKind.ADV_KPI_SPEEDOMETER,
+            AnimatedStickerKind.ADV_VENN_OVERLAP_2D,
+            AnimatedStickerKind.ADV_BAR_RACE_COMPARE,
+            AnimatedStickerKind.ADV_PIPELINE_STAGES,
+            AnimatedStickerKind.ADV_PYRAMID_HIERARCHY,
+            AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4 -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
             AnimatedStickerKind.SERVER_RACK_STREAM,
@@ -665,7 +679,18 @@ object AudioMixEncoder {
             AnimatedStickerKind.DEF_SATELLITE_TRACK_ORBIT,
             AnimatedStickerKind.DEF_TACTICAL_BRIEF_MAP,
             AnimatedStickerKind.ELI5_CAPITOL_VS_TEASTALL,
-            AnimatedStickerKind.ELI5_CITIZENS_SOLIDARITY -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.ELI5_CITIZENS_SOLIDARITY,
+            AnimatedStickerKind.FLAT_IDEA_BULB,
+            AnimatedStickerKind.FLAT_BOOK_QUILL,
+            AnimatedStickerKind.FLAT_COMPASS_ROUTE,
+            AnimatedStickerKind.FLAT_FACTORY_GEAR,
+            AnimatedStickerKind.FLAT_SOLAR_TURBINE,
+            AnimatedStickerKind.FLAT_MICROSCOPE_CELL,
+            AnimatedStickerKind.FLAT_SHIELD_PADLOCK,
+            AnimatedStickerKind.FLAT_SATELLITE_DISH,
+            AnimatedStickerKind.ADV_GEO_PIN_RADAR,
+            AnimatedStickerKind.ADV_SUPPLY_CHAIN_NODES,
+            AnimatedStickerKind.ADV_AI_CORE_SYNAPSE -> AutoSfxKind.TECH_CHIME
 
             AnimatedStickerKind.BREAKING_SIREN,
             AnimatedStickerKind.FIGHT_CLASH,
@@ -687,12 +712,19 @@ object AudioMixEncoder {
             AnimatedStickerKind.DEF_BORDER_CHECKPOST_GATE,
             AnimatedStickerKind.ELI5_FENCE_SIGNPOST,
             AnimatedStickerKind.ELI5_MOUNTAIN_DETENTION,
-            AnimatedStickerKind.ELI5_MYTH_BUBBLE_DENIED -> AutoSfxKind.ALERT_BUZZ
+            AnimatedStickerKind.ELI5_MYTH_BUBBLE_DENIED,
+            AnimatedStickerKind.FLAT_MEGAPHONE_STAGE,
+            AnimatedStickerKind.ADV_RISK_MATRIX_GRID,
+            AnimatedStickerKind.ADV_ALERT_BROADCAST_HUB -> AutoSfxKind.ALERT_BUZZ
 
             AnimatedStickerKind.DEF_FIGHTER_JET_INTERCEPT,
             AnimatedStickerKind.DEF_NAVAL_FRIGATE_PATROL,
             AnimatedStickerKind.DEF_HELI_RESCUE_HOVER,
-            AnimatedStickerKind.DEF_FLAG_HONOR_SALUTE -> AutoSfxKind.WHOOSH_SWIPE
+            AnimatedStickerKind.DEF_FLAG_HONOR_SALUTE,
+            AnimatedStickerKind.FLAT_BRIDGE_TRAIN,
+            AnimatedStickerKind.FLAT_GLOBE_TRADE_ARC,
+            AnimatedStickerKind.ADV_PERSONA_QUOTE_SPLIT,
+            AnimatedStickerKind.ADV_BEFORE_AFTER_SLIDER -> AutoSfxKind.WHOOSH_SWIPE
 
             else -> AutoSfxKind.POP_BUBBLE
         }

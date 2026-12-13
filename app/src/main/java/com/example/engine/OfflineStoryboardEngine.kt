@@ -40,6 +40,76 @@ private data class VisualBeat(
     val parentCueText: String
 )
 
+enum class BeatSemanticIntent(
+    val bnTag: String,
+    val preferredKinds: List<AnimatedStickerKind>
+) {
+    BEFORE_AFTER(
+        "পূর্ব বনাম বর্তমান",
+        listOf(AnimatedStickerKind.ADV_BEFORE_AFTER_SLIDER, AnimatedStickerKind.ELI5_CINEMA_VS_REALITY, AnimatedStickerKind.MORAL_SPLIT_CONTRAST_CARD)
+    ),
+    CAUSE_EFFECT(
+        "কারণ ও প্রভাব",
+        listOf(AnimatedStickerKind.ADV_CAUSE_EFFECT_DOMINO, AnimatedStickerKind.ADV_FLOWCHART_DECISION)
+    ),
+    FUNNEL_FILTER(
+        "ধাপে ধাপে বাছাই",
+        listOf(AnimatedStickerKind.ADV_FUNNEL_CONVERSION, AnimatedStickerKind.ADV_PIPELINE_STAGES, AnimatedStickerKind.FACT_STRATEGY_3STEP_STACK)
+    ),
+    COMPARISON_RANK(
+        "তুলনামূলক বিশ্লেষণ",
+        listOf(AnimatedStickerKind.ADV_BAR_RACE_COMPARE, AnimatedStickerKind.ADV_VENN_OVERLAP_2D, AnimatedStickerKind.FLAT_SCALES_BALANCE)
+    ),
+    KPI_METRIC(
+        "সূচক ও পরিসংখ্যান",
+        listOf(AnimatedStickerKind.ADV_KPI_SPEEDOMETER, AnimatedStickerKind.ADV_BAR_RACE_COMPARE, AnimatedStickerKind.FLAT_WALLET_COINS)
+    ),
+    DECISION_CHOICE(
+        "সিদ্ধান্ত ও বিকল্প",
+        listOf(AnimatedStickerKind.ADV_FLOWCHART_DECISION, AnimatedStickerKind.POL_TWO_PATH_V_FORK, AnimatedStickerKind.FLAT_COMPASS_ROUTE)
+    ),
+    SUPPLY_CHAIN(
+        "সরবরাহ শৃঙ্খল",
+        listOf(AnimatedStickerKind.ADV_SUPPLY_CHAIN_NODES, AnimatedStickerKind.FLAT_FACTORY_GEAR, AnimatedStickerKind.FLAT_GLOBE_TRADE_ARC)
+    ),
+    RISK_HEATMAP(
+        "ঝুঁকি মূল্যায়ন",
+        listOf(AnimatedStickerKind.ADV_RISK_MATRIX_GRID, AnimatedStickerKind.FLAT_SHIELD_PADLOCK)
+    ),
+    TIMELINE_EVOLUTION(
+        "সময়ের গতিপথ",
+        listOf(AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4, AnimatedStickerKind.FLAT_HOURGLASS_FLOW, AnimatedStickerKind.FLAT_CALENDAR_PLANNER)
+    ),
+    GEO_LOCUS(
+        "ভৌগোলিক অবস্থান",
+        listOf(AnimatedStickerKind.ADV_GEO_PIN_RADAR, AnimatedStickerKind.ADV_ALERT_BROADCAST_HUB, AnimatedStickerKind.FLAT_COMPASS_ROUTE)
+    ),
+    SPEAKER_QUOTE(
+        "উক্তি ও বক্তব্য",
+        listOf(AnimatedStickerKind.ADV_PERSONA_QUOTE_SPLIT, AnimatedStickerKind.FLAT_MEGAPHONE_STAGE)
+    ),
+    HIERARCHY_PYRAMID(
+        "স্তরভিত্তিক কাঠামো",
+        listOf(AnimatedStickerKind.ADV_PYRAMID_HIERARCHY, AnimatedStickerKind.ADV_PIPELINE_STAGES)
+    ),
+    AI_SYNAPSE(
+        "প্রযুক্তি ও এআই",
+        listOf(AnimatedStickerKind.ADV_AI_CORE_SYNAPSE, AnimatedStickerKind.FLAT_SATELLITE_DISH)
+    ),
+    BROADCAST_ALERT(
+        "জরুরি সতর্কতা",
+        listOf(AnimatedStickerKind.ADV_ALERT_BROADCAST_HUB, AnimatedStickerKind.FLAT_MEGAPHONE_STAGE)
+    ),
+    NONE("", emptyList())
+}
+
+data class BeatSemanticProfile(
+    val intent: BeatSemanticIntent,
+    val metric: String?,
+    val hasSpeaker: Boolean,
+    val isNegated: Boolean
+)
+
 /**
  * 100% Offline Audio/SRT/Script -> Rapid Motion Graphics Photo-Card & Scene Engine.
  * - Slices any cue >3.05s into crisp ~1.75s audio-synced visual beats so no visual lingers too long.
@@ -60,6 +130,8 @@ object OfflineStoryboardEngine {
         "তার", "তাদের", "তাঁর", "তাঁদের", "আমরা", "আমাদের", "আপনার", "তারা", "তিনি", "এখন", "তখন",
         "আবার", "আরও", "শুধু", "না", "নয়", "নেই", "ছিল", "ছিলেন", "থাকে", "থাকবে", "দেওয়া", "নেওয়া",
         "মতো", "হিসেবে", "দিকে", "সময়", "এমন", "করাই", "হলে", "হন", "রয়েছে", "রয়েছেন", "চলছে",
+        "পর্যন্ত", "শুরু", "শুরুর", "তথ্যমতে", "অনুযায়ী", "সাবেক", "বয়সী", "প্রাণ", "দলের",
+        "হয়েছে", "হারিয়েছেন", "হয়নি", "বছরের", "হাজার", "পরে", "আগে", "পর", "জন",
         "the", "and", "for", "with", "that", "this", "from", "into", "about", "after", "before",
         "over", "under", "been", "have", "has", "had", "were", "was", "are", "is", "will", "would",
         "could", "should", "they", "their", "them", "there", "here", "what", "when", "where", "which",
@@ -98,7 +170,10 @@ object OfflineStoryboardEngine {
         "থানা", "ভারপ্রাপ্ত", "আতংক", "আতঙ্ক", "রহস্য", "উদঘাটন", "গ্রাম", "ফটক", "পুতুল", "আলামত",
         "বিস্ফোরণ", "বিস্ফোরক", "সামরিক কারখানা", "স্বরাষ্ট্র মন্ত্রণালয়", "জরুরি বিভাগ", "উদ্ধারকর্মী", "তল্লাশি",
         "আবাসিক এলাকা", "নাশকতা", "ক্ষতিগ্রস্ত", "নিরাপত্তা ব্যবস্থা", "জানমাল", "আন্তঃবাহিনী", "সংবাদ বিজ্ঞপ্তি",
-        "documentary", "archive", "border", "investigation", "verdict", "geopolitics", "chronicle", "tragedy", "explosion", "rescue"
+        "গাজা", "ফিলিস্তিন", "ইসরায়েল", "ইসরায়েলি", "শরণার্থী", "শরণার্থীশিবির", "বিমান হামলা", "প্রাণ হারিয়েছেন",
+        "অলিম্পিক", "যুদ্ধ", "ক্রীড়া ও যুব", "বাস্কেটবল", "খেলোয়াড়", "অধিনায়ক",
+        "documentary", "archive", "border", "investigation", "verdict", "geopolitics", "chronicle", "tragedy", "explosion", "rescue",
+        "gaza", "palestine", "refugee", "airstrike", "casualty", "war"
     )
 
     private val lifestyleSignals = listOf(
@@ -147,17 +222,64 @@ object OfflineStoryboardEngine {
     )
 
     private val dynamicMetricRegex = Regex(
-        """৳?[\d০-৯][,\d০-৯.+]*\s*(?:বছর|মাস|দিন|ঘণ্টা|কোটি|লাখ|হাজার|টন|বগি|জন|কিমি|কিলোমিটার|ফুট|%|টাকা|৳|রাকাত|সেজদা|টা|টি|আগস্ট|ডিসেম্বর|মার্চ|সালে?)?"""
+        """[$৳]?[\d০-৯][,\d০-৯.+]*\s*(?:%|শতাংশ|গুণ|x|বছর|মাস|দিন|ঘণ্টা|কোটি|লাখ|হাজার|টন|বগি|জন|কিমি|কিলোমিটার|ফুট|টাকা|৳|ডলার|\$|রাকাত|সেজদা|টা|টি|আগস্ট|ডিসেম্বর|মার্চ|সালে?)?"""
     )
 
     private val factArchiveToneSignals = listOf("১৯৭১", "১৯৭২", "১৯৭৪", "ইতিহাস", "নথি", "জাদুঘর", "কামান", "বগি", "আর্কাইভ")
 
-    private fun foldBnText(raw: String): String = raw.lowercase()
-        .replace("\u09DF", "য়")
-        .replace("\u09DC", "ড়")
-        .replace("\u09DD", "ঢ়")
-        .replace("ী", "ি")
-        .replace("ূ", "ু")
+    private fun foldBnText(raw: String): String = StickerCatalogRegistry.foldBengaliChars(raw)
+
+    private val yearSignalRegex = Regex("""(?:19[6-9]\d|20[0-3]\d|১৯[৬-৯][০-৯]|২০[০-৩][০-৯])""")
+
+    private val beforeAfterMarkers = listOf("আগে বনাম", "বনাম এখন", "আগে ছিল", "এখন হয়েছে", "পুরোনো বনাম", "বনাম", "before after", "before and after", "versus", "vs")
+    private val causeEffectMarkers = listOf("যার ফলে", "এর ফলে", "ফলাফল", "প্রভাবে", "ডমিনো", "কারণে", "তাই", "ফলস্বরূপ", "because", "consequence", "chain reaction", "ripple", "impact")
+    private val funnelMarkers = listOf("প্রথম ধাপ", "দ্বিতীয় ধাপ", "তৃতীয় ধাপ", "ধাপে ধাপে", "বাছাই", "ফানেল", "ফিল্টার", "funnel", "pipeline", "filtering", "conversion")
+    private val compareMarkers = listOf("তুলনা", "তুলনামূলক", "শীর্ষ", "র‍্যাংকিং", "প্রথম স্থানে", "বেড়েছে নাকি কমেছে", "ভিন্নতা", "মিল ও অমিল", "rank", "compare", "top", "leaderboard")
+    private val kpiMarkers = listOf("শতাংশ", "প্রবৃদ্ধি", "সূচক", "জিডিপি", "মুদ্রাস্ফীতি", "গুণ", "হার", "টার্গেট", "লক্ষ্যমাত্রা", "kpi", "growth", "percent", "meter", "speedometer")
+    private val decisionMarkers = listOf("যদি", "নাকি", "বিকল্প", "সিদ্ধান্ত", "দুটো পথ", "কোন পথে", "শর্ত", "decision", "either", "flowchart", "choose")
+    private val supplyChainMarkers = listOf("সরবরাহ", "উৎপাদন", "আমদানি", "রপ্তানি", "শৃঙ্খল", "কারখানা", "বন্দর", "মধ্যস্বত্বভোগী", "supply chain", "export", "import", "logistics")
+    private val riskMarkers = listOf("ঝুঁকি", "সতর্কতা", "বিপদ", "সংকট", "হুমকি", "প্রতারণা", "হ্যাকিং", "দুর্ঘটনা", "দুর্যোগ", "risk", "threat", "hazard", "heatmap", "scam")
+    private val timelineMarkers = listOf("সময়রেখা", "ইতিহাস", "দশক", "যুগ", "ক্রমবিকাশ", "অধ্যায়", "সাল", "ধারাবাহিক", "timeline", "decade", "history", "milestone")
+    private val geoMarkers = listOf("সীমান্ত", "মানচিত্র", "অঞ্চল", "জেলা", "উপজেলা", "ম্যাপ", "সমুদ্র", "উপকূল", "location", "border", "radar", "region", "port")
+    private val quoteMarkers = listOf("বলেছেন", "জানিয়েছেন", "জানান", "বক্তব্য", "বিবৃতি", "মন্তব্য", "উক্তি", "দাবি করেছেন", "stated", "said", "quote", "briefed")
+    private val hierarchyMarkers = listOf("পিরামিড", "স্তর", "ভিত্তি", "অগ্রাধিকার", "কাঠামো", "hierarchy", "pyramid", "tier", "foundation")
+    private val aiMarkers = listOf("কৃত্রিম বুদ্ধিমত্তা", "এআই", "অ্যালগরিদম", "সিন্যাপ্স", "মেশিন লার্নিং", "algorithm", "neural", "synapse")
+    private val alertMarkers = listOf("জরুরি সতর্কতা", "সতর্ক সংকেত", "লাইভ সম্প্রচার", "ঘূর্ণিঝড় সংকেত", "emergency broadcast", "alert hub", "warning tower")
+
+    /**
+     * Deep script structure analyzer: classifies the analytical / storytelling role of a beat
+     * in O(1) string checks so infographics, flowcharts, dominos, KPI meters, and flat vectors match naturally.
+     */
+    fun analyzeBeatSemantics(text: String): BeatSemanticProfile {
+        val folded = foldBnText(text)
+        val metric = extractDynamicMetric(text)
+        val hasSpeaker = extractSpeakerAndRole(text) != null || quoteMarkers.any { folded.contains(foldBnText(it)) }
+        val negated = detectNegation(text)
+
+        val hasExplicitKpi = (metric != null && (metric.contains('%') || metric.contains('$') || metric.contains('৳'))) ||
+            listOf("শতাংশ", "প্রবৃদ্ধি", "জিডিপি", "মুদ্রাস্ফীতি", "সূচক", "kpi", "percent").any { folded.contains(foldBnText(it)) }
+
+        val intent = when {
+            beforeAfterMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.BEFORE_AFTER
+            causeEffectMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.CAUSE_EFFECT
+            funnelMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.FUNNEL_FILTER
+            hasExplicitKpi -> BeatSemanticIntent.KPI_METRIC
+            riskMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.RISK_HEATMAP
+            supplyChainMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.SUPPLY_CHAIN
+            decisionMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.DECISION_CHOICE
+            aiMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.AI_SYNAPSE
+            hierarchyMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.HIERARCHY_PYRAMID
+            alertMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.BROADCAST_ALERT
+            compareMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.COMPARISON_RANK
+            kpiMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.KPI_METRIC
+            yearSignalRegex.containsMatchIn(folded) || timelineMarkers.any { folded.contains(foldBnText(it)) } ->
+                BeatSemanticIntent.TIMELINE_EVOLUTION
+            geoMarkers.any { folded.contains(foldBnText(it)) } -> BeatSemanticIntent.GEO_LOCUS
+            hasSpeaker -> BeatSemanticIntent.SPEAKER_QUOTE
+            else -> BeatSemanticIntent.NONE
+        }
+        return BeatSemanticProfile(intent = intent, metric = metric, hasSpeaker = hasSpeaker, isNegated = negated)
+    }
 
     private fun extractDynamicMetric(text: String): String? {
         val m = dynamicMetricRegex.find(text)?.value?.trim()
@@ -165,6 +287,8 @@ object OfflineStoryboardEngine {
         val norm = foldBnText(text)
         return when {
             norm.contains("এক হাজার ছয়শো বিয়াল্লিশ") || norm.contains("এক হাজার ছয়শো বিয়াল্লিশ") -> "১,৬৪২ জন"
+            norm.contains("এক হাজার তেইশ") -> "১,০২৩ জন"
+            norm.contains("ঊনচল্লিশ বছর") -> "৩৯ বছর"
             norm.contains("বাইশ হাজার ফুট") -> "২২,০০০ ফুট"
             norm.contains("নয়টি") -> "৯টি আকাশযান"
             norm.contains("এগারো জন") -> "১১ জন"
@@ -354,15 +478,31 @@ object OfflineStoryboardEngine {
         lastPrimaryKind: AnimatedStickerKind?,
         kindUsageCounts: Map<AnimatedStickerKind, Int>,
         lastCategory: StickerCategory?,
-        preferredCategory: StickerCategory? = null
+        preferredCategory: StickerCategory? = null,
+        enableSemanticFallback: Boolean = false,
+        semanticIntent: BeatSemanticIntent = BeatSemanticIntent.NONE,
+        parentContextText: String = ""
     ): List<StickerCatalogEntry> {
         val rawLower = foldBnText(text)
+        val parentLower = if (parentContextText.isNotBlank() && parentContextText != text) {
+            foldBnText(parentContextText)
+        } else {
+            ""
+        }
+        val combinedContextLower = if (parentLower.isNotEmpty()) "$rawLower $parentLower" else rawLower
 
         val tokens = rawLower
             .split(Regex("""[\s,।.!?;:'"()\[\]{}\-–—/]+"""))
             .filter { it.isNotBlank() }
         val stemmedTokens = tokens.map { normalizeToken(it) }.filter { it.length >= 2 }
-        if (stemmedTokens.isEmpty()) return emptyList()
+        val parentDomainTokens = if (parentLower.isNotEmpty()) {
+            parentLower
+                .split(Regex("""[\s,।.!?;:'"()\[\]{}\-–—/]+"""))
+                .filter { it.length >= 2 && it !in stopWords }
+        } else {
+            emptyList()
+        }
+        if (stemmedTokens.isEmpty() && parentDomainTokens.isEmpty()) return emptyList()
 
         val index = StickerCatalogRegistry.keywordIndex
         val hitScores = HashMap<StickerCatalogEntry, Int>(64)
@@ -370,6 +510,7 @@ object OfflineStoryboardEngine {
         for (rawTok in tokens) {
             val normTok = normalizeToken(rawTok)
             if (normTok.length < 2) continue
+            if (rawTok in stopWords && normTok in stopWords) continue
 
             val matchedSet = HashSet<StickerCatalogEntry>()
             index[rawTok]?.let { matchedSet.addAll(it) }
@@ -385,7 +526,27 @@ object OfflineStoryboardEngine {
             }
         }
 
-        // Fast compound-word substring check only when direct index hits are sparse
+        // Context-anchor sparse/fragmented sub-beats with meaningful nouns from the parent cue
+        if (parentDomainTokens.isNotEmpty() && hitScores.size < 4) {
+            for (pTok in parentDomainTokens) {
+                val pNorm = normalizeToken(pTok)
+                if (pNorm.length < 2) continue
+                val matchedSet = HashSet<StickerCatalogEntry>()
+                index[pTok]?.let { matchedSet.addAll(it) }
+                if (pNorm != pTok) {
+                    index[pNorm]?.let { matchedSet.addAll(it) }
+                }
+                for (entry in matchedSet) {
+                    val isPrimary = entry.keywords.any { kw ->
+                        val lk = foldBnText(kw)
+                        lk == pTok || normalizeToken(lk) == pNorm
+                    }
+                    hitScores[entry] = (hitScores[entry] ?: 0) + if (isPrimary) 3 else 1
+                }
+            }
+        }
+
+        // Fast compound-word substring check over canonical seeds only when direct index hits are sparse
         if (hitScores.size < 6) {
             for (entry in StickerCatalogRegistry.compoundFallbackEntries) {
                 var subScore = 0
@@ -402,6 +563,25 @@ object OfflineStoryboardEngine {
                 }
                 if (subScore > 0) {
                     hitScores[entry] = (hitScores[entry] ?: 0) + subScore
+                }
+            }
+        }
+
+        // Deep semantic script analyzer: refine ambiguous matches or elevate bare narrative beats with ADV_*/FLAT_* vectors
+        if (enableSemanticFallback && semanticIntent != BeatSemanticIntent.NONE) {
+            val preferredKinds = semanticIntent.preferredKinds
+            val maxRawBeforeBoost = hitScores.values.maxOrNull() ?: 0
+            if (maxRawBeforeBoost < 10) {
+                for (k in preferredKinds) {
+                    val catEntry = StickerCatalogRegistry.defaultForKind(k)
+                    val cur = hitScores[catEntry] ?: 0
+                    hitScores[catEntry] = maxOf(cur, 6) + if (cur > 0) 4 else 0
+                }
+            } else {
+                for (entry in hitScores.keys.toList()) {
+                    if (entry.baseKind in preferredKinds) {
+                        hitScores[entry] = (hitScores[entry] ?: 0) + 5
+                    }
                 }
             }
         }
@@ -433,6 +613,22 @@ object OfflineStoryboardEngine {
             }
         }
 
+        // Strict anti-mismatch domain guards: prevent social/timer/sunrise/foreign-flag leakage on serious scripts
+        val allowSocialCta = listOf(
+            "সাবস্ক্রাইব", "subscribe", "ফলো", "follow", "লাইক", "like", "চ্যানেল",
+            "youtube", "ইউটিউব", "ফেসবুক", "facebook", "bookmark", "বুকমার্ক", "save", "শেয়ার"
+        ).any { combinedContextLower.contains(foldBnText(it)) }
+        val allowCountdown = listOf(
+            "কাউন্টডাউন", "countdown", "timer", "টাইমার", "321", "3-2-1", "৩-২-১", "3 2 1"
+        ).any { combinedContextLower.contains(foldBnText(it)) }
+        val allowDawnArc = listOf(
+            "ভোর", "সকাল", "দুপুর", "সূর্যোদয়", "dawn", "noon", "sunrise", "morning"
+        ).any { combinedContextLower.contains(foldBnText(it)) }
+        val allowSummitFlag = combinedContextLower.contains("বাংলাদেশ") ||
+            combinedContextLower.contains("পতাকা") ||
+            combinedContextLower.contains("flag") ||
+            combinedContextLower.contains("রাষ্ট্রীয় মর্যাদা")
+
         val hasNonRepeatingKind = lastPrimaryKind != null && hitScores.entries.any { (e, hits) ->
             hits >= 2 && e.baseKind != lastPrimaryKind && e.id !in recentIds
         }
@@ -442,6 +638,21 @@ object OfflineStoryboardEngine {
                 var adjusted = rawHits
                 if (!entry.id.contains("_x_")) adjusted += 2
                 if (preferredCategory != null && entry.category == preferredCategory) adjusted += 10
+                if (!allowSocialCta && (entry.baseKind == AnimatedStickerKind.SUBSCRIBE_CTA ||
+                        entry.baseKind == AnimatedStickerKind.FOLLOW_SUBSCRIBE_PILL ||
+                        entry.category == StickerCategory.SOCIAL_BRANDS)
+                ) {
+                    adjusted -= 220
+                }
+                if (!allowCountdown && entry.baseKind == AnimatedStickerKind.COUNTDOWN_TIMER) {
+                    adjusted -= 180
+                }
+                if (!allowDawnArc && entry.baseKind == AnimatedStickerKind.DAWN_TO_NOON_ARC) {
+                    adjusted -= 160
+                }
+                if (!allowSummitFlag && entry.baseKind == AnimatedStickerKind.SUMMIT_FLAG) {
+                    adjusted -= 160
+                }
                 if (entry.id in recentIds) adjusted -= 60
                 if (entry.baseKind == lastPrimaryKind) {
                     adjusted -= if (hasNonRepeatingKind) 120 else 35
@@ -457,9 +668,13 @@ object OfflineStoryboardEngine {
                     .thenBy { it.first.id }
             )
 
-        val first = scored.first().first
+        // Filter out heavily penalized off-domain hits so semantic/fallback can step in cleanly
+        val viable = scored.filter { it.third > -50 }
+        if (viable.isEmpty()) return emptyList()
+
+        val first = viable.first().first
         // Pick a second distinct visual from a different baseKind only occasionally when fresh
-        val second = scored.drop(1)
+        val second = viable.drop(1)
             .firstOrNull { (cand, rawHits, _) ->
                 rawHits >= 4 &&
                     cand.baseKind != first.baseKind &&
@@ -1081,6 +1296,17 @@ object OfflineStoryboardEngine {
                 AutoContentStyle.ELI5_EXPLAINER_2D -> StickerCategory.ELI5_EXPLAINER_2D
                 else -> null
             }
+            val beatProfile = analyzeBeatSemantics(beat.text)
+            val parentProfile = if (beatProfile.intent == BeatSemanticIntent.NONE && beat.parentCueText != beat.text) {
+                analyzeBeatSemantics(beat.parentCueText)
+            } else {
+                beatProfile
+            }
+            val resolvedSemanticIntent = if (beatProfile.intent != BeatSemanticIntent.NONE) {
+                beatProfile.intent
+            } else {
+                parentProfile.intent
+            }
             var matchedEntries = matchCatalogForBeat(
                 text = beat.text,
                 recentIds = recentCatalogIds,
@@ -1088,7 +1314,10 @@ object OfflineStoryboardEngine {
                 lastPrimaryKind = lastPrimaryKind,
                 kindUsageCounts = kindUsageCounts,
                 lastCategory = lastCategory,
-                preferredCategory = preferredCategory
+                preferredCategory = preferredCategory,
+                enableSemanticFallback = true,
+                semanticIntent = beatProfile.intent,
+                parentContextText = beat.parentCueText
             )
             // If sliced sub-beat had no direct keywords (e.g., verb tail), inspect parent cue with strict anti-repeat
             if (matchedEntries.isEmpty() && beat.parentCueText != beat.text) {
@@ -1099,7 +1328,10 @@ object OfflineStoryboardEngine {
                     lastPrimaryKind = lastPrimaryKind,
                     kindUsageCounts = kindUsageCounts,
                     lastCategory = lastCategory,
-                    preferredCategory = preferredCategory
+                    preferredCategory = preferredCategory,
+                    enableSemanticFallback = true,
+                    semanticIntent = parentProfile.intent,
+                    parentContextText = beat.parentCueText
                 )
             }
 
@@ -1147,6 +1379,7 @@ object OfflineStoryboardEngine {
             }
 
             // Preserve exact SRT/JSON timestamps by inserting an atmospheric pause clip whenever silence >= 800ms precedes a cue
+            val visualStartMs = if (gapBefore in 1L until 800L) (beat.startMs - gapBefore).coerceAtLeast(0L) else beat.startMs
             val clipDur = if (gapBefore >= 800L) {
                 val gapBg = bgRotationPool.firstOrNull { it != lastBg && it != chosenBg && it !in recentBgs }
                     ?: bgRotationPool.firstOrNull { it != lastBg && it != chosenBg }
@@ -1241,19 +1474,15 @@ object OfflineStoryboardEngine {
             )
             lastCardStyle = cardStyle
 
-            val dynamicMetric = if (
-                resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
-                resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ||
-                resolvedStyle == AutoContentStyle.DEFENSE_GEO_2D
-            ) {
-                extractDynamicMetric(beat.text) ?: extractDynamicMetric(beat.parentCueText)
-            } else {
-                null
-            }
+            val dynamicMetric = beatProfile.metric ?: parentProfile.metric
             val subtextTag = when (resolvedStyle) {
                 AutoContentStyle.FACT_EXPLAINER_2D -> {
                     val chapterNo = (idx / 2 + 1).toString().padStart(2, '0')
-                    val shortTopic = extractCalloutBadge(beat.parentCueText, primaryEntry?.bnTitle ?: "বিশ্লেষণ").take(20)
+                    val shortTopic = if (resolvedSemanticIntent != BeatSemanticIntent.NONE) {
+                        resolvedSemanticIntent.bnTag
+                    } else {
+                        extractCalloutBadge(beat.parentCueText, primaryEntry?.bnTitle ?: "বিশ্লেষণ").take(20)
+                    }
                     "$chapterNo  $shortTopic"
                 }
                 AutoContentStyle.POLITICAL_EXPLAINER_2D -> {
@@ -1264,11 +1493,28 @@ object OfflineStoryboardEngine {
                 AutoContentStyle.ELI5_EXPLAINER_2D -> {
                     if (beat.parentCueText.contains("২০১৯") || beat.parentCueText.contains("২০২০") || beat.parentCueText.contains("২০২৫")) {
                         "২০১৯  •  ২০২০  •  ২০২৫"
+                    } else if (resolvedSemanticIntent != BeatSemanticIntent.NONE) {
+                        resolvedSemanticIntent.bnTag
                     } else {
                         extractCalloutBadge(beat.parentCueText, primaryEntry?.bnTitle ?: "সহজ ব্যাখ্যা").take(24)
                     }
                 }
-                else -> styleSubtextTag(resolvedStyle, primaryCat)
+                AutoContentStyle.INFORMATIVE -> {
+                    if (resolvedSemanticIntent != BeatSemanticIntent.NONE) {
+                        "বিশ্লেষণ • ${resolvedSemanticIntent.bnTag}"
+                    } else {
+                        styleSubtextTag(resolvedStyle, primaryCat)
+                    }
+                }
+                else -> {
+                    if (resolvedSemanticIntent != BeatSemanticIntent.NONE &&
+                        (resolvedStyle == AutoContentStyle.DOCUMENTARY || resolvedStyle == AutoContentStyle.BREAKING_NEWS)
+                    ) {
+                        "${categoryCardSubtext(primaryCat)} • ${resolvedSemanticIntent.bnTag}"
+                    } else {
+                        styleSubtextTag(resolvedStyle, primaryCat)
+                    }
+                }
             }
 
             if (customFgAssets.isNotEmpty()) {
@@ -1304,7 +1550,7 @@ object OfflineStoryboardEngine {
                             motionCardStyle = if (isCardSlot) cardStyle else MotionCardStyle.NONE,
                             isNegated = beatNegated && isCardSlot,
                             sfxKind = if (cIdx == 0) AutoSfxKind.WHOOSH_SWIPE else AutoSfxKind.POP_BUBBLE,
-                            startMs = beat.startMs,
+                            startMs = visualStartMs,
                             endMs = beat.endMs,
                             xNorm = xPos,
                             yNorm = yPos,
@@ -1336,7 +1582,12 @@ object OfflineStoryboardEngine {
                         else -> 0.30f
                     }
                     val badge = if (isCardSlot) {
-                        extractCalloutBadge(beat.text, entry.bnTitle)
+                        val beatCallout = extractCalloutBadge(beat.text, "")
+                        when {
+                            dynamicMetric != null -> "$dynamicMetric • ${beatCallout.ifBlank { entry.bnTitle }}".take(24)
+                            beatCallout.length >= 5 -> beatCallout
+                            else -> extractCalloutBadge(beat.parentCueText, entry.bnTitle)
+                        }
                     } else {
                         ""
                     }
@@ -1351,7 +1602,7 @@ object OfflineStoryboardEngine {
                             motionCardStyle = if (isCardSlot) cardStyle else MotionCardStyle.NONE,
                             isNegated = beatNegated && isCardSlot,
                             sfxKind = if (isCardSlot) inferBeatSfxKind(entry.baseKind, beatNegated, idx == 0) else AutoSfxKind.NONE,
-                            startMs = beat.startMs,
+                            startMs = visualStartMs,
                             endMs = beat.endMs,
                             xNorm = xPos,
                             yNorm = yPos,
@@ -1371,7 +1622,12 @@ object OfflineStoryboardEngine {
                 lastCategory = primaryEntry?.category
             } else {
                 val focus = extractFocusKeyword(beat.text).ifBlank { "BREAKING" }
-                val badge = extractCalloutBadge(beat.text, focus)
+                val beatCallout = extractCalloutBadge(beat.text, "")
+                val badge = when {
+                    dynamicMetric != null -> dynamicMetric
+                    beatCallout.length >= 5 -> beatCallout
+                    else -> extractCalloutBadge(beat.parentCueText, focus)
+                }
                 val factFallbacks = listOf(
                     AnimatedStickerKind.FACT_STRATEGY_3STEP_STACK,
                     AnimatedStickerKind.FACT_YEAR_TIMELINE_SLIDER,
@@ -1425,7 +1681,7 @@ object OfflineStoryboardEngine {
                         motionCardStyle = cardStyle,
                         isNegated = beatNegated,
                         sfxKind = inferBeatSfxKind(fallbackKind, beatNegated, idx == 0),
-                        startMs = beat.startMs,
+                        startMs = visualStartMs,
                         endMs = beat.endMs,
                         xNorm = 0.50f,
                         yNorm = 0.42f,
@@ -1500,14 +1756,14 @@ object OfflineStoryboardEngine {
                     }
                 }
 
-                // Staggered warm parchment fact pill cleanly positioned below top headline bar
+                // Staggered warm parchment fact pill only when it carries a concrete metric or strong fact phrase (not 2-word slice fragments)
                 if (idx % 2 == 1) {
-                    val chipText = extractCalloutBadge(beat.text, primaryEntry?.bnTitle ?: "")
-                    if (chipText.length >= 2) {
+                    val chipText = dynamicMetric ?: extractCalloutBadge(beat.text, "")
+                    if (chipText.length >= 6 || dynamicMetric != null) {
                         overlays.add(
                             TextOverlayItem(
                                 text = chipText,
-                                startMs = beat.startMs,
+                                startMs = visualStartMs,
                                 endMs = beat.endMs,
                                 xNorm = 0.05f,
                                 yNorm = 0.228f,
@@ -1721,6 +1977,14 @@ object OfflineStoryboardEngine {
                 "BG_STORY_AIRPORT_TRANSIT"
             listOf("ওটিপি", "ফিশিং", "ডিপফেক", "অনলাইন প্রতারণা", "হ্যাকিং", "এমএলএম", "scam", "phishing", "deepfake", "fraud").any { combined.contains(it) } ->
                 "BG_STORY_DIGITAL_FRAUD_LAB"
+            listOf("গাজা", "ফিলিস্তিন", "ইসরায়েল", "ইসরায়েলি", "বিমান হামলা", "ক্ষেপণাস্ত্র", "gaza", "palestine", "airstrike", "missile").any { combined.contains(it) } ->
+                "BG_DEF_NIGHT_INTERCEPT"
+            listOf("শরণার্থী", "শরণার্থীশিবির", "বাস্তুচ্যুত", "উদ্ধারকর্মী", "refugee", "displaced", "humanitarian").any { combined.contains(it) } ->
+                "BG_MAP_TACTICAL"
+            listOf("নিহত", "প্রাণ হারিয়েছেন", "প্রাণহানি", "শহীদ", "শ্রদ্ধা", "স্মরণ", "memorial", "martyr", "casualty").any { combined.contains(it) } ->
+                "BG_MEMORIAL_GOLD"
+            listOf("বাস্কেটবল", "ফুটবল", "ক্রিকেট", "খেলোয়াড়", "অধিনায়ক", "অলিম্পিক", "ক্রীড়া", "ক্লাব", "sports", "basketball", "athlete", "olympic").any { combined.contains(it) } ->
+                "BG_SPORTS_ARENA"
             listOf("থানা", "পুলিশ", "ভারপ্রাপ্ত", "ঘটনাস্থলে", "গ্রেপ্তার", "টহল", "police", "patrol", "station").any { combined.contains(it) } ->
                 "BG_STORY_POLICE_PATROL"
             listOf("পুতুল", "খড়", "বেলকাঁটা", "কাফন", "ময়দা", "আটা", "লাল রং", "গোলাপ জল", "আগরবাতি", "আলামত", "doll", "evidence").any { combined.contains(it) } ->
@@ -1733,7 +1997,7 @@ object OfflineStoryboardEngine {
                 "BG_STORY_CROWD_INQUIRY"
             listOf("খতিয়ে", "জড়িত", "পেছনে কারা", "তদন্ত", "অনুসন্ধান", "রহস্যজনক", "searchlight", "investigat").any { combined.contains(it) } ->
                 "BG_STORY_NIGHT_SEARCHLIGHT"
-            listOf("সকাল", "সকালে", "রোববার", "ভোর", "নামক", "নামের", "morning", "sunrise", "witness").any { combined.contains(it) } ->
+            listOf("সকাল", "সকালে", "রোববার", "ভোর", "morning", "sunrise", "witness").any { combined.contains(it) } ->
                 "BG_STORY_VILLAGE_MORNING"
             else -> "BG_STORY_VILLAGE_DUSK"
         }
@@ -1837,6 +2101,8 @@ object OfflineStoryboardEngine {
         StickerCategory.MORAL_STORY_2D -> "ইসলামিক ও নৈতিক গল্প"
         StickerCategory.FACT_EXPLAINER_2D -> "ফ্যাক্ট এক্সপ্লেইনার ২ডি"
         StickerCategory.POLITICAL_EXPLAINER_2D -> "নিউজ রাজনীতি"
+        StickerCategory.FLAT_VECTOR_2D -> "ফ্ল্যাট ভেক্টর ২ডি"
+        StickerCategory.ADVANCED_2D -> "অ্যাডভান্স অ্যানিমেশন ২ডি"
         StickerCategory.RIVER_BOAT, StickerCategory.WATER_SKY -> "RIVER & WEATHER"
         StickerCategory.AIR_SKY -> "AVIATION & SKY"
         StickerCategory.CITY_ROAD -> "URBAN & TRANSIT"
@@ -2012,7 +2278,43 @@ object OfflineStoryboardEngine {
 
             AnimatedStickerKind.ELI5_FENCE_SIGNPOST,
             AnimatedStickerKind.ELI5_MOUNTAIN_DETENTION,
-            AnimatedStickerKind.ELI5_MYTH_BUBBLE_DENIED -> AutoSfxKind.ALERT_BUZZ
+            AnimatedStickerKind.ELI5_MYTH_BUBBLE_DENIED,
+            AnimatedStickerKind.FLAT_MEGAPHONE_STAGE,
+            AnimatedStickerKind.ADV_RISK_MATRIX_GRID,
+            AnimatedStickerKind.ADV_ALERT_BROADCAST_HUB -> AutoSfxKind.ALERT_BUZZ
+
+            AnimatedStickerKind.FLAT_ROCKET_LAUNCH_2D,
+            AnimatedStickerKind.ADV_CAUSE_EFFECT_DOMINO -> AutoSfxKind.IMPACT_BOOM
+
+            AnimatedStickerKind.FLAT_SCALES_BALANCE,
+            AnimatedStickerKind.FLAT_CALENDAR_PLANNER,
+            AnimatedStickerKind.FLAT_WALLET_COINS,
+            AnimatedStickerKind.FLAT_HOURGLASS_FLOW,
+            AnimatedStickerKind.ADV_FUNNEL_CONVERSION,
+            AnimatedStickerKind.ADV_FLOWCHART_DECISION,
+            AnimatedStickerKind.ADV_KPI_SPEEDOMETER,
+            AnimatedStickerKind.ADV_VENN_OVERLAP_2D,
+            AnimatedStickerKind.ADV_BAR_RACE_COMPARE,
+            AnimatedStickerKind.ADV_PIPELINE_STAGES,
+            AnimatedStickerKind.ADV_PYRAMID_HIERARCHY,
+            AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4 -> AutoSfxKind.DATA_TICK
+
+            AnimatedStickerKind.FLAT_IDEA_BULB,
+            AnimatedStickerKind.FLAT_BOOK_QUILL,
+            AnimatedStickerKind.FLAT_COMPASS_ROUTE,
+            AnimatedStickerKind.FLAT_FACTORY_GEAR,
+            AnimatedStickerKind.FLAT_SOLAR_TURBINE,
+            AnimatedStickerKind.FLAT_MICROSCOPE_CELL,
+            AnimatedStickerKind.FLAT_SHIELD_PADLOCK,
+            AnimatedStickerKind.FLAT_SATELLITE_DISH,
+            AnimatedStickerKind.ADV_GEO_PIN_RADAR,
+            AnimatedStickerKind.ADV_SUPPLY_CHAIN_NODES,
+            AnimatedStickerKind.ADV_AI_CORE_SYNAPSE -> AutoSfxKind.TECH_CHIME
+
+            AnimatedStickerKind.FLAT_BRIDGE_TRAIN,
+            AnimatedStickerKind.FLAT_GLOBE_TRADE_ARC,
+            AnimatedStickerKind.ADV_PERSONA_QUOTE_SPLIT,
+            AnimatedStickerKind.ADV_BEFORE_AFTER_SLIDER -> AutoSfxKind.WHOOSH_SWIPE
 
             else -> AutoSfxKind.POP_BUBBLE
         }
@@ -2098,6 +2400,27 @@ object OfflineStoryboardEngine {
                         "BG_POL_ROSE_ALERT_STAGE"
                     )
                 )
+            StickerCategory.FLAT_VECTOR_2D ->
+                list.addAll(
+                    listOf(
+                        "BG_ELI5_EMERALD_STAGE",
+                        "BG_FACT_TACTICAL_GRID_MINT",
+                        "BG_MOTION_PRISM_2D",
+                        "BG_DUOTONE_STUDIO_2D",
+                        "BG_ELI5_BORDER_HORIZON"
+                    )
+                )
+            StickerCategory.ADVANCED_2D ->
+                list.addAll(
+                    listOf(
+                        "BG_FACT_BLUEPRINT_SCHEMATIC",
+                        "BG_DATA_MATRIX_DARK",
+                        "BG_HOLO_CYBER_AURORA",
+                        "BG_FACT_TACTICAL_GRID_MINT",
+                        "BG_ELI5_TIMELINE_DARK",
+                        "BG_STOCK_MATRIX"
+                    )
+                )
             StickerCategory.SPORTS_EDU ->
                 list.addAll(listOf("BG_SPORTS_ARENA", "BG_LUXURY_GOLD_OBSIDIAN", "BG_COSMOS_NEBULA", "BG_SKY_DAYLIGHT"))
             StickerCategory.AIR_SKY ->
@@ -2133,6 +2456,8 @@ object OfflineStoryboardEngine {
         StickerCategory.MILITARY_BORDER -> "Border & Tactical Force Backdrop"
         StickerCategory.DEFENSE_AVIATION_2D -> "Tactical Defense, Air Force & Geopolitics 2D Backdrop"
         StickerCategory.ELI5_EXPLAINER_2D -> "ELI5 Forest-Emerald 2D Chalkboard Stage Backdrop"
+        StickerCategory.FLAT_VECTOR_2D -> "Clean Flat-Vector 2D Studio Stage Backdrop"
+        StickerCategory.ADVANCED_2D -> "Advanced Analytical Infographic & Blueprint Backdrop"
         StickerCategory.WAR_FIGHT -> "Conflict & Incident Backdrop"
         StickerCategory.CRIME_CONFLICT -> "Crime, Knife & Brawl Backdrop"
         StickerCategory.HEALTH_RESCUE -> "Search, Medical & Rescue Backdrop"
