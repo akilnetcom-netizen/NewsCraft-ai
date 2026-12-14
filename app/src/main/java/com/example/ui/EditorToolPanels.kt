@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1178,7 +1179,12 @@ fun TemplatesToolPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Video Aspect Ratio", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             AspectRatioOption.entries.forEach { ratio ->
                 FilterChip(
                     selected = project.aspectRatio == ratio,

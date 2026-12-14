@@ -14,7 +14,8 @@ enum class AspectRatioOption(
 ) {
     RATIO_16_9("16:9", 16f / 9f, 1280, 720, 854, 480, 1920, 1080),
     RATIO_9_16("9:16", 9f / 16f, 720, 1280, 480, 854, 1080, 1920),
-    RATIO_1_1("1:1", 1f, 720, 720, 480, 480, 1080, 1080)
+    RATIO_1_1("1:1", 1f, 720, 720, 480, 480, 1080, 1080),
+    RATIO_4_5("4:5", 4f / 5f, 720, 900, 480, 600, 1080, 1350)
 }
 
 enum class ExportResolution(val label: String, val badge: String, val fps: Int, val bitrate: Int) {
@@ -112,7 +113,10 @@ enum class OverlayStyle(val label: String) {
     DOC_HEADLINE_OCHRE("Doc Headline"),
     DOC_FACT_CHIP("Fact Chip"),
     DOC_SPEAKER_CARD("Speaker Lower-3rd"),
-    DOC_QUOTE_CREAM("Quote Parchment")
+    DOC_QUOTE_CREAM("Quote Parchment"),
+    DOC_LEADER_CALLOUT("Leader Callout"),
+    DOC_STARBURST_BADGE("Comic Starburst"),
+    DOC_RUBBER_STAMP("Rubber Stamp")
 }
 
 enum class AutoContentStyle(val label: String, val bnLabel: String) {

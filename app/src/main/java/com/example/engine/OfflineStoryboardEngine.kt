@@ -164,7 +164,10 @@ object OfflineStoryboardEngine {
     private val informativeSignals = listOf(
         "জানেন কি", "অজানা তথ্য", "বিজ্ঞান", "গবেষণা", "ইতিহাস", "পরিসংখ্যান", "ধাপে ধাপে", "টিপস", "কিভাবে",
         "বৈশিষ্ট্য", "কৌশল", "প্রযুক্তি", "মগজ", "আইকিউ", "অবাক তথ্য", "ওয়েবসাইট", "চেকলিস্ট",
-        "fact", "science", "history", "research", "stats", "tips", "guide", "tutorial", "how to", "explain", "200 iq", "brain"
+        "মোটিভেশন", "সফলতা", "সাফল্য", "অনুপ্রেরণা", "শিক্ষা", "পড়াশোনা", "পরীক্ষা", "ক্যারিয়ার", "বুদ্ধিমত্তা",
+        "স্টার্টআপ", "বিনিয়োগ", "ব্যবসা", "অর্থনীতি", "মুদ্রাস্ফীতি", "ব্যাখ্যা", "ফ্যাক্ট",
+        "fact", "science", "history", "research", "stats", "tips", "guide", "tutorial", "how to", "explain",
+        "200 iq", "brain", "motivation", "mindset", "business", "education", "success"
     )
     private val documentarySignals = listOf(
         "সীমান্ত", "আর্কাইভ", "মরদেহ", "নিহত", "প্রাণহানি", "আহত", "অতর্কিত", "তদন্ত", "বিচার", "ন্যায়বিচার", "রাডার", "সেনাবাহিনী",
@@ -174,8 +177,10 @@ object OfflineStoryboardEngine {
         "আবাসিক এলাকা", "নাশকতা", "ক্ষতিগ্রস্ত", "নিরাপত্তা ব্যবস্থা", "জানমাল", "আন্তঃবাহিনী", "সংবাদ বিজ্ঞপ্তি",
         "গাজা", "ফিলিস্তিন", "ইসরায়েল", "ইসরায়েলি", "শরণার্থী", "শরণার্থীশিবির", "বিমান হামলা", "প্রাণ হারিয়েছেন",
         "অলিম্পিক", "যুদ্ধ", "ক্রীড়া ও যুব", "বাস্কেটবল", "খেলোয়াড়", "অধিনায়ক",
+        "দুর্ঘটনা", "অগ্নিকাণ্ড", "অনিয়ম", "দুর্নীতি", "ঘুষ", "সিন্ডিকেট", "রাস্তা অবরোধ", "অবরোধ", "বাস নেই", "শাটার বন্ধ",
+        "অ্যাম্বুলেন্স", "ক্ষয়ক্ষতি", "আগুন", "ক্রাইম", "প্রতারণা",
         "documentary", "archive", "border", "investigation", "verdict", "geopolitics", "chronicle", "tragedy", "explosion", "rescue",
-        "gaza", "palestine", "refugee", "airstrike", "casualty", "war"
+        "gaza", "palestine", "refugee", "airstrike", "casualty", "war", "corruption", "crime", "accident", "barricade"
     )
 
     private val lifestyleSignals = listOf(
@@ -806,7 +811,7 @@ object OfflineStoryboardEngine {
             }
         }
 
-        // Strict anti-mismatch domain guards: prevent social/timer/sunrise/foreign-flag leakage on serious scripts
+        // Strict anti-mismatch domain guards: prevent social/timer/sunrise/ghost/comic/foreign-flag leakage on serious scripts
         val allowSocialCta = listOf(
             "সাবস্ক্রাইব", "subscribe", "ফলো", "follow", "লাইক", "like", "চ্যানেল",
             "youtube", "ইউটিউব", "ফেসবুক", "facebook", "bookmark", "বুকমার্ক", "save", "শেয়ার"
@@ -817,10 +822,28 @@ object OfflineStoryboardEngine {
         val allowDawnArc = listOf(
             "ভোর", "সকাল", "দুপুর", "সূর্যোদয়", "dawn", "noon", "sunrise", "morning"
         ).any { combinedContextLower.contains(foldBnText(it)) }
-        val allowSummitFlag = combinedContextLower.contains("বাংলাদেশ") ||
-            combinedContextLower.contains("পতাকা") ||
-            combinedContextLower.contains("flag") ||
-            combinedContextLower.contains("রাষ্ট্রীয় মর্যাদা")
+        val allowGhost = listOf(
+            "ভূত", "ভুত", "ভৌতিক", "পেত্নী", "অলৌকিক", "প্রেত", "অশরীরী", "ghost", "spooky", "haunted", "horror"
+        ).any { combinedContextLower.contains(foldBnText(it)) }
+        val allowComicHumor = roastSignals.any { combinedContextLower.contains(foldBnText(it)) } ||
+            funnySignals.any { combinedContextLower.contains(foldBnText(it)) } ||
+            listOf("পার্টি", "party", "celebration", "confetti", "উৎসব", "জন্মদিন", "আনন্দ")
+                .any { combinedContextLower.contains(foldBnText(it)) }
+        val allowWeirdGlitchCensor = listOf(
+            "গ্লিচ", "glitch", "vhs", "rgb", "সেন্সর", "censored", "blur", "weird sound", "noise", "অদ্ভুত শব্দ"
+        ).any { combinedContextLower.contains(foldBnText(it)) }
+        val foreignCountryTokens = listOf(
+            "গাজা", "ফিলিস্তিন", "ইসরায়েল", "ইসরায়েলি", "ইউক্রেন", "রাশিয়া", "আমেরিকা", "যুক্তরাষ্ট্র",
+            "ভারত", "পাকিস্তান", "সুদান", "চীন", "মায়ানমার", "gaza", "palestine", "israel", "ukraine", "russia"
+        )
+        val mentionsForeignWithoutBd = foreignCountryTokens.any { combinedContextLower.contains(foldBnText(it)) } &&
+            !combinedContextLower.contains("বাংলাদেশ")
+        val allowSummitFlag = !mentionsForeignWithoutBd && (
+            combinedContextLower.contains("বাংলাদেশ") ||
+                combinedContextLower.contains("পতাকা") ||
+                combinedContextLower.contains("flag") ||
+                combinedContextLower.contains("রাষ্ট্রীয় মর্যাদা")
+            )
 
         val hasNonRepeatingKind = lastPrimaryKind != null && hitScores.entries.any { (e, hits) ->
             hits >= 2 && e.baseKind != lastPrimaryKind && e.id !in recentIds
@@ -852,8 +875,25 @@ object OfflineStoryboardEngine {
                 if (!allowDawnArc && entry.baseKind == AnimatedStickerKind.DAWN_TO_NOON_ARC) {
                     adjusted -= 160
                 }
-                if (!allowSummitFlag && entry.baseKind == AnimatedStickerKind.SUMMIT_FLAG) {
+                if (!allowGhost && (entry.baseKind == AnimatedStickerKind.GHOST_SPOOKY ||
+                        entry.id.contains("ghost", ignoreCase = true))
+                ) {
+                    adjusted -= 220
+                }
+                if (!allowComicHumor && (entry.baseKind == AnimatedStickerKind.CELEBRATION_CONFETTI ||
+                        entry.baseKind == AnimatedStickerKind.LAUGH_LOL_BURST ||
+                        entry.baseKind == AnimatedStickerKind.CLOWN_EXPOSE_BADGE)
+                ) {
+                    adjusted -= 180
+                }
+                if (!allowWeirdGlitchCensor && (entry.baseKind == AnimatedStickerKind.WEIRD_SOUND_SFX ||
+                        entry.baseKind == AnimatedStickerKind.GLITCH_VFX ||
+                        entry.baseKind == AnimatedStickerKind.CENSORED_BAR)
+                ) {
                     adjusted -= 160
+                }
+                if (!allowSummitFlag && entry.baseKind == AnimatedStickerKind.SUMMIT_FLAG) {
+                    adjusted -= 180
                 }
                 if (entry.id in recentIds) adjusted -= 60
                 if (entry.baseKind == lastPrimaryKind) {
@@ -1050,7 +1090,8 @@ object OfflineStoryboardEngine {
         documentaryMode: Boolean = false,
         contentStyle: AutoContentStyle = AutoContentStyle.AUTO_DETECT,
         customAssets: List<CustomTaggedAsset> = emptyList(),
-        visualMode: AutoVisualMode = AutoVisualMode.STICKER_TEXT
+        visualMode: AutoVisualMode = AutoVisualMode.STICKER_TEXT,
+        includeEndCard: Boolean = false
     ): GeneratedStoryboardResult {
         if (cues.isEmpty()) {
             return GeneratedStoryboardResult(emptyList(), emptyList(), emptyList())
@@ -1277,13 +1318,15 @@ object OfflineStoryboardEngine {
             "BG_WAVE_GRADIENT_2D", "BG_KINETIC_STRIPES_2D"
         )
         val infoBgPool = listOf(
-            "BG_INFO_CLEAN_SLATE", "BG_HOLO_CYBER_AURORA", "BG_LUXURY_GOLD_OBSIDIAN",
+            "BG_STORY_EDU_MOTIVATION", "BG_INFO_CLEAN_SLATE", "BG_HOLO_CYBER_AURORA", "BG_LUXURY_GOLD_OBSIDIAN",
             "BG_COSMOS_NEBULA", "BG_DATA_MATRIX_DARK", "BG_SPACE_ORBIT", "BG_TECH_CIRCUIT",
             "BG_GLASS_NAVY_RAYS", "BG_ML_NEURAL", "BG_MOTION_PRISM_2D", "BG_PARTICLE_STARFIELD_2D"
         )
         val lifestyleBgPool = listOf(
             "BG_STORY_PROFESSION_WORK",
             "BG_STORY_FOOD_MARKET",
+            "BG_STORY_MARKET_LOCKDOWN",
+            "BG_STORY_TRANSIT_BLOCKADE",
             "BG_STORY_DOCUMENT_LETTER",
             "BG_STORY_CLOTHING_TEXTILE",
             "BG_STORY_HOUSING_SHELTER",
@@ -1335,6 +1378,10 @@ object OfflineStoryboardEngine {
         )
         val storyDioramaPool = listOf(
             "BG_STORY_SCHEMATIC_MAP",
+            "BG_STORY_TRANSIT_BLOCKADE",
+            "BG_STORY_MARKET_LOCKDOWN",
+            "BG_STORY_EDU_MOTIVATION",
+            "BG_STORY_WAR_HISTORY",
             "BG_STORY_VILLAGE_DUSK",
             "BG_STORY_VILLAGE_MORNING",
             "BG_STORY_EVIDENCE_MACRO",
@@ -1630,20 +1677,25 @@ object OfflineStoryboardEngine {
             }
             val candidateBgs = contextualBgsForCategory(primaryCat, primaryEntry?.sceneBgTheme)
             val lastBg = recentBgs.lastOrNull()
-            val storyPreferredBg = if (
-                visualMode == AutoVisualMode.STICKER_TEXT && (
-                    resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
-                        resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
-                        resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ||
-                        resolvedStyle == AutoContentStyle.DEFENSE_GEO_2D ||
-                        resolvedStyle == AutoContentStyle.ELI5_EXPLAINER_2D ||
-                        resolvedStyle == AutoContentStyle.DOCUMENTARY ||
-                        resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
-                        resolvedStyle == AutoContentStyle.ROASTING_NEWS ||
-                        documentaryMode
-                    )
-            ) {
-                inferDocumentaryDioramaBg(beat.text, beat.parentCueText, resolvedStyle)
+            val storyPreferredBg = if (visualMode == AutoVisualMode.STICKER_TEXT) {
+                val inferred = inferDocumentaryDioramaBg(beat.text, beat.parentCueText, resolvedStyle)
+                val isDocumentaryFamily = resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
+                    resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
+                    resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ||
+                    resolvedStyle == AutoContentStyle.DEFENSE_GEO_2D ||
+                    resolvedStyle == AutoContentStyle.ELI5_EXPLAINER_2D ||
+                    resolvedStyle == AutoContentStyle.DOCUMENTARY ||
+                    resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
+                    resolvedStyle == AutoContentStyle.ROASTING_NEWS ||
+                    resolvedStyle == AutoContentStyle.INFORMATIVE ||
+                    documentaryMode
+                if (isDocumentaryFamily) {
+                    inferred
+                } else if (inferred != "BG_STORY_VILLAGE_DUSK") {
+                    inferred
+                } else {
+                    null
+                }
             } else {
                 null
             }
@@ -2080,11 +2132,20 @@ object OfflineStoryboardEngine {
                 }
             }
 
-            // Editorial documentary staggered headline + fact chips + speaker lower-third overlays
+            // Editorial documentary & explainer-comic staggered headline + starburst + stamp + leader-callout overlays
             // Kept strictly off in PURE_VECTOR / ANIMATION_2D / SVG_SCENE (which display exact numbers on clean visual stages)
-            if (!isNonStickerTextMode &&
-                (resolvedStyle == AutoContentStyle.DOCUMENTARY || resolvedStyle == AutoContentStyle.DEFENSE_GEO_2D || documentaryMode)
-            ) {
+            val isExplainerComicStyle = resolvedStyle == AutoContentStyle.DOCUMENTARY ||
+                resolvedStyle == AutoContentStyle.DEFENSE_GEO_2D ||
+                resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
+                resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ||
+                resolvedStyle == AutoContentStyle.ELI5_EXPLAINER_2D ||
+                resolvedStyle == AutoContentStyle.INFORMATIVE ||
+                resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
+                resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
+                resolvedStyle == AutoContentStyle.ROASTING_NEWS ||
+                documentaryMode
+
+            if (!isNonStickerTextMode && isExplainerComicStyle) {
                 val isNewCue = beat.parentCueText != lastParentCueText
                 if (isNewCue) {
                     lastParentCueText = beat.parentCueText
@@ -2146,19 +2207,66 @@ object OfflineStoryboardEngine {
                     }
                 }
 
-                // Staggered warm parchment fact pill only when it carries a concrete metric or strong fact phrase
+                val foldedBeat = foldBnText(beat.text)
+                val stampWord = when {
+                    foldedBeat.contains("বন্ধ") || foldedBeat.contains("শাটার") -> "বন্ধ"
+                    foldedBeat.contains("বাতিল") || foldedBeat.contains("নাকচ") -> "বাতিল"
+                    foldedBeat.contains("অচল") || foldedBeat.contains("অবরোধ") || foldedBeat.contains("বাস নেই") -> "অচল"
+                    foldedBeat.contains("ভুয়া") || foldedBeat.contains("মিথ্যা") || foldedBeat.contains("প্রতারণা") -> "ভুয়া"
+                    foldedBeat.contains("গ্রেপ্তার") || foldedBeat.contains("থানা") -> "গ্রেপ্তার"
+                    beatNegated -> "অনিশ্চিত"
+                    else -> null
+                }
+                val isDramaBurst = listOf(
+                    "আতঙ্ক", "অবরোধ", "বিস্ফোরণ", "হামলা", "রহস্যজনক", "চমক", "সাফল্য",
+                    "রোস্ট", "ভয়ঙ্কর", "জরুরি", "নিহত", "দুর্ঘটনা"
+                ).any { foldedBeat.contains(foldBnText(it)) }
+
+                if (stampWord != null && idx % 2 == 0) {
+                    overlays.add(
+                        TextOverlayItem(
+                            text = stampWord,
+                            startMs = visualStartMs,
+                            endMs = beat.endMs,
+                            xNorm = 0.74f,
+                            yNorm = 0.25f,
+                            scale = 0.92f,
+                            style = OverlayStyle.DOC_RUBBER_STAMP,
+                            textColorArgb = 0xFFB3261EL
+                        )
+                    )
+                } else if (isDramaBurst || idx % 4 == 0) {
+                    val burstHook = extractCalloutBadge(beat.text, primaryEntry?.bnTitle ?: "গুরুত্বপূর্ণ")
+                    if (burstHook.length >= 2) {
+                        overlays.add(
+                            TextOverlayItem(
+                                text = burstHook,
+                                startMs = visualStartMs,
+                                endMs = beat.endMs,
+                                xNorm = 0.76f,
+                                yNorm = 0.22f,
+                                scale = 0.88f,
+                                style = OverlayStyle.DOC_STARBURST_BADGE,
+                                textColorArgb = 0xFF101A19L
+                            )
+                        )
+                    }
+                }
+
+                // Staggered warm parchment fact pill / pointed leader callout on concrete facts or metrics
                 if (idx % 2 == 1) {
                     val chipText = dynamicMetric ?: extractCalloutBadge(beat.text, "")
                     if (chipText.length >= 6 || dynamicMetric != null) {
+                        val useLeaderCallout = idx % 4 == 1
                         overlays.add(
                             TextOverlayItem(
-                                text = chipText,
+                                text = if (useLeaderCallout) "0.50|0.44|$chipText" else chipText,
                                 startMs = visualStartMs,
                                 endMs = beat.endMs,
-                                xNorm = 0.05f,
-                                yNorm = 0.228f,
+                                xNorm = if (useLeaderCallout) 0.24f else 0.05f,
+                                yNorm = if (useLeaderCallout) 0.24f else 0.228f,
                                 scale = 0.90f,
-                                style = OverlayStyle.DOC_FACT_CHIP,
+                                style = if (useLeaderCallout) OverlayStyle.DOC_LEADER_CALLOUT else OverlayStyle.DOC_FACT_CHIP,
                                 textColorArgb = 0xFF101A19L
                             )
                         )
@@ -2184,6 +2292,41 @@ object OfflineStoryboardEngine {
             }
         }
 
+        // Append +1.5s editorial End Card hold when requested (matching explainer spec: last word end + 1.5s)
+        if (includeEndCard && visualMode == AutoVisualMode.STICKER_TEXT && clips.isNotEmpty()) {
+            val endCardStartMs = clips.sumOf { it.durationMs }.coerceAtLeast(beats.last().endMs)
+            val endCardDurMs = 1500L
+            clips.add(
+                MediaClip(
+                    id = UUID.randomUUID().toString(),
+                    uri = "scene://BG_STORY_END_CARD",
+                    type = ClipType.ANIMATED_SCENE,
+                    title = "End Card",
+                    durationMs = endCardDurMs,
+                    sourceDurationMs = endCardDurMs,
+                    trimStartMs = 0L,
+                    trimEndMs = endCardDurMs,
+                    motionPreset = PhotoMotionPreset.ZOOM_OUT,
+                    transitionOut = NewsTransition.CROSSFADE,
+                    filter = beatFilter,
+                    sceneThemeId = "BG_STORY_END_CARD"
+                )
+            )
+            val summaryTitle = extractCalloutBadge(cues.last().text, "মূল প্রতিবেদন")
+            overlays.add(
+                TextOverlayItem(
+                    text = summaryTitle,
+                    startMs = endCardStartMs,
+                    endMs = endCardStartMs + endCardDurMs,
+                    xNorm = 0.10f,
+                    yNorm = 0.44f,
+                    scale = 1.06f,
+                    style = OverlayStyle.DOC_HEADLINE_OCHRE,
+                    textColorArgb = 0xFFFFFFFFL
+                )
+            )
+        }
+
         val allCueTextLower = cues.joinToString(" ") { it.text }.lowercase()
         val (subPreset, subAnim) = when (resolvedStyle) {
             AutoContentStyle.ISLAMIC_MORAL_STORY -> SubtitlePresetStyle.CREAM_STORY_PILL to SubtitleAnimation.WORD_HIGHLIGHT
@@ -2206,6 +2349,11 @@ object OfflineStoryboardEngine {
         val finalCues = if (
             resolvedStyle == AutoContentStyle.DOCUMENTARY ||
             resolvedStyle == AutoContentStyle.ELI5_EXPLAINER_2D ||
+            resolvedStyle == AutoContentStyle.FACT_EXPLAINER_2D ||
+            resolvedStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D ||
+            resolvedStyle == AutoContentStyle.INFORMATIVE ||
+            resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
+            resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
             documentaryMode
         ) {
             subdivideCuesForDynamicCaptions(cues)
@@ -2349,6 +2497,14 @@ object OfflineStoryboardEngine {
         return when {
             style == AutoContentStyle.ROASTING_NEWS || roastSignals.any { combined.contains(it) } ->
                 "BG_STORY_ROAST_STAGE"
+            listOf("বাস নেই", "বাস স্ট্যান্ড", "বাসস্ট্যান্ড", "রাস্তা অবরোধ", "অবরোধ", "ব্যারিকেড", "অ্যাম্বুলেন্স", "দুর্ঘটনা", "দুর্ঘটনায়", "barricade", "bus stand", "no bus", "blocked road", "accident").any { combined.contains(it) } ->
+                "BG_STORY_TRANSIT_BLOCKADE"
+            listOf("শাটার", "দোকান বন্ধ", "বাজার বন্ধ", "ব্যবসা বন্ধ", "হরতাল", "ট্রাক আটকে", "তালাবদ্ধ", "shutter", "market closed", "lockdown").any { combined.contains(it) } ->
+                "BG_STORY_MARKET_LOCKDOWN"
+            listOf("শিক্ষা", "মোটিভেশন", "সফলতা", "সাফল্য", "পড়াশোনা", "ক্যারিয়ার", "পরীক্ষা", "টিপস", "অনুপ্রেরণা", "আইকিউ", "motivation", "education", "study", "success", "career").any { combined.contains(it) } ->
+                "BG_STORY_EDU_MOTIVATION"
+            listOf("যুদ্ধ", "ইতিহাস", "মুক্তিযুদ্ধ", "আর্কাইভ", "১৯৭১", "সংঘাত", "রণাঙ্গন", "সামরিক", "war", "history", "battle", "archive").any { combined.contains(it) } ->
+                "BG_STORY_WAR_HISTORY"
             listOf("পেশা", "কর্মসংস্থান", "কর্মজীবী", "ফ্রিল্যান্সিং", "শ্রমিক", "কারিগর", "চাকরি", "profession", "career", "workplace", "worker").any { combined.contains(it) } ->
                 "BG_STORY_PROFESSION_WORK"
             listOf("খাদ্য", "চাল", "ডাল", "রেশন", "পুষ্টি", "শস্য", "বাজারদর", "খাবার", "food", "rice", "grain", "ration").any { combined.contains(it) } ->

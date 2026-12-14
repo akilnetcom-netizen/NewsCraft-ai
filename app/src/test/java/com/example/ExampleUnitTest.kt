@@ -9,6 +9,7 @@ import com.example.engine.SvgVectorSceneRenderer
 import com.example.engine.YuvConverter
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
+import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
 import com.example.model.AutoSfxKind
@@ -1672,6 +1673,107 @@ class ExampleUnitTest {
         assertTrue(templateIds.contains("field_reporting_live"))
         assertTrue(templateIds.contains("pro_motion_morph"))
         assertTrue(NewsTemplateCatalog.templates.size >= 20)
+    }
+
+    @Test
+    fun explainerV2_characterLevelJson_4by5Ratio_multiGenre_antiHallucination_andEndCard() {
+        // 1. Verify 4:5 Instagram/Portrait dimension support
+        val ratio45 = AspectRatioOption.RATIO_4_5
+        assertEquals("4:5", ratio45.label)
+        assertEquals(1080, ratio45.width1080)
+        assertEquals(1350, ratio45.height1080)
+
+        // 2. Verify ElevenLabs-style character-level JSON parsing preserves Bengali conjuncts & spelling verbatim
+        val bengaliSentence = "রাস্তায় বাস নেই তাই বাজার বন্ধ"
+        val charsJson = bengaliSentence.map { ch -> "\"$ch\"" }.joinToString(",")
+        val startsJson = bengaliSentence.indices.joinToString(",") { i -> "%.2f".format(java.util.Locale.US, i * 0.12) }
+        val endsJson = bengaliSentence.indices.joinToString(",") { i -> "%.2f".format(java.util.Locale.US, (i + 1) * 0.12) }
+        val charAlignmentJson = """
+            {
+              "alignment": {
+                "characters": [$charsJson],
+                "character_start_times_seconds": [$startsJson],
+                "character_end_times_seconds": [$endsJson]
+              }
+            }
+        """.trimIndent()
+        val parsedCharCues = SrtParser.parseJson(charAlignmentJson)
+        assertTrue("Expected non-empty cues from character-level JSON", parsedCharCues.isNotEmpty())
+        val rejoinedText = parsedCharCues.joinToString(" ") { it.text }.replace(Regex("""\s+"""), " ").trim()
+        assertEquals(bengaliSentence, rejoinedText)
+        assertTrue("Expected millisecond timing converted from seconds", parsedCharCues.last().endMs >= 3000L)
+
+        // 3. Anti-hallucination: ShriPur straw-doll crime script with "আতঙ্ক ও রহস্য" must NOT emit GHOST_SPOOKY
+        val shripurCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3000L, text = "শ্রীপুরে খড়ের পুতুল ও বেলকাঁটা ঘিরে এলাকায় আতঙ্ক ও রহস্য ছড়িয়ে পড়ে।"),
+            SubtitleCue(index = 2, startMs = 3000L, endMs = 6000L, text = "পুলিশ ঘটনাস্থল পরিদর্শন করে আলামত উদ্ধার ও তদন্ত শুরু করেছে।")
+        )
+        val shripurBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = shripurCues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            documentaryMode = true,
+            includeEndCard = true
+        )
+        assertTrue(
+            "Expected zero GHOST_SPOOKY hallucination on crime/mystery script",
+            shripurBoard.stickers.none { it.kind == AnimatedStickerKind.GHOST_SPOOKY }
+        )
+        // Verify +1.5s End Card appended cleanly when includeEndCard = true
+        val lastClip = shripurBoard.sceneClips.last()
+        assertEquals("BG_STORY_END_CARD", lastClip.sceneThemeId)
+        assertEquals(1500L, lastClip.durationMs)
+
+        // 4. Verify illustrated diorama routing, rubber stamp & starburst overlays across multi-genre scripts
+        val transitLockdownCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3200L, text = "সকালে অবরোধের কারণে রাস্তায় কোনো বাস নেই এবং অ্যাম্বুলেন্স আটকে পড়েছে।"),
+            SubtitleCue(index = 2, startMs = 3200L, endMs = 6400L, text = "ব্যবসায়ীরা শাটার নামিয়ে দোকান ও বাজার বন্ধ ঘোষণা করেছেন।")
+        )
+        val transitBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = transitLockdownCues,
+            transitionCycle = listOf(NewsTransition.NEWS_SWEEP_WIPE, NewsTransition.IRIS_CIRCLE),
+            documentaryMode = true
+        )
+        assertTrue(
+            "Expected BG_STORY_TRANSIT_BLOCKADE or BG_STORY_MARKET_LOCKDOWN diorama",
+            transitBoard.sceneClips.any {
+                it.sceneThemeId == "BG_STORY_TRANSIT_BLOCKADE" || it.sceneThemeId == "BG_STORY_MARKET_LOCKDOWN"
+            }
+        )
+        assertTrue(
+            "Expected DOC_RUBBER_STAMP overlay on shutdown/negation beat",
+            transitBoard.textOverlays.any { it.style == OverlayStyle.DOC_RUBBER_STAMP }
+        )
+
+        // 5. Verify multi-genre style classification across education/motivation, war/history, islamic, roast, business
+        assertEquals(
+            AutoContentStyle.INFORMATIVE,
+            OfflineStoryboardEngine.detectContentStyle("শিক্ষা ও ক্যারিয়ারে সফলতা পেতে মোটিভেশন ও অনুপ্রেরণা এবং স্টার্টআপ ব্যবসা কৌশল জরুরি।")
+        )
+        assertEquals(
+            AutoContentStyle.ISLAMIC_MORAL_STORY,
+            OfflineStoryboardEngine.detectContentStyle("পাঁচ ওয়াক্ত নামাজ ও সিজদা এবং কুরআন ও হাদিসের আলোকে তওবা ও শোকরিয়া আদায় করুন।")
+        )
+        assertEquals(
+            AutoContentStyle.ROASTING_NEWS,
+            OfflineStoryboardEngine.detectContentStyle("ভণ্ডামি ও চাপাবাজি নিয়ে আজকের রোস্ট ও মুখোশ উন্মোচন কটাক্ষ।")
+        )
+        val eduWarCues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3000L, text = "শিক্ষা ও মোটিভেশন নিয়ে সফলতার নতুন কৌশল ও ক্যারিয়ার গাইড।"),
+            SubtitleCue(index = 2, startMs = 3000L, endMs = 6000L, text = "১৯৭১ সালের মুক্তিযুদ্ধ ও ইতিহাসের আর্কাইভ থেকে অজানা অধ্যায়।")
+        )
+        val eduWarBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = eduWarCues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            documentaryMode = true
+        )
+        assertTrue(
+            "Expected explainer comic overlays (leader callout / starburst / fact chip)",
+            eduWarBoard.textOverlays.any {
+                it.style == OverlayStyle.DOC_LEADER_CALLOUT ||
+                    it.style == OverlayStyle.DOC_STARBURST_BADGE ||
+                    it.style == OverlayStyle.DOC_FACT_CHIP
+            }
+        )
     }
 }
 

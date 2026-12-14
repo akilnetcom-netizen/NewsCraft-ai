@@ -2,6 +2,7 @@ package com.example.engine
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
@@ -101,6 +102,29 @@ class NewsFrameRenderer(
     private var cachedSubJoinedLines: List<String> = emptyList()
 
     private val filterCache = HashMap<Long, ColorMatrixColorFilter?>(16)
+
+    private val paperGrainPaint: Paint by lazy {
+        val size = 64
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val pixels = IntArray(size * size)
+        var seed = 0x5EED1234
+        for (i in pixels.indices) {
+            seed = seed * 1103515245 + 12345
+            val v = (seed ushr 16) and 0xFF
+            pixels[i] = if (v > 140) {
+                Color.argb(14, 255, 248, 232)
+            } else if (v < 90) {
+                Color.argb(12, 18, 22, 20)
+            } else {
+                Color.TRANSPARENT
+            }
+        }
+        bmp.setPixels(pixels, 0, size, 0, 0, size, size)
+        Paint().apply {
+            shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            isFilterBitmap = false
+        }
+    }
 
     companion object {
         private val WHITESPACE_REGEX = Regex("""\s+""")
@@ -567,33 +591,41 @@ class NewsFrameRenderer(
         allowSyncBitmapDecode: Boolean = true
     ) {
         if (clip.type == ClipType.ANIMATED_SCENE) {
-            val isStoryDiorama = clip.sceneThemeId.startsWith("BG_STORY_")
-            if (isStoryDiorama) {
+            val isExplainerDiorama = clip.sceneThemeId.startsWith("BG_STORY_") ||
+                clip.sceneThemeId.startsWith("BG_POL_") ||
+                clip.sceneThemeId.startsWith("BG_FACT_") ||
+                clip.sceneThemeId.startsWith("BG_ELI5_") ||
+                clip.sceneThemeId.startsWith("BG_DEF_")
+            if (isExplainerDiorama) {
                 val e = easeInOut(progress)
                 var camScale = 1.0f
                 var camPanX = 0f
                 var camPanY = 0f
                 when (clip.motionPreset) {
-                    PhotoMotionPreset.ZOOM_IN -> camScale = 1.0f + 0.14f * e
-                    PhotoMotionPreset.ZOOM_OUT -> camScale = 1.14f - 0.14f * e
+                    PhotoMotionPreset.ZOOM_IN -> camScale = 1.0f + 0.10f * e
+                    PhotoMotionPreset.ZOOM_OUT -> camScale = 1.10f - 0.10f * e
                     PhotoMotionPreset.PAN_LEFT -> {
-                        camScale = 1.11f
-                        camPanX = width * (0.03f - 0.06f * e)
+                        camScale = 1.08f
+                        camPanX = width * (0.024f - 0.048f * e)
                     }
                     PhotoMotionPreset.PAN_RIGHT -> {
-                        camScale = 1.11f
-                        camPanX = width * (-0.03f + 0.06f * e)
+                        camScale = 1.08f
+                        camPanX = width * (-0.024f + 0.048f * e)
                     }
                     PhotoMotionPreset.DIAG_SWEEP -> {
-                        camScale = 1.08f + 0.06f * e
-                        camPanX = width * (-0.025f + 0.05f * e)
-                        camPanY = height * (0.015f - 0.03f * e)
+                        camScale = 1.06f + 0.05f * e
+                        camPanX = width * (-0.02f + 0.04f * e)
+                        camPanY = height * (0.012f - 0.024f * e)
                     }
-                    else -> camScale = 1.0f + 0.08f * e
+                    PhotoMotionPreset.POP_PUNCH -> {
+                        val punch = if (progress < 0.18f) easeInOut(progress / 0.18f) else 1f
+                        camScale = 1.0f + 0.07f * punch
+                    }
+                    else -> camScale = 1.0f + 0.06f * e
                 }
                 canvas.save()
                 canvas.translate(camPanX, camPanY)
-                canvas.scale(camScale, camScale, width * 0.50f, height * 0.56f)
+                canvas.scale(camScale, camScale, width * 0.50f, height * 0.52f)
                 AnimatedStickerCanvasRenderer.drawAnimatedSceneBackdrop(
                     canvas = canvas,
                     w = width,
@@ -604,6 +636,9 @@ class NewsFrameRenderer(
                     alpha = alpha
                 )
                 canvas.restore()
+                // Subtle warm editorial paper-grain texture matching flat 2D comic-explainer look
+                paperGrainPaint.alpha = (alpha * 0.85f).toInt().coerceIn(0, 255)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paperGrainPaint)
             } else {
                 AnimatedStickerCanvasRenderer.drawAnimatedSceneBackdrop(
                     canvas = canvas,
@@ -1689,6 +1724,144 @@ class NewsFrameRenderer(
                     canvas.restore()
                     return
                 }
+                OverlayStyle.DOC_LEADER_CALLOUT -> {
+                    // Format supported: "tx|ty|label" (normalized 0..1 target coords) or plain "label"
+                    val segs = item.text.split("|", limit = 3)
+                    val targetXNorm = if (segs.size == 3) segs[0].toFloatOrNull()?.coerceIn(0.08f, 0.92f) ?: 0.50f else 0.50f
+                    val targetYNorm = if (segs.size == 3) segs[1].toFloatOrNull()?.coerceIn(0.14f, 0.80f) ?: 0.50f else 0.48f
+                    val labelTxt = (if (segs.size == 3) segs[2] else item.text).trim()
+                    if (labelTxt.isEmpty()) return
+
+                    textPaint.typeface = resolveTypeface(labelTxt, headlineTypeface)
+                    textPaint.textSize = (minDim * 0.034f * item.scale).coerceIn(12f, 44f)
+                    val lblW = textPaint.measureText(labelTxt)
+                    val lblBoxW = (lblW + minDim * 0.046f).coerceAtMost(w * 0.72f)
+                    val lblBoxH = textPaint.textSize + minDim * 0.026f
+                    val lcx = (w * item.xNorm).coerceIn(lblBoxW * 0.54f, w - lblBoxW * 0.54f)
+                    val lcy = (h * item.yNorm + slideY).coerceIn(lblBoxH * 0.75f, h * 0.74f)
+                    val tx = w * targetXNorm
+                    val ty = h * targetYNorm
+
+                    // Leader line with crisp contrast halo
+                    strokePaint.shader = null
+                    strokePaint.color = Color.argb((animAlpha * 0.65f).toInt(), 241, 236, 224)
+                    strokePaint.strokeWidth = (minDim * 0.009f).coerceAtLeast(3.5f)
+                    canvas.drawLine(lcx, lcy, tx, ty, strokePaint)
+                    strokePaint.color = Color.argb(animAlpha, 16, 26, 25)
+                    strokePaint.strokeWidth = (minDim * 0.0045f).coerceAtLeast(2f)
+                    canvas.drawLine(lcx, lcy, tx, ty, strokePaint)
+
+                    // Target pin ring & pulsing core
+                    val pulseR = minDim * (0.015f + 0.004f * sin(timeSec * 5f))
+                    solidPaint.color = Color.argb((animAlpha * 0.35f).toInt(), 232, 165, 72)
+                    canvas.drawCircle(tx, ty, pulseR * 1.9f, solidPaint)
+                    solidPaint.color = Color.argb(animAlpha, 232, 165, 72)
+                    canvas.drawCircle(tx, ty, pulseR, solidPaint)
+                    strokePaint.color = Color.argb(animAlpha, 16, 26, 25)
+                    strokePaint.strokeWidth = (minDim * 0.004f).coerceAtLeast(1.8f)
+                    canvas.drawCircle(tx, ty, pulseR, strokePaint)
+
+                    // Callout pill box
+                    rectF.set(lcx - lblBoxW / 2f, lcy - lblBoxH / 2f, lcx + lblBoxW / 2f, lcy + lblBoxH / 2f)
+                    solidPaint.color = Color.argb((animAlpha * 0.96f).toInt(), 241, 236, 224)
+                    canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, solidPaint)
+                    strokePaint.color = Color.argb(animAlpha, 16, 26, 25)
+                    strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
+                    canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, strokePaint)
+
+                    textPaint.shader = null
+                    textPaint.color = Color.argb(animAlpha, 16, 26, 25)
+                    canvas.drawText(labelTxt, lcx, lcy + textPaint.textSize * 0.34f, textPaint)
+                    return
+                }
+                OverlayStyle.DOC_STARBURST_BADGE -> {
+                    val burstText = item.text.trim()
+                    if (burstText.isEmpty()) return
+                    textPaint.typeface = resolveTypeface(burstText, headlineTypeface)
+                    textPaint.textSize = (minDim * 0.040f * item.scale).coerceIn(13f, 52f)
+                    val maxTxtW = w * 0.56f
+                    val measured = textPaint.measureText(burstText)
+                    if (measured > maxTxtW && measured > 1f) textPaint.textSize *= (maxTxtW / measured)
+
+                    val pop = if (enterP < 0.7f) 0.72f + 0.34f * (enterP / 0.7f) else 1.06f - 0.06f * ((enterP - 0.7f) / 0.3f)
+                    val breathe = 1f + 0.025f * sin(timeSec * 3.8f)
+                    val bx = (w * item.xNorm).coerceIn(w * 0.20f, w * 0.80f)
+                    val by = (h * item.yNorm + slideY).coerceIn(h * 0.14f, h * 0.70f)
+                    val rxOuter = maxOf(minDim * 0.18f, textPaint.measureText(burstText) * 0.68f)
+                    val ryOuter = maxOf(minDim * 0.11f, textPaint.textSize * 1.95f)
+                    val spikes = 18
+
+                    clipPath.reset()
+                    for (s in 0 until spikes * 2) {
+                        val angle = (s * PI / spikes).toFloat()
+                        val mult = if (s % 2 == 0) 1.0f else 0.78f
+                        val px = cos(angle) * rxOuter * mult
+                        val py = sin(angle) * ryOuter * mult
+                        if (s == 0) clipPath.moveTo(px, py) else clipPath.lineTo(px, py)
+                    }
+                    clipPath.close()
+
+                    canvas.save()
+                    canvas.translate(bx, by)
+                    canvas.rotate(-3.5f)
+                    canvas.scale(pop * breathe, pop * breathe)
+                    // Offset hard ink drop shadow
+                    canvas.save()
+                    canvas.translate(minDim * 0.010f, minDim * 0.012f)
+                    solidPaint.shader = null
+                    solidPaint.color = Color.argb((animAlpha * 0.78f).toInt(), 16, 26, 25)
+                    canvas.drawPath(clipPath, solidPaint)
+                    canvas.restore()
+
+                    solidPaint.color = Color.argb(animAlpha, 232, 165, 72)
+                    canvas.drawPath(clipPath, solidPaint)
+                    strokePaint.shader = null
+                    strokePaint.color = Color.argb(animAlpha, 16, 26, 25)
+                    strokePaint.strokeWidth = (minDim * 0.007f).coerceAtLeast(2.8f)
+                    canvas.drawPath(clipPath, strokePaint)
+
+                    textPaint.shader = null
+                    textPaint.color = Color.argb(animAlpha, 16, 26, 25)
+                    canvas.drawText(burstText, 0f, textPaint.textSize * 0.34f, textPaint)
+                    canvas.restore()
+                    return
+                }
+                OverlayStyle.DOC_RUBBER_STAMP -> {
+                    val stampTxt = item.text.trim()
+                    if (stampTxt.isEmpty()) return
+                    textPaint.typeface = resolveTypeface(stampTxt, headlineTypeface)
+                    textPaint.textSize = (minDim * 0.056f * item.scale).coerceIn(16f, 74f)
+                    val stampW = (textPaint.measureText(stampTxt) + minDim * 0.068f).coerceAtMost(w * 0.76f)
+                    val stampH = textPaint.textSize + minDim * 0.036f
+                    val sx = (w * item.xNorm).coerceIn(stampW * 0.54f, w - stampW * 0.54f)
+                    val sy = (h * item.yNorm).coerceIn(stampH * 0.7f, h * 0.72f)
+                    val slam = if (enterP < 0.35f) 1.38f - 0.38f * (enterP / 0.35f) else 1.0f
+
+                    canvas.save()
+                    canvas.translate(sx, sy)
+                    canvas.rotate(-7.5f)
+                    canvas.scale(slam, slam)
+                    rectF.set(-stampW / 2f, -stampH / 2f, stampW / 2f, stampH / 2f)
+                    solidPaint.shader = null
+                    solidPaint.color = Color.argb((animAlpha * 0.16f).toInt(), 179, 38, 30)
+                    canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, solidPaint)
+
+                    strokePaint.shader = null
+                    strokePaint.color = Color.argb(animAlpha, 179, 38, 30)
+                    strokePaint.strokeWidth = (minDim * 0.0085f).coerceAtLeast(3f)
+                    canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, strokePaint)
+
+                    val inset = minDim * 0.009f
+                    rectF.inset(inset, inset)
+                    strokePaint.strokeWidth = (minDim * 0.003f).coerceAtLeast(1.4f)
+                    canvas.drawRoundRect(rectF, minDim * 0.008f, minDim * 0.008f, strokePaint)
+
+                    textPaint.shader = null
+                    textPaint.color = Color.argb(animAlpha, 179, 38, 30)
+                    canvas.drawText(stampTxt, 0f, textPaint.textSize * 0.34f, textPaint)
+                    canvas.restore()
+                    return
+                }
                 OverlayStyle.DOC_HEADLINE_OCHRE,
                 OverlayStyle.DOC_FACT_CHIP,
                 OverlayStyle.DOC_SPEAKER_CARD,
@@ -1829,8 +2002,8 @@ class NewsFrameRenderer(
         if (lines.isEmpty()) return
 
         val centerX = w / 2f
-        val anchorY = h * sub.yNorm.coerceIn(0.08f, 0.92f) + animOffsetY
-        val lineSpacing = baseTextSize * 1.26f
+        val anchorY = h * sub.yNorm.coerceIn(0.08f, 0.90f) + animOffsetY
+        val lineSpacing = baseTextSize * 1.44f
         val totalBlockH = lines.size * lineSpacing
 
         canvas.save()
@@ -2075,8 +2248,11 @@ class NewsFrameRenderer(
             SubtitlePresetStyle.RANDOM_SCALE,
             SubtitlePresetStyle.MEME_IMPACT,
             SubtitlePresetStyle.DOC_YELLOW_STROKE -> {
+                val prevBold = textPaint.isFakeBoldText
+                textPaint.isFakeBoldText = true
                 textPaint.shader = null
                 textPaint.style = Paint.Style.STROKE
+                textPaint.strokeCap = Paint.Cap.ROUND
                 textPaint.strokeJoin = Paint.Join.ROUND
                 textPaint.strokeWidth = textPaint.textSize * when (preset) {
                     SubtitlePresetStyle.DOC_YELLOW_STROKE -> 0.22f
@@ -2090,6 +2266,7 @@ class NewsFrameRenderer(
                 textPaint.color = textColor
                 canvas.drawText(text, x, y, textPaint)
                 textPaint.shader = null
+                textPaint.isFakeBoldText = prevBold
             }
             SubtitlePresetStyle.CLASSIC_REVEAL -> {
                 textPaint.shader = null

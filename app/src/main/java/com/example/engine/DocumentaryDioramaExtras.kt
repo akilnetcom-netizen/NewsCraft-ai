@@ -94,6 +94,26 @@ object DocumentaryDioramaExtras {
                 drawDigitalFraudLab(canvas, w, h, p, t, alpha)
                 true
             }
+            "BG_STORY_TRANSIT_BLOCKADE" -> {
+                drawTransitBlockade(canvas, w, h, p, t, alpha)
+                true
+            }
+            "BG_STORY_MARKET_LOCKDOWN" -> {
+                drawMarketLockdown(canvas, w, h, p, t, alpha)
+                true
+            }
+            "BG_STORY_EDU_MOTIVATION" -> {
+                drawEduMotivation(canvas, w, h, p, t, alpha)
+                true
+            }
+            "BG_STORY_WAR_HISTORY" -> {
+                drawWarHistory(canvas, w, h, p, t, alpha)
+                true
+            }
+            "BG_STORY_END_CARD" -> {
+                drawEditorialEndCard(canvas, w, h, p, t, alpha)
+                true
+            }
             else -> false
         }
     }
@@ -582,6 +602,219 @@ object DocumentaryDioramaExtras {
             strokePaint.strokeWidth = minDim * 0.008f
             canvas.drawCircle(nx, ny, rNode, strokePaint)
         }
+    }
+
+    private fun drawTransitBlockade(canvas: Canvas, w: Int, h: Int, p: Float, t: Float, alpha: Int) {
+        val minDim = minOf(w, h).toFloat()
+        val horizonY = h * 0.62f
+
+        // Warm crisis twilight sky
+        fillPaint.shader = cachedLinear(w, h, applyAlpha(Color.rgb(66, 36, 34), alpha), applyAlpha(Color.rgb(218, 134, 86), alpha))
+        canvas.drawRect(0f, 0f, w.toFloat(), horizonY + 4f, fillPaint)
+        fillPaint.shader = null
+
+        // Distant city silhouettes
+        fillPaint.color = applyAlpha(Color.rgb(42, 32, 38), alpha)
+        for (i in 0..7) {
+            val bx = i * (w / 7.2f)
+            val bh = minDim * (0.14f + ((i * 29) % 15) / 100f)
+            canvas.drawRect(bx, horizonY - bh, bx + w * 0.12f, horizonY, fillPaint)
+        }
+
+        // Asphalt street & yellow dashed centerline
+        fillPaint.color = applyAlpha(Color.rgb(36, 40, 46), alpha)
+        canvas.drawRect(0f, horizonY, w.toFloat(), h.toFloat(), fillPaint)
+        fillPaint.color = applyAlpha(Color.rgb(232, 165, 72), alpha)
+        val dashW = w * 0.08f
+        for (i in 0..6) {
+            val dx = i * (w * 0.16f) + w * 0.02f
+            canvas.drawRect(dx, horizonY + (h - horizonY) * 0.35f, dx + dashW, horizonY + (h - horizonY) * 0.39f, fillPaint)
+        }
+
+        // Bus stand shelter sign post on right
+        val signX = w * 0.78f
+        strokePaint.color = applyAlpha(Color.rgb(16, 26, 25), alpha)
+        strokePaint.strokeWidth = minDim * 0.012f
+        canvas.drawLine(signX, horizonY + minDim * 0.04f, signX, horizonY - minDim * 0.28f, strokePaint)
+        rectF.set(signX - minDim * 0.09f, horizonY - minDim * 0.38f, signX + minDim * 0.09f, horizonY - minDim * 0.24f)
+        fillPaint.color = applyAlpha(Color.rgb(241, 236, 224), alpha)
+        canvas.drawRoundRect(rectF, minDim * 0.015f, minDim * 0.015f, fillPaint)
+        strokePaint.strokeWidth = minDim * 0.006f
+        canvas.drawRoundRect(rectF, minDim * 0.015f, minDim * 0.015f, strokePaint)
+        // Red diagonal cross over bus stop sign
+        strokePaint.color = applyAlpha(Color.rgb(179, 38, 30), alpha)
+        strokePaint.strokeWidth = minDim * 0.010f
+        canvas.drawLine(rectF.left + minDim * 0.02f, rectF.top + minDim * 0.02f, rectF.right - minDim * 0.02f, rectF.bottom - minDim * 0.02f, strokePaint)
+
+        // Striped roadblock barricade in middle-left
+        val barL = w * 0.14f
+        val barR = w * 0.56f
+        val barTop = horizonY + (h - horizonY) * 0.12f
+        val barH = minDim * 0.055f
+        rectF.set(barL, barTop, barR, barTop + barH)
+        fillPaint.color = applyAlpha(Color.rgb(241, 236, 224), alpha)
+        canvas.drawRoundRect(rectF, minDim * 0.01f, minDim * 0.01f, fillPaint)
+        fillPaint.color = applyAlpha(Color.rgb(179, 38, 30), alpha)
+        for (s in 0..4) {
+            val sx = barL + s * ((barR - barL) / 5f)
+            canvas.drawRect(sx, barTop, sx + ((barR - barL) / 10f), barTop + barH, fillPaint)
+        }
+        strokePaint.color = applyAlpha(Color.rgb(16, 26, 25), alpha)
+        strokePaint.strokeWidth = minDim * 0.006f
+        canvas.drawRoundRect(rectF, minDim * 0.01f, minDim * 0.01f, strokePaint)
+
+        // Flashing amber/red emergency beacon halo
+        val flash = ((t * 4f).toInt() % 2 == 0)
+        fillPaint.color = Color.argb((alpha * 0.34f).toInt(), if (flash) 239 else 56, if (flash) 68 else 189, if (flash) 68 else 248)
+        canvas.drawCircle(w * 0.35f, barTop - minDim * 0.02f, minDim * (0.08f + 0.02f * sin(t * 8f)), fillPaint)
+    }
+
+    private fun drawMarketLockdown(canvas: Canvas, w: Int, h: Int, p: Float, t: Float, alpha: Int) {
+        val minDim = minOf(w, h).toFloat()
+        fillPaint.shader = cachedLinear(w, h, applyAlpha(Color.rgb(42, 34, 30), alpha), applyAlpha(Color.rgb(18, 22, 24), alpha))
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
+        fillPaint.shader = null
+
+        val deckY = h * 0.68f
+        // Concrete sidewalk
+        fillPaint.color = applyAlpha(Color.rgb(68, 66, 60), alpha)
+        canvas.drawRect(0f, deckY, w.toFloat(), h.toFloat(), fillPaint)
+
+        // Two shop bays with corrugated rolling shutters
+        val bayW = minDim * 0.38f
+        val bayH = minDim * 0.40f
+        val bayGap = minDim * 0.05f
+        val startX = w * 0.5f - bayW - bayGap * 0.5f
+        val topY = deckY - bayH
+
+        for (b in 0..1) {
+            val bx = startX + b * (bayW + bayGap)
+            // Shop outer wall frame
+            rectF.set(bx, topY, bx + bayW, deckY)
+            fillPaint.color = applyAlpha(Color.rgb(142, 148, 144), alpha)
+            canvas.drawRect(rectF, fillPaint)
+
+            // Corrugated shutter horizontal slats
+            strokePaint.color = applyAlpha(Color.rgb(72, 78, 76), alpha)
+            strokePaint.strokeWidth = minDim * 0.005f
+            var sy = topY + minDim * 0.04f
+            while (sy < deckY - minDim * 0.03f) {
+                canvas.drawLine(bx + 4f, sy, bx + bayW - 4f, sy, strokePaint)
+                sy += minDim * 0.034f
+            }
+
+            // Ink outline + Ochre shop signboard above shutter
+            strokePaint.color = applyAlpha(Color.rgb(16, 26, 25), alpha)
+            strokePaint.strokeWidth = minDim * 0.007f
+            canvas.drawRect(rectF, strokePaint)
+
+            rectF.set(bx - minDim * 0.01f, topY - minDim * 0.08f, bx + bayW + minDim * 0.01f, topY)
+            fillPaint.color = applyAlpha(if (b == 0) Color.rgb(232, 165, 72) else Color.rgb(241, 236, 224), alpha)
+            canvas.drawRoundRect(rectF, minDim * 0.01f, minDim * 0.01f, fillPaint)
+            canvas.drawRoundRect(rectF, minDim * 0.01f, minDim * 0.01f, strokePaint)
+
+            // Heavy padlock at bottom center of shutter
+            val lockCx = bx + bayW * 0.5f
+            val lockCy = deckY - minDim * 0.035f
+            val bounce = abs(sin(t * 2.5f + b)) * minDim * 0.006f
+            strokePaint.color = applyAlpha(Color.rgb(232, 165, 72), alpha)
+            strokePaint.strokeWidth = minDim * 0.008f
+            canvas.drawCircle(lockCx, lockCy - minDim * 0.022f - bounce, minDim * 0.022f, strokePaint)
+            rectF.set(lockCx - minDim * 0.028f, lockCy - minDim * 0.012f - bounce, lockCx + minDim * 0.028f, lockCy + minDim * 0.032f - bounce)
+            fillPaint.color = applyAlpha(Color.rgb(179, 38, 30), alpha)
+            canvas.drawRoundRect(rectF, minDim * 0.008f, minDim * 0.008f, fillPaint)
+        }
+    }
+
+    private fun drawEduMotivation(canvas: Canvas, w: Int, h: Int, p: Float, t: Float, alpha: Int) {
+        val minDim = minOf(w, h).toFloat()
+        // Warm sage-teal academic stage with sunlit radial glow
+        fillPaint.shader = cachedLinear(w, h, applyAlpha(Color.rgb(18, 62, 54), alpha), applyAlpha(Color.rgb(10, 28, 28), alpha))
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
+        fillPaint.shader = null
+
+        val glowR = minDim * (0.34f + 0.03f * sin(t * 2.2f))
+        fillPaint.color = Color.argb((alpha * 0.20f).toInt(), 232, 165, 72)
+        canvas.drawCircle(w * 0.5f, h * 0.42f, glowR, fillPaint)
+
+        // Subtle notebook / grid horizon lines
+        strokePaint.color = Color.argb((alpha * 0.14f).toInt(), 241, 236, 224)
+        strokePaint.strokeWidth = 1.5f
+        val step = minDim * 0.12f
+        var y = step
+        while (y < h) {
+            canvas.drawLine(0f, y, w.toFloat(), y, strokePaint)
+            y += step
+        }
+
+        // Ascending 4-step milestone staircase at lower-middle
+        val baseLineY = h * 0.72f
+        val startX = w * 0.16f
+        val stepW = (w * 0.68f) / 4f
+        for (i in 0..3) {
+            val stepH = minDim * (0.07f + i * 0.055f)
+            val sx = startX + i * stepW
+            rectF.set(sx + 4f, baseLineY - stepH, sx + stepW - 4f, baseLineY)
+            fillPaint.color = applyAlpha(if (i == 3) Color.rgb(232, 165, 72) else Color.rgb(34, 96, 84), alpha)
+            canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, fillPaint)
+            strokePaint.color = applyAlpha(Color.rgb(16, 26, 25), alpha)
+            strokePaint.strokeWidth = minDim * 0.005f
+            canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, strokePaint)
+        }
+    }
+
+    private fun drawWarHistory(canvas: Canvas, w: Int, h: Int, p: Float, t: Float, alpha: Int) {
+        val minDim = minOf(w, h).toFloat()
+        // Archival olive-charcoal sky & radial historical sunburst
+        fillPaint.shader = cachedLinear(w, h, applyAlpha(Color.rgb(36, 34, 26), alpha), applyAlpha(Color.rgb(16, 18, 16), alpha))
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
+        fillPaint.shader = null
+
+        val cx = w * 0.5f
+        val cy = h * 0.44f
+        // Alternating warm ochre sunburst rays
+        fillPaint.color = Color.argb((alpha * 0.12f).toInt(), 232, 165, 72)
+        val rays = 12
+        for (i in 0 until rays) {
+            val a1 = Math.toRadians((i * (360.0 / rays) + t * 8.0))
+            val a2 = Math.toRadians((i * (360.0 / rays) + 12.0 + t * 8.0))
+            val rad = maxOf(w, h).toFloat()
+            path.reset()
+            path.moveTo(cx, cy)
+            path.lineTo(cx + (cos(a1) * rad).toFloat(), cy + (sin(a1) * rad).toFloat())
+            path.lineTo(cx + (cos(a2) * rad).toFloat(), cy + (sin(a2) * rad).toFloat())
+            path.close()
+            canvas.drawPath(path, fillPaint)
+        }
+
+        // Ruined/historical skyline silhouette on bottom horizon
+        val hor = h * 0.68f
+        fillPaint.color = applyAlpha(Color.rgb(22, 24, 22), alpha)
+        canvas.drawRect(0f, hor, w.toFloat(), h.toFloat(), fillPaint)
+        for (i in 0..8) {
+            val bx = i * (w / 8.5f)
+            val bh = minDim * (0.08f + ((i * 23) % 14) / 100f)
+            canvas.drawRect(bx, hor - bh, bx + w * 0.10f, hor, fillPaint)
+        }
+    }
+
+    private fun drawEditorialEndCard(canvas: Canvas, w: Int, h: Int, p: Float, t: Float, alpha: Int) {
+        val minDim = minOf(w, h).toFloat()
+        fillPaint.shader = cachedLinear(w, h, applyAlpha(Color.rgb(16, 26, 25), alpha), applyAlpha(Color.rgb(10, 16, 16), alpha))
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
+        fillPaint.shader = null
+
+        // Subtle warm ochre border frame
+        strokePaint.color = Color.argb((alpha * 0.55f).toInt(), 232, 165, 72)
+        strokePaint.strokeWidth = minDim * 0.008f
+        val pad = minDim * 0.055f
+        rectF.set(pad, pad, w - pad, h - pad)
+        canvas.drawRoundRect(rectF, minDim * 0.025f, minDim * 0.025f, strokePaint)
+
+        // Concentric soft accent ring in center
+        strokePaint.color = Color.argb((alpha * 0.22f).toInt(), 241, 236, 224)
+        strokePaint.strokeWidth = minDim * 0.004f
+        canvas.drawCircle(w * 0.5f, h * 0.46f, minDim * (0.28f + 0.02f * sin(t * 2f)), strokePaint)
     }
 
     private fun drawGear(canvas: Canvas, cx: Float, cy: Float, radius: Float, angleDeg: Float, col: Int) {

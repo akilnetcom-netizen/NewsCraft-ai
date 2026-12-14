@@ -803,7 +803,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     documentaryMode = useDocMode,
                     contentStyle = effectiveStyle,
                     customAssets = assetsSnapshot,
-                    visualMode = withTranscript.visualMode
+                    visualMode = withTranscript.visualMode,
+                    includeEndCard = true
                 )
             }
             val finalClips = if (!hasRealUserMedia) generated.sceneClips else withTranscript.clips
@@ -813,8 +814,33 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 withTranscript.textOverlays
             }
             val targetPreset = generated.recommendedSubPreset
+            val isCleanExplainer = generated.detectedStyle in setOf(
+                AutoContentStyle.DOCUMENTARY,
+                AutoContentStyle.FACT_EXPLAINER_2D,
+                AutoContentStyle.POLITICAL_EXPLAINER_2D,
+                AutoContentStyle.ELI5_EXPLAINER_2D,
+                AutoContentStyle.ISLAMIC_MORAL_STORY,
+                AutoContentStyle.SOCIAL_LIFESTYLE,
+                AutoContentStyle.DEFENSE_GEO_2D,
+                AutoContentStyle.INFORMATIVE
+            )
+            val finalCues = if (isCleanExplainer) generated.cues else cues
+            val resolvedLineMode = when {
+                targetPreset == SubtitlePresetStyle.DOC_YELLOW_STROKE -> SubtitleLineMode.MONOLINE
+                targetPreset.isMultilinePreferred -> SubtitleLineMode.MULTILINE
+                else -> withTranscript.subtitles.lineMode
+            }
+            val resolvedYNorm = if (targetPreset == SubtitlePresetStyle.DOC_YELLOW_STROKE) {
+                0.84f
+            } else {
+                withTranscript.subtitles.yNorm
+            }
             updateProject(
                 withTranscript.copy(
+                    showLowerThird = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showLowerThird,
+                    showTicker = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showTicker,
+                    showLiveBadge = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showLiveBadge,
+                    showProgressBar = if (!hasRealUserMedia && isCleanExplainer) true else withTranscript.showProgressBar,
                     clips = finalClips,
                     animatedStickers = generated.stickers,
                     textOverlays = finalOverlays,
@@ -823,10 +849,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                         fileName = fileName,
                         preset = targetPreset,
                         animation = generated.recommendedSubAnim,
+                        lineMode = resolvedLineMode,
+                        yNorm = resolvedYNorm,
                         textColorArgb = targetPreset.defaultTextArgb,
                         highlightColorArgb = targetPreset.defaultHighlightArgb,
                         strokeColorArgb = targetPreset.defaultStrokeArgb,
-                        cues = cues
+                        cues = finalCues
                     )
                 )
             )
@@ -1459,7 +1487,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             documentaryMode = true,
             contentStyle = effectiveStyle,
             customAssets = assetsSnapshot,
-            visualMode = workingProject.visualMode
+            visualMode = workingProject.visualMode,
+            includeEndCard = true
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {

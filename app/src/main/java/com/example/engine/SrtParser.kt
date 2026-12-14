@@ -126,6 +126,12 @@ object SrtParser {
         if (cleaned.isEmpty()) return emptyList()
         val parsed = runCatching { MiniJsonParser(cleaned).parseValue() }.getOrNull() ?: return emptyList()
 
+        // Support ElevenLabs / TTS character-level alignment JSON (`characters` + `character_start_times_seconds` / `_ms`)
+        val charLevelCues = parseCharacterLevelAlignment(parsed)
+        if (charLevelCues.isNotEmpty()) {
+            return groupWordCuesIntoPhrases(charLevelCues)
+        }
+
         val rawItems = extractSegmentObjects(parsed)
         if (rawItems.isEmpty()) return emptyList()
 
@@ -258,6 +264,90 @@ object SrtParser {
         }
         flush()
         return grouped
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun parseCharacterLevelAlignment(root: Any?): List<SubtitleCue> {
+        val rootMap = root as? Map<String, Any?> ?: return emptyList()
+        val alignObj = (rootMap["alignment"] as? Map<String, Any?>)
+            ?: (rootMap["normalized_alignment"] as? Map<String, Any?>)
+            ?: rootMap
+
+        val charsRaw = alignObj["characters"] as? List<*> ?: return emptyList()
+        val startKeysSec = listOf("character_start_times_seconds", "char_start_times_seconds", "start_times_seconds", "character_start_times")
+        val startKeysMs = listOf("character_start_times_ms", "char_start_times_ms", "start_times_ms")
+        val endKeysSec = listOf("character_end_times_seconds", "char_end_times_seconds", "end_times_seconds", "character_end_times")
+        val endKeysMs = listOf("character_end_times_ms", "char_end_times_ms", "end_times_ms")
+
+        var startsIsMs = false
+        val startsRaw: List<*> = startKeysMs.firstNotNullOfOrNull { k ->
+            (alignObj[k] as? List<*>)?.also { startsIsMs = true }
+        } ?: startKeysSec.firstNotNullOfOrNull { k -> alignObj[k] as? List<*> }
+            ?: return emptyList()
+
+        var endsIsMs = false
+        val endsRaw: List<*>? = endKeysMs.firstNotNullOfOrNull { k ->
+            (alignObj[k] as? List<*>)?.also { endsIsMs = true }
+        } ?: endKeysSec.firstNotNullOfOrNull { k -> alignObj[k] as? List<*> }
+
+        val n = minOf(charsRaw.size, startsRaw.size)
+        if (n == 0) return emptyList()
+
+        val startNums = ArrayList<Double>(n)
+        val endNums = ArrayList<Double>(n)
+        for (i in 0 until n) {
+            val sVal = (startsRaw[i] as? Number)?.toDouble() ?: (startNums.lastOrNull() ?: 0.0)
+            val eVal = (endsRaw?.getOrNull(i) as? Number)?.toDouble() ?: (sVal + 0.06)
+            startNums.add(sVal)
+            endNums.add(eVal)
+        }
+        val hasFractional = startNums.any { (it % 1.0) != 0.0 } || endNums.any { (it % 1.0) != 0.0 }
+        val maxEnd = endNums.maxOrNull() ?: 0.0
+        val unitIsMs = startsIsMs || endsIsMs || (!hasFractional && maxEnd >= 150.0)
+
+        fun toMs(v: Double, isMsFlag: Boolean): Long {
+            return if (isMsFlag || unitIsMs) v.roundToLong().coerceAtLeast(0L)
+            else (v * 1000.0).roundToLong().coerceAtLeast(0L)
+        }
+
+        val wordCues = mutableListOf<SubtitleCue>()
+        val wordBuf = StringBuilder()
+        var wordStartMs = -1L
+        var wordEndMs = 0L
+
+        fun flushWord() {
+            if (wordBuf.isEmpty()) return
+            val w = wordBuf.toString()
+            wordBuf.clear()
+            if (w.isNotBlank() && wordStartMs >= 0L) {
+                wordCues.add(
+                    SubtitleCue(
+                        id = UUID.randomUUID().toString(),
+                        index = wordCues.size + 1,
+                        startMs = wordStartMs,
+                        endMs = wordEndMs.coerceAtLeast(wordStartMs + 80L),
+                        text = w
+                    )
+                )
+            }
+            wordStartMs = -1L
+        }
+
+        for (i in 0 until n) {
+            val chStr = charsRaw[i]?.toString() ?: ""
+            if (chStr.isEmpty()) continue
+            val sMs = toMs(startNums[i], startsIsMs)
+            val eMs = toMs(endNums[i], endsIsMs)
+            if (chStr.all { it.isWhitespace() }) {
+                flushWord()
+            } else {
+                if (wordStartMs < 0L) wordStartMs = sMs
+                wordEndMs = maxOf(wordEndMs, eMs)
+                wordBuf.append(chStr)
+            }
+        }
+        flushWord()
+        return wordCues
     }
 
     @Suppress("UNCHECKED_CAST")
