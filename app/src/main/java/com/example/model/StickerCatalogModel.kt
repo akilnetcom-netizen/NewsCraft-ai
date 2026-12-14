@@ -259,7 +259,25 @@ object StickerCatalogRegistry {
         }
     }
 
-    private val bnNormSuffix = Regex("(গুলোর|গুলি|গুলো|দেরকে|দের|গুলোয়|টিতে|টির|টিকে|য়|তে|কে|ের|র)$")
+    private fun stripBnSuffix(s: String): String {
+        val len = s.length
+        return when {
+            len > 5 && s.endsWith("গুলোর") -> s.substring(0, len - 5)
+            len > 5 && s.endsWith("গুলোয়") -> s.substring(0, len - 5)
+            len > 5 && s.endsWith("দেরকে") -> s.substring(0, len - 5)
+            len > 4 && s.endsWith("গুলি") -> s.substring(0, len - 4)
+            len > 4 && s.endsWith("গুলো") -> s.substring(0, len - 4)
+            len > 4 && s.endsWith("টিতে") -> s.substring(0, len - 4)
+            len > 4 && s.endsWith("টিকে") -> s.substring(0, len - 4)
+            len > 3 && s.endsWith("দের") -> s.substring(0, len - 3)
+            len > 3 && s.endsWith("টির") -> s.substring(0, len - 3)
+            len > 2 && s.endsWith("তে") -> s.substring(0, len - 2)
+            len > 2 && s.endsWith("কে") -> s.substring(0, len - 2)
+            len > 2 && s.endsWith("ের") -> s.substring(0, len - 2)
+            len > 1 && (s.endsWith("য়") || s.endsWith("র")) -> s.substring(0, len - 1)
+            else -> s
+        }
+    }
 
     private val splitPhraseSkipTokens: Set<String> by lazy {
         listOf(
@@ -271,61 +289,72 @@ object StickerCatalogRegistry {
             "and", "for", "with", "from", "the", "flat", "vector", "2d"
         ).flatMap { raw ->
             val f = foldBengaliChars(raw)
-            val n = bnNormSuffix.replace(f, "").let { if (it.length >= 4 && it.endsWith("ে")) it.dropLast(1) else it }
+            val step1 = stripBnSuffix(f)
+            val n = if (step1.length >= 4 && step1.endsWith("ে")) step1.dropLast(1) else step1
             listOf(raw, f, n)
         }.toSet()
     }
 
     internal fun normalizeForIndex(raw: String): String {
         val cleaned = foldBengaliChars(raw)
-        val step1 = bnNormSuffix.replace(cleaned, "")
+        val step1 = stripBnSuffix(cleaned)
         return if (step1.length >= 4 && step1.endsWith("ে")) {
-            step1.dropLast(1)
+            step1.substring(0, step1.length - 1)
         } else {
             step1
         }
     }
 
-    private fun addUniqueEntry(list: ArrayList<StickerCatalogEntry>, entry: StickerCatalogEntry) {
-        val sz = list.size
-        if (sz == 0) {
-            list.add(entry)
-            return
-        }
-        if (list[sz - 1] === entry) return
-        if (sz >= 2 && list[sz - 2] === entry) return
-        if (!list.contains(entry)) {
-            list.add(entry)
-        }
-    }
-
     /**
-     * Inverted keyword -> entries index built lazily once for O(1) storyboard matching across 79,000+ items.
-     * Uses compact ArrayList buckets instead of LinkedHashSet to minimize heap overhead on 1-2GB RAM phones.
+     * Inverted keyword -> entries index built lazily once for O(1) storyboard matching across 80,000+ items.
+     * Uses per-entry HashSet deduplication so insertion is strictly O(1) with zero linear bucket scans.
      */
     val keywordIndex: Map<String, List<StickerCatalogEntry>> by lazy {
         val map = HashMap<String, ArrayList<StickerCatalogEntry>>(24_576)
+        val seenKeysForEntry = HashSet<String>(24)
         for (entry in allEntries) {
             if (entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD ||
                 entry.badgeStyle == StickerBadgeStyle.SCENE_BACKDROP_TILE
             ) continue
+            seenKeysForEntry.clear()
             for (kw in entry.keywords) {
                 val lower = foldBengaliChars(kw)
-                if (lower.isNotEmpty()) {
-                    addUniqueEntry(map.getOrPut(lower) { ArrayList(4) }, entry)
-                    val norm = normalizeForIndex(lower)
-                    if (norm.length >= 2 && norm != lower) {
-                        addUniqueEntry(map.getOrPut(norm) { ArrayList(4) }, entry)
-                    }
-                    if (' ' in lower) {
-                        for (part in lower.split(' ')) {
-                            val p = normalizeForIndex(part)
+                if (lower.isEmpty()) continue
+                seenKeysForEntry.add(lower)
+                val step1 = stripBnSuffix(lower)
+                val norm = if (step1.length >= 4 && step1.endsWith("ে")) {
+                    step1.substring(0, step1.length - 1)
+                } else {
+                    step1
+                }
+                if (norm.length >= 2 && norm != lower) {
+                    seenKeysForEntry.add(norm)
+                }
+                var start = 0
+                val len = lower.length
+                if (lower.indexOf(' ') >= 0) {
+                    while (start < len) {
+                        val sp = lower.indexOf(' ', start)
+                        val end = if (sp < 0) len else sp
+                        if (end > start) {
+                            val part = lower.substring(start, end)
+                            val pStep1 = stripBnSuffix(part)
+                            val p = if (pStep1.length >= 4 && pStep1.endsWith("ে")) {
+                                pStep1.substring(0, pStep1.length - 1)
+                            } else {
+                                pStep1
+                            }
                             if (p.length >= 3 && p !in splitPhraseSkipTokens && part !in splitPhraseSkipTokens) {
-                                addUniqueEntry(map.getOrPut(p) { ArrayList(4) }, entry)
+                                seenKeysForEntry.add(p)
                             }
                         }
+                        if (sp < 0) break
+                        start = sp + 1
                     }
                 }
+            }
+            for (key in seenKeysForEntry) {
+                map.getOrPut(key) { ArrayList(4) }.add(entry)
             }
         }
         map

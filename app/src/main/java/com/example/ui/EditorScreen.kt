@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -138,6 +139,7 @@ fun EditorScreen(
     canRedo: Boolean,
     isRecordingVoiceover: Boolean,
     recordingSeconds: Int,
+    isGeneratingScenes: Boolean = false,
     exportState: ExportUiState,
     studioSettings: StudioSettings,
     customAssets: List<CustomTaggedAsset>,
@@ -302,6 +304,36 @@ fun EditorScreen(
                     Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("EXPORT", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        if (isGeneratingScenes) {
+            Surface(
+                color = StudioSurfaceElevated,
+                border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = BroadcastCyan
+                    )
+                    Text(
+                        text = "অটো-সিন ও মোশন গ্রাফিক্স তৈরি হচ্ছে...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

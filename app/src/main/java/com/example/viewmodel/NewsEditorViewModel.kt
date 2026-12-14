@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -130,12 +131,15 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private val voiceRecorder = VoiceoverRecorder(context)
 
     val savedProjects: StateFlow<List<NewsProject>> = repository.projects
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val customAssets: StateFlow<List<CustomTaggedAsset>> = customAssetRepository.assets
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val studioSettings: StateFlow<StudioSettings> = prefs.settings
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudioSettings())
 
     private val _currentProject = MutableStateFlow(createDefaultProject(NewsTemplateCatalog.templates.first()))
@@ -159,6 +163,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private val _recordingSeconds = MutableStateFlow(0)
     val recordingSeconds: StateFlow<Int> = _recordingSeconds.asStateFlow()
 
+    private val _isGeneratingScenes = MutableStateFlow(false)
+    val isGeneratingScenes: StateFlow<Boolean> = _isGeneratingScenes.asStateFlow()
+
     private val _exportState = MutableStateFlow<ExportUiState>(ExportUiState.Idle)
     val exportState: StateFlow<ExportUiState> = _exportState.asStateFlow()
 
@@ -174,6 +181,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private var recordingTimerJob: Job? = null
     private var exportJob: Job? = null
     private var autoSaveJob: Job? = null
+    private var catalogWarmJob: Job? = null
     private var hasUserEdited = false
 
     init {
@@ -187,10 +195,13 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         }
-        viewModelScope.launch(Dispatchers.Default) {
-            // Pre-warm 18,000+ sticker catalog, category buckets & keyword index off the main thread
+    }
+
+    fun warmUpCatalogInBackground() {
+        if (catalogWarmJob != null) return
+        catalogWarmJob = viewModelScope.launch(Dispatchers.Default) {
             StickerCatalogRegistry.byCategoryMap
-            StickerCatalogRegistry.keywordIndex
+            StickerCatalogRegistry.findById("")
         }
     }
 
@@ -256,12 +267,19 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         return generateAutoEli5Reel(replaceClips = true)
     }
 
+    fun createEli5ExplainerProjectAsync(onDone: (Int) -> Unit = {}) {
+        val template = NewsTemplateCatalog.getById("eli5_explainer_2d")
+        startNewProjectFromTemplate(template, includeSampleMedia = false)
+        generateAutoEli5ReelAsync(replaceClips = true, onDone = onDone)
+    }
+
     fun openProject(project: NewsProject) {
         pause()
         clearHistory()
         _currentProject.value = project
         _selectedClipId.value = project.clips.firstOrNull()?.id
         _playheadMs.value = 0L
+        warmUpCatalogInBackground()
     }
 
     fun deleteProject(projectId: String) {
@@ -333,41 +351,44 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             val template = NewsTemplateCatalog.getById(project.templateId)
             val startIndex = project.clips.size
 
-            val newClips = uris.mapIndexed { offset, uri ->
-                runCatching {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val newClips = withContext(Dispatchers.IO) {
+                uris.mapIndexed { offset, uri ->
+                    runCatching {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                    }
+                    val mime = context.contentResolver.getType(uri) ?: ""
+                    val isVideo = mime.startsWith("video/")
+                    val dur = if (isVideo) {
+                        bitmapLoader.probeVideoDurationMs(uri).coerceIn(1500L, 60_000L)
+                    } else {
+                        template.defaultClipDurationMs
+                    }
+                    val idx = startIndex + offset
+                    MediaClip(
+                        uri = uri.toString(),
+                        type = if (isVideo) ClipType.VIDEO else ClipType.PHOTO,
+                        title = queryDisplayName(uri) ?: if (isVideo) "Video ${idx + 1}" else "Photo ${idx + 1}",
+                        durationMs = dur,
+                        sourceDurationMs = dur,
+                        trimStartMs = 0L,
+                        trimEndMs = dur,
+                        motionPreset = if (isVideo) {
+                            PhotoMotionPreset.STATIC
+                        } else {
+                            template.defaultMotionCycle[idx % template.defaultMotionCycle.size]
+                        },
+                        transitionOut = template.defaultTransitionCycle[idx % template.defaultTransitionCycle.size],
+                        filter = template.defaultFilter
                     )
                 }
-                val mime = context.contentResolver.getType(uri) ?: ""
-                val isVideo = mime.startsWith("video/")
-                val dur = if (isVideo) {
-                    bitmapLoader.probeVideoDurationMs(uri).coerceIn(1500L, 60_000L)
-                } else {
-                    template.defaultClipDurationMs
-                }
-                val idx = startIndex + offset
-                MediaClip(
-                    uri = uri.toString(),
-                    type = if (isVideo) ClipType.VIDEO else ClipType.PHOTO,
-                    title = queryDisplayName(uri) ?: if (isVideo) "Video ${idx + 1}" else "Photo ${idx + 1}",
-                    durationMs = dur,
-                    sourceDurationMs = dur,
-                    trimStartMs = 0L,
-                    trimEndMs = dur,
-                    motionPreset = if (isVideo) {
-                        PhotoMotionPreset.STATIC
-                    } else {
-                        template.defaultMotionCycle[idx % template.defaultMotionCycle.size]
-                    },
-                    transitionOut = template.defaultTransitionCycle[idx % template.defaultTransitionCycle.size],
-                    filter = template.defaultFilter
-                )
             }
 
-            val updatedClips = project.clips + newClips
-            updateProject(project.copy(clips = updatedClips))
+            val latest = _currentProject.value
+            val updatedClips = latest.clips + newClips
+            updateProject(latest.copy(clips = updatedClips))
             if (_selectedClipId.value == null) {
                 _selectedClipId.value = newClips.firstOrNull()?.id
             }
@@ -718,29 +739,37 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         onResult: (Int) -> Unit = {}
     ) {
         viewModelScope.launch {
-            val name = queryDisplayName(uri) ?: "transcript.srt"
-            val parsed = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
-                    SrtParser.parseTranscript(reader.readText(), name)
+            _isGeneratingScenes.value = true
+            try {
+                val (name, parsed) = withContext(Dispatchers.IO) {
+                    val fileName = queryDisplayName(uri) ?: "transcript.srt"
+                    val parsedResult = runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                            SrtParser.parseTranscript(reader.readText(), fileName)
+                        }
+                    }.getOrNull()
+                    fileName to parsedResult
                 }
-            }.getOrNull()
 
-            val cues = parsed?.cues.orEmpty()
-            if (cues.isEmpty()) {
-                onResult(0)
-                return@launch
+                val cues = parsed?.cues.orEmpty()
+                if (cues.isEmpty()) {
+                    onResult(0)
+                    return@launch
+                }
+
+                applyImportedTranscriptCuesAsync(
+                    fileName = name,
+                    cues = cues,
+                    autoAnalyzeFootage = autoAnalyzeFootage
+                )
+                onResult(cues.size)
+            } finally {
+                _isGeneratingScenes.value = false
             }
-
-            applyImportedTranscriptCues(
-                fileName = name,
-                cues = cues,
-                autoAnalyzeFootage = autoAnalyzeFootage
-            )
-            onResult(cues.size)
         }
     }
 
-    private fun applyImportedTranscriptCues(
+    private suspend fun applyImportedTranscriptCuesAsync(
         fileName: String,
         cues: List<SubtitleCue>,
         autoAnalyzeFootage: Boolean
@@ -766,14 +795,17 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             val useDocMode = effectiveStyle == AutoContentStyle.DOCUMENTARY ||
                 effectiveStyle == AutoContentStyle.SOCIAL_LIFESTYLE
             val template = NewsTemplateCatalog.getById(withTranscript.templateId)
-            val generated = OfflineStoryboardEngine.generateStoryboard(
-                cues = cues,
-                transitionCycle = template.defaultTransitionCycle,
-                documentaryMode = useDocMode,
-                contentStyle = effectiveStyle,
-                customAssets = customAssets.value,
-                visualMode = withTranscript.visualMode
-            )
+            val assetsSnapshot = customAssets.value
+            val generated = withContext(Dispatchers.Default) {
+                OfflineStoryboardEngine.generateStoryboard(
+                    cues = cues,
+                    transitionCycle = template.defaultTransitionCycle,
+                    documentaryMode = useDocMode,
+                    contentStyle = effectiveStyle,
+                    customAssets = assetsSnapshot,
+                    visualMode = withTranscript.visualMode
+                )
+            }
             val finalClips = if (!hasRealUserMedia) generated.sceneClips else withTranscript.clips
             val finalOverlays = if (!hasRealUserMedia || withTranscript.textOverlays.isEmpty()) {
                 generated.textOverlays
@@ -814,13 +846,22 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
               ]
             }
         """.trimIndent()
-        val parsed = SrtParser.parseTranscript(sampleJson, "Sample_Lifestyle_Needs.json")
-        if (parsed.cues.isNotEmpty()) {
-            applyImportedTranscriptCues(
-                fileName = "Sample_Lifestyle_Needs.json",
-                cues = parsed.cues,
-                autoAnalyzeFootage = true
-            )
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val parsed = withContext(Dispatchers.Default) {
+                    SrtParser.parseTranscript(sampleJson, "Sample_Lifestyle_Needs.json")
+                }
+                if (parsed.cues.isNotEmpty()) {
+                    applyImportedTranscriptCuesAsync(
+                        fileName = "Sample_Lifestyle_Needs.json",
+                        cues = parsed.cues,
+                        autoAnalyzeFootage = true
+                    )
+                }
+            } finally {
+                _isGeneratingScenes.value = false
+            }
         }
     }
 
@@ -845,11 +886,18 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 text = "বিস্তারিত দেখুন আমাদের বিশেষ প্রতিবেদনে"
             )
         )
-        applyImportedTranscriptCues(
-            fileName = "Sample_Bangla_News.srt",
-            cues = sampleCues,
-            autoAnalyzeFootage = true
-        )
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                applyImportedTranscriptCuesAsync(
+                    fileName = "Sample_Bangla_News.srt",
+                    cues = sampleCues,
+                    autoAnalyzeFootage = true
+                )
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
     }
 
     fun updateSubtitleConfig(recordUndo: Boolean = true, transform: (SubtitleStyleConfig) -> SubtitleStyleConfig) {
@@ -1200,8 +1248,65 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    private data class ComputedStoryboardResult(
+        val updatedProject: NewsProject?,
+        val selectedClipId: String? = null,
+        val seekTargetMs: Long = 300L,
+        val stickerCount: Int = 0
+    )
+
+    private fun applyComputedStoryboard(result: ComputedStoryboardResult): Int {
+        val updated = result.updatedProject ?: return 0
+        updateProject(updated)
+        if (result.selectedClipId != null) {
+            _selectedClipId.value = result.selectedClipId
+        }
+        seekTo(result.seekTargetMs)
+        return result.stickerCount
+    }
+
+    fun generateAutoStoryboardAsync(
+        replaceClips: Boolean,
+        useSampleIfEmpty: Boolean = false,
+        onDone: (Int) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val projectSnapshot = _currentProject.value
+                val assetsSnapshot = customAssets.value
+                val computed = withContext(Dispatchers.Default) {
+                    computeAutoStoryboard(
+                        project = projectSnapshot,
+                        assetsSnapshot = assetsSnapshot,
+                        replaceClips = replaceClips,
+                        useSampleIfEmpty = useSampleIfEmpty
+                    )
+                }
+                val count = applyComputedStoryboard(computed)
+                onDone(count)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
+    }
+
     fun generateAutoStoryboard(replaceClips: Boolean, useSampleIfEmpty: Boolean = false): Int {
-        val project = _currentProject.value
+        val computed = computeAutoStoryboard(
+            project = _currentProject.value,
+            assetsSnapshot = customAssets.value,
+            replaceClips = replaceClips,
+            useSampleIfEmpty = useSampleIfEmpty
+        )
+        return applyComputedStoryboard(computed)
+    }
+
+    private fun computeAutoStoryboard(
+        project: NewsProject,
+        assetsSnapshot: List<CustomTaggedAsset>,
+        replaceClips: Boolean,
+        useSampleIfEmpty: Boolean
+    ): ComputedStoryboardResult {
         val template = NewsTemplateCatalog.getById(project.templateId)
 
         val workingProject = if (
@@ -1231,14 +1336,14 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             OfflineStoryboardEngine.buildCuesFromProject(workingProject)
         }
-        if (cues.isEmpty()) return 0
+        if (cues.isEmpty()) return ComputedStoryboardResult(updatedProject = null, stickerCount = 0)
 
         val generated = OfflineStoryboardEngine.generateStoryboard(
             cues = cues,
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = false,
             contentStyle = workingProject.contentStyle,
-            customAssets = customAssets.value,
+            customAssets = assetsSnapshot,
             visualMode = workingProject.visualMode
         )
 
@@ -1269,21 +1374,54 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.subtitles
         }
 
-        updateProject(
-            workingProject.copy(
+        return ComputedStoryboardResult(
+            updatedProject = workingProject.copy(
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = updatedSubtitles
-            )
+            ),
+            selectedClipId = finalClips.firstOrNull()?.id,
+            seekTargetMs = 300L,
+            stickerCount = generated.stickers.size
         )
-        _selectedClipId.value = finalClips.firstOrNull()?.id
-        seekTo(300L)
-        return generated.stickers.size
+    }
+
+    fun generateAutoDocumentaryReelAsync(replaceClips: Boolean = true, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val projectSnapshot = _currentProject.value
+                val assetsSnapshot = customAssets.value
+                val computed = withContext(Dispatchers.Default) {
+                    computeAutoDocumentaryReel(
+                        project = projectSnapshot,
+                        assetsSnapshot = assetsSnapshot,
+                        replaceClips = replaceClips
+                    )
+                }
+                val count = applyComputedStoryboard(computed)
+                onDone(count)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
     }
 
     fun generateAutoDocumentaryReel(replaceClips: Boolean = true): Int {
-        val project = _currentProject.value
+        val computed = computeAutoDocumentaryReel(
+            project = _currentProject.value,
+            assetsSnapshot = customAssets.value,
+            replaceClips = replaceClips
+        )
+        return applyComputedStoryboard(computed)
+    }
+
+    private fun computeAutoDocumentaryReel(
+        project: NewsProject,
+        assetsSnapshot: List<CustomTaggedAsset>,
+        replaceClips: Boolean
+    ): ComputedStoryboardResult {
         val template = NewsTemplateCatalog.getById(project.templateId)
 
         val workingProject = if (project.subtitles.cues.isEmpty() && project.scriptText.isBlank()) {
@@ -1308,7 +1446,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             OfflineStoryboardEngine.buildCuesFromProject(workingProject)
         }
-        if (cues.isEmpty()) return 0
+        if (cues.isEmpty()) return ComputedStoryboardResult(updatedProject = null, stickerCount = 0)
 
         val effectiveStyle = if (workingProject.contentStyle == AutoContentStyle.AUTO_DETECT) {
             AutoContentStyle.DOCUMENTARY
@@ -1320,7 +1458,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = true,
             contentStyle = effectiveStyle,
-            customAssets = customAssets.value,
+            customAssets = assetsSnapshot,
             visualMode = workingProject.visualMode
         )
 
@@ -1362,8 +1500,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.aspectRatio
         }
 
-        updateProject(
-            workingProject.copy(
+        return ComputedStoryboardResult(
+            updatedProject = workingProject.copy(
                 aspectRatio = targetAspectRatio,
                 showLowerThird = false,
                 showTicker = false,
@@ -1373,15 +1511,48 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = docSub
-            )
+            ),
+            selectedClipId = finalClips.firstOrNull()?.id,
+            seekTargetMs = 300L,
+            stickerCount = generated.stickers.size
         )
-        _selectedClipId.value = finalClips.firstOrNull()?.id
-        seekTo(300L)
-        return generated.stickers.size
+    }
+
+    fun generateAutoEli5ReelAsync(replaceClips: Boolean = true, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val projectSnapshot = _currentProject.value
+                val assetsSnapshot = customAssets.value
+                val computed = withContext(Dispatchers.Default) {
+                    computeAutoEli5Reel(
+                        project = projectSnapshot,
+                        assetsSnapshot = assetsSnapshot,
+                        replaceClips = replaceClips
+                    )
+                }
+                val count = applyComputedStoryboard(computed)
+                onDone(count)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
     }
 
     fun generateAutoEli5Reel(replaceClips: Boolean = true): Int {
-        val project = _currentProject.value
+        val computed = computeAutoEli5Reel(
+            project = _currentProject.value,
+            assetsSnapshot = customAssets.value,
+            replaceClips = replaceClips
+        )
+        return applyComputedStoryboard(computed)
+    }
+
+    private fun computeAutoEli5Reel(
+        project: NewsProject,
+        assetsSnapshot: List<CustomTaggedAsset>,
+        replaceClips: Boolean
+    ): ComputedStoryboardResult {
         val template = NewsTemplateCatalog.getById("eli5_explainer_2d")
         val eli5SampleScript = """
             00:00 - 00:03 সহজ ভাষায় আজকের জটিল বিষয়টি একদম পরিষ্কারভাবে বুঝে নেওয়া যাক
@@ -1407,14 +1578,14 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             OfflineStoryboardEngine.buildCuesFromProject(workingProject)
         }
-        if (cues.isEmpty()) return 0
+        if (cues.isEmpty()) return ComputedStoryboardResult(updatedProject = null, stickerCount = 0)
 
         val generated = OfflineStoryboardEngine.generateStoryboard(
             cues = cues,
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = false,
             contentStyle = AutoContentStyle.ELI5_EXPLAINER_2D,
-            customAssets = customAssets.value
+            customAssets = assetsSnapshot
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -1442,8 +1613,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             cues = if (isAutoOrEmptySubs) generated.cues else workingProject.subtitles.cues
         )
 
-        updateProject(
-            workingProject.copy(
+        return ComputedStoryboardResult(
+            updatedProject = workingProject.copy(
                 templateId = template.id,
                 aspectRatio = AspectRatioOption.RATIO_9_16,
                 primaryColorHex = template.primaryColorHex,
@@ -1457,19 +1628,52 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = eli5Sub
-            )
+            ),
+            selectedClipId = finalClips.firstOrNull()?.id,
+            seekTargetMs = 300L,
+            stickerCount = generated.stickers.size
         )
-        _selectedClipId.value = finalClips.firstOrNull()?.id
-        seekTo(300L)
-        return generated.stickers.size
     }
 
     /**
      * Switches the auto-visual generation mode (Sticker+Text / Pure Vector / 2D Animation / SVG)
      * and replaces previously auto-generated scenes, stickers, and overlays cleanly in-place.
      */
+    fun selectVisualModeAndGenerateAsync(mode: AutoVisualMode, onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val projectSnapshot = _currentProject.value
+                val assetsSnapshot = customAssets.value
+                val computed = withContext(Dispatchers.Default) {
+                    computeVisualModeUpdate(
+                        project = projectSnapshot,
+                        assetsSnapshot = assetsSnapshot,
+                        mode = mode
+                    )
+                }
+                val count = applyComputedStoryboard(computed)
+                onDone(count)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
+    }
+
     fun selectVisualModeAndGenerate(mode: AutoVisualMode): Int {
-        val project = _currentProject.value
+        val computed = computeVisualModeUpdate(
+            project = _currentProject.value,
+            assetsSnapshot = customAssets.value,
+            mode = mode
+        )
+        return applyComputedStoryboard(computed)
+    }
+
+    private fun computeVisualModeUpdate(
+        project: NewsProject,
+        assetsSnapshot: List<CustomTaggedAsset>,
+        mode: AutoVisualMode
+    ): ComputedStoryboardResult {
         val template = NewsTemplateCatalog.getById(project.templateId)
         val hasRealUserMedia = project.clips.any {
             it.type == ClipType.PHOTO || it.type == ClipType.VIDEO
@@ -1497,8 +1701,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             OfflineStoryboardEngine.buildCuesFromProject(baseProject)
         }
         if (cues.isEmpty()) {
-            updateProject(baseProject)
-            return 0
+            return ComputedStoryboardResult(updatedProject = baseProject, stickerCount = 0)
         }
 
         val useDocMode = baseProject.contentStyle == AutoContentStyle.DOCUMENTARY ||
@@ -1508,7 +1711,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = useDocMode,
             contentStyle = baseProject.contentStyle,
-            customAssets = customAssets.value,
+            customAssets = assetsSnapshot,
             visualMode = mode
         )
 
@@ -1528,36 +1731,41 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             baseProject.subtitles
         }
 
-        updateProject(
-            baseProject.copy(
+        return ComputedStoryboardResult(
+            updatedProject = baseProject.copy(
                 visualMode = mode,
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 textOverlays = generated.textOverlays,
                 subtitles = updatedSubtitles
-            )
+            ),
+            selectedClipId = finalClips.firstOrNull()?.id,
+            seekTargetMs = 300L,
+            stickerCount = generated.stickers.size
         )
-        _selectedClipId.value = finalClips.firstOrNull()?.id
-        seekTo(300L)
-        return generated.stickers.size
     }
 
     fun setVoiceoverUri(uri: Uri) {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val dur = bitmapLoader.probeAudioDurationMs(uri)
-        val name = queryDisplayName(uri) ?: "Voiceover Audio"
-        val p = _currentProject.value
-        updateProject(
-            p.copy(
-                audio = p.audio.copy(
-                    voiceoverUri = uri.toString(),
-                    voiceoverName = name,
-                    voiceoverDurationMs = dur
+        viewModelScope.launch {
+            val (dur, name) = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val d = bitmapLoader.probeAudioDurationMs(uri)
+                val n = queryDisplayName(uri) ?: "Voiceover Audio"
+                d to n
+            }
+            val p = _currentProject.value
+            updateProject(
+                p.copy(
+                    audio = p.audio.copy(
+                        voiceoverUri = uri.toString(),
+                        voiceoverName = name,
+                        voiceoverDurationMs = dur
+                    )
                 )
             )
-        )
+        }
     }
 
     fun clearVoiceover() {
@@ -1570,20 +1778,24 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setBgmUri(uri: Uri) {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val name = queryDisplayName(uri) ?: "Background Music"
-        val p = _currentProject.value
-        updateProject(
-            p.copy(
-                audio = p.audio.copy(
-                    bgmUri = uri.toString(),
-                    bgmName = name,
-                    bgmPresetId = null
+        viewModelScope.launch {
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                queryDisplayName(uri) ?: "Background Music"
+            }
+            val p = _currentProject.value
+            updateProject(
+                p.copy(
+                    audio = p.audio.copy(
+                        bgmUri = uri.toString(),
+                        bgmName = name,
+                        bgmPresetId = null
+                    )
                 )
             )
-        )
+        }
     }
 
     fun selectBgmPreset(presetId: String?) {
@@ -1859,7 +2071,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(650L)
-            repository.saveProject(project)
+            withContext(Dispatchers.IO) {
+                repository.saveProject(project)
+            }
         }
     }
 

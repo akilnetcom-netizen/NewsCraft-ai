@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     val canRedo by vm.canRedo.collectAsStateWithLifecycle()
     val isRecording by vm.isRecordingVoiceover.collectAsStateWithLifecycle()
     val recordingSec by vm.recordingSeconds.collectAsStateWithLifecycle()
+    val isGeneratingScenes by vm.isGeneratingScenes.collectAsStateWithLifecycle()
     val exportState by vm.exportState.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
 
@@ -215,14 +217,16 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onAutoDocumentaryProject = {
                     vm.startNewProjectFromTemplate(NewsTemplateCatalog.getById("breaking_24"), includeSampleMedia = false)
-                    val count = vm.generateAutoDocumentaryReel(replaceClips = true)
-                    Toast.makeText(context, "$count documentary visuals generated offline!", Toast.LENGTH_SHORT).show()
                     navController.navigate(ROUTE_EDITOR)
+                    vm.generateAutoDocumentaryReelAsync(replaceClips = true) { count ->
+                        Toast.makeText(context, "$count documentary visuals generated offline!", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onEli5ExplainerProject = {
-                    val count = vm.createEli5ExplainerProject()
-                    Toast.makeText(context, "ELI5 2D স্টুডিও প্রস্তুত ($count অ্যানিমেশন)!", Toast.LENGTH_SHORT).show()
                     navController.navigate(ROUTE_EDITOR)
+                    vm.createEli5ExplainerProjectAsync { count ->
+                        Toast.makeText(context, "ELI5 2D স্টুডিও প্রস্তুত ($count অ্যানিমেশন)!", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onOpenTemplateGallery = {
                     navController.navigate(ROUTE_TEMPLATES)
@@ -254,6 +258,9 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         }
 
         composable(ROUTE_EDITOR) {
+            LaunchedEffect(Unit) {
+                vm.warmUpCatalogInBackground()
+            }
             EditorScreen(
                 project = currentProject,
                 selectedClipId = selectedClipId,
@@ -264,6 +271,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 canRedo = canRedo,
                 isRecordingVoiceover = isRecording,
                 recordingSeconds = recordingSec,
+                isGeneratingScenes = isGeneratingScenes,
                 exportState = exportState,
                 studioSettings = settings,
                 customAssets = customAssets,
@@ -282,8 +290,9 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onPickMedia = { launchMediaPicker() },
                 onAddSampleMedia = vm::addSamplePhotosToCurrentProject,
                 onAutoDocumentaryReel = {
-                    val count = vm.generateAutoDocumentaryReel(replaceClips = true)
-                    Toast.makeText(context, "$count documentary animated visuals ready!", Toast.LENGTH_SHORT).show()
+                    vm.generateAutoDocumentaryReelAsync(replaceClips = true) { count ->
+                        Toast.makeText(context, "$count documentary animated visuals ready!", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onAutoAnimateAll = vm::autoAnimateAllClips,
                 onMoveClip = vm::moveClip,
@@ -319,12 +328,13 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onUpdateScript = vm::updateScriptText,
                 onSelectContentStyle = vm::updateContentStyle,
                 onSelectVisualMode = { mode ->
-                    val count = vm.selectVisualModeAndGenerate(mode)
-                    Toast.makeText(
-                        context,
-                        "${mode.bnLabel} মোডে ${count}টি দৃশ্য তৈরি হয়েছে",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    vm.selectVisualModeAndGenerateAsync(mode) { count ->
+                        Toast.makeText(
+                            context,
+                            "${mode.bnLabel} মোডে ${count}টি দৃশ্য তৈরি হয়েছে",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 },
                 onSendScriptToTicker = vm::sendScriptToTickerAndHeadline,
                 onUploadBgm = {
@@ -384,12 +394,14 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     gifStickerPicker.launch(arrayOf("image/gif", "image/*"))
                 },
                 onAutoGenerateScenes = {
-                    val count = vm.generateAutoStoryboard(replaceClips = true, useSampleIfEmpty = true)
-                    Toast.makeText(context, "$count animated scenes & stickers generated offline!", Toast.LENGTH_SHORT).show()
+                    vm.generateAutoStoryboardAsync(replaceClips = true, useSampleIfEmpty = true) { count ->
+                        Toast.makeText(context, "$count animated scenes & stickers generated offline!", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onAutoMatchStickersOnly = {
-                    val count = vm.generateAutoStoryboard(replaceClips = false, useSampleIfEmpty = true)
-                    Toast.makeText(context, "$count keyword-matched stickers added!", Toast.LENGTH_SHORT).show()
+                    vm.generateAutoStoryboardAsync(replaceClips = false, useSampleIfEmpty = true) { count ->
+                        Toast.makeText(context, "$count keyword-matched stickers added!", Toast.LENGTH_SHORT).show()
+                    }
                 },
                 onUpdateSticker = vm::updateAnimatedSticker,
                 onDuplicateSticker = vm::duplicateAnimatedSticker,

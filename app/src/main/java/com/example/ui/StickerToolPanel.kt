@@ -170,9 +170,16 @@ fun StickerToolPanel(
         }
     }
 
-    val allCatalog = remember { StickerCatalogRegistry.allEntries }
-    val recentEntries = remember(studioSettings.recentCatalogIds) {
-        studioSettings.recentCatalogIds.mapNotNull { StickerCatalogRegistry.findById(it) }
+    val allCatalog by produceState<List<StickerCatalogEntry>>(initialValue = emptyList()) {
+        value = withContext(Dispatchers.Default) { StickerCatalogRegistry.allEntries }
+    }
+    val recentEntries by produceState<List<StickerCatalogEntry>>(
+        initialValue = emptyList(),
+        studioSettings.recentCatalogIds
+    ) {
+        value = withContext(Dispatchers.Default) {
+            studioSettings.recentCatalogIds.mapNotNull { StickerCatalogRegistry.findById(it) }
+        }
     }
     val favFilterKey = if (showFavoritesOnly) studioSettings.favoriteCatalogIds else emptySet<String>()
     val filteredEntries by produceState<List<StickerCatalogEntry>>(
@@ -230,10 +237,13 @@ fun StickerToolPanel(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
+                        val catalogBadgeCount = if (allCatalog.isNotEmpty()) "${allCatalog.size}+" else "84,000+"
                         Text(
-                            "Offline Auto Visuals (${allCatalog.size}+ Elements)",
+                            "Offline Auto Visuals ($catalogBadgeCount Elements)",
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
