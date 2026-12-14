@@ -25,12 +25,21 @@ import com.example.model.AnimatedStickerKind
 import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
+import com.example.model.AutoVisualMode
 import com.example.model.ClipType
 import com.example.model.CustomAssetRole
 import com.example.model.CustomTaggedAsset
 import com.example.model.ExportResolution
 import com.example.model.FitMode
+import com.example.model.GradientAnimMode
+import com.example.model.GradientConfig
+import com.example.model.GradientPreset
+import com.example.model.LayerBlendMode
+import com.example.model.LayerBlurMode
+import com.example.model.PathAnchorPoint
 import com.example.model.StickerMotion
+import com.example.model.VectorMorphShape
+import com.example.model.VectorPathPreset
 import com.example.model.parseCustomAssetTags
 import com.example.model.LogoConfig
 import com.example.model.LowerThirdStyle
@@ -649,7 +658,13 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         )
     }
 
-    fun addTextOverlay(text: String, style: OverlayStyle, yNorm: Float = 0.25f) {
+    fun addTextOverlay(
+        text: String,
+        style: OverlayStyle,
+        yNorm: Float = 0.25f,
+        gradient: GradientConfig = GradientConfig(),
+        blendMode: LayerBlendMode = LayerBlendMode.NORMAL
+    ) {
         if (text.isBlank()) return
         val total = _currentProject.value.totalDurationMs.coerceAtLeast(5000L)
         val item = TextOverlayItem(
@@ -657,9 +672,22 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             startMs = _playheadMs.value.coerceAtMost(total - 1000L),
             endMs = (_playheadMs.value + 4000L).coerceAtMost(total),
             yNorm = yNorm,
-            style = style
+            style = style,
+            gradient = gradient,
+            blendMode = blendMode
         )
         updateProject(_currentProject.value.copy(textOverlays = _currentProject.value.textOverlays + item))
+    }
+
+    fun updateTextOverlay(
+        id: String,
+        recordUndo: Boolean = true,
+        transform: (TextOverlayItem) -> TextOverlayItem
+    ) {
+        val updated = _currentProject.value.textOverlays.map {
+            if (it.id == id) transform(it) else it
+        }
+        updateProject(_currentProject.value.copy(textOverlays = updated), recordUndo = recordUndo)
     }
 
     fun removeTextOverlay(id: String) {
@@ -667,6 +695,20 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             _currentProject.value.copy(
                 textOverlays = _currentProject.value.textOverlays.filterNot { it.id == id }
             )
+        )
+    }
+
+    fun updateProjectBackdropBlur(
+        blur: Float,
+        mode: LayerBlurMode,
+        recordUndo: Boolean = false
+    ) {
+        updateProject(
+            _currentProject.value.copy(
+                globalBackdropBlur = blur.coerceIn(0f, 1f),
+                backdropBlurMode = mode
+            ),
+            recordUndo = recordUndo
         )
     }
 
@@ -729,7 +771,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 transitionCycle = template.defaultTransitionCycle,
                 documentaryMode = useDocMode,
                 contentStyle = effectiveStyle,
-                customAssets = customAssets.value
+                customAssets = customAssets.value,
+                visualMode = withTranscript.visualMode
             )
             val finalClips = if (!hasRealUserMedia) generated.sceneClips else withTranscript.clips
             val finalOverlays = if (!hasRealUserMedia || withTranscript.textOverlays.isEmpty()) {
@@ -845,6 +888,70 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             motion = kind.defaultMotion
         )
         updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+    }
+
+    fun addMorphShapeSticker(
+        from: VectorMorphShape = VectorMorphShape.CIRCLE,
+        to: VectorMorphShape = VectorMorphShape.STAR,
+        gradientPreset: GradientPreset = GradientPreset.CYBER_NEON_3
+    ): AnimatedStickerItem {
+        val project = _currentProject.value
+        val start = _playheadMs.value.coerceAtLeast(0L)
+        val total = project.totalDurationMs.coerceAtLeast(4000L)
+        val end = (start + 4000L).coerceAtLeast(start + 1500L).coerceAtMost(maxOf(total, start + 4000L))
+        val item = AnimatedStickerItem(
+            kind = AnimatedStickerKind.VECTOR_MORPH_SHAPE,
+            label = "${from.label} → ${to.label}",
+            showLabelOnVideo = false,
+            startMs = start,
+            endMs = end,
+            scale = 1.25f,
+            motion = StickerMotion.PULSE,
+            morphFromShape = from,
+            morphToShape = to,
+            morphSpeed = 1.0f,
+            gradient = GradientConfig(
+                preset = gradientPreset,
+                animMode = GradientAnimMode.FLOW_SLIDE,
+                applyToFill = true,
+                applyToStroke = true
+            )
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+        return item
+    }
+
+    fun addPenPathMotionSticker(): AnimatedStickerItem {
+        val project = _currentProject.value
+        val start = _playheadMs.value.coerceAtLeast(0L)
+        val total = project.totalDurationMs.coerceAtLeast(4000L)
+        val end = (start + 4500L).coerceAtLeast(start + 1800L).coerceAtMost(maxOf(total, start + 4500L))
+        val item = AnimatedStickerItem(
+            kind = AnimatedStickerKind.PEN_MOTION_PATH,
+            label = "Pen Motion Path",
+            showLabelOnVideo = false,
+            startMs = start,
+            endMs = end,
+            scale = 1.15f,
+            motion = StickerMotion.FLOAT,
+            motionPathPreset = VectorPathPreset.PEN_CUSTOM,
+            penPathPoints = listOf(
+                PathAnchorPoint(0.20f, 0.56f),
+                PathAnchorPoint(0.50f, 0.28f),
+                PathAnchorPoint(0.80f, 0.52f)
+            ),
+            orientAlongPath = true,
+            morphFromShape = VectorMorphShape.ARROW_RIGHT,
+            morphToShape = VectorMorphShape.ARROW_RIGHT,
+            gradient = GradientConfig(
+                preset = GradientPreset.GOLD_ROYAL_4,
+                animMode = GradientAnimMode.FLOW_SLIDE,
+                applyToFill = true,
+                applyToStroke = true
+            )
+        )
+        updateProject(project.copy(animatedStickers = project.animatedStickers + item))
+        return item
     }
 
     fun addCatalogSticker(entry: StickerCatalogEntry) {
@@ -1131,7 +1238,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = false,
             contentStyle = workingProject.contentStyle,
-            customAssets = customAssets.value
+            customAssets = customAssets.value,
+            visualMode = workingProject.visualMode
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -1212,7 +1320,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             transitionCycle = template.defaultTransitionCycle,
             documentaryMode = true,
             contentStyle = effectiveStyle,
-            customAssets = customAssets.value
+            customAssets = customAssets.value,
+            visualMode = workingProject.visualMode
         )
 
         val finalClips = if (replaceClips || workingProject.clips.isEmpty()) {
@@ -1348,6 +1457,84 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = eli5Sub
+            )
+        )
+        _selectedClipId.value = finalClips.firstOrNull()?.id
+        seekTo(300L)
+        return generated.stickers.size
+    }
+
+    /**
+     * Switches the auto-visual generation mode (Sticker+Text / Pure Vector / 2D Animation / SVG)
+     * and replaces previously auto-generated scenes, stickers, and overlays cleanly in-place.
+     */
+    fun selectVisualModeAndGenerate(mode: AutoVisualMode): Int {
+        val project = _currentProject.value
+        val template = NewsTemplateCatalog.getById(project.templateId)
+        val hasRealUserMedia = project.clips.any {
+            it.type == ClipType.PHOTO || it.type == ClipType.VIDEO
+        }
+
+        val baseProject = if (project.subtitles.cues.isEmpty() && project.scriptText.isBlank()) {
+            val sampleScript = """
+                00:00 - 00:04 মহাসড়কে নিরাপত্তা ও উদ্ধার তৎপরতায় নতুন ১০০টি ইউনিট যুক্ত হয়েছে
+                00:04 - 00:08 বিদ্যুৎ ও গ্যাস খাতে পাঁচশো কোটি টাকার নতুন বাজেট অনুমোদন
+                00:08 - 00:12 বাংলাদেশের আকাশসীমায় বিমান বাহিনীর ২২,০০০ ফুট উচ্চতায় বিশেষ মহড়া
+                00:12 - 00:16 অর্থনীতি ও প্রযুক্তিতে ২৫ শতাংশ প্রবৃদ্ধি নিয়ে বিশেষ বিশ্লেষণ
+            """.trimIndent()
+            project.copy(scriptText = sampleScript, visualMode = mode)
+        } else {
+            project.copy(visualMode = mode)
+        }
+
+        val isAutoOrEmptySubs = baseProject.subtitles.cues.isEmpty() ||
+            baseProject.subtitles.fileName.startsWith("Auto_")
+        val cues = if (baseProject.scriptText.isNotBlank() && isAutoOrEmptySubs) {
+            OfflineStoryboardEngine.buildCuesFromProject(
+                baseProject.copy(subtitles = baseProject.subtitles.copy(cues = emptyList()))
+            )
+        } else {
+            OfflineStoryboardEngine.buildCuesFromProject(baseProject)
+        }
+        if (cues.isEmpty()) {
+            updateProject(baseProject)
+            return 0
+        }
+
+        val useDocMode = baseProject.contentStyle == AutoContentStyle.DOCUMENTARY ||
+            baseProject.contentStyle == AutoContentStyle.SOCIAL_LIFESTYLE
+        val generated = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = template.defaultTransitionCycle,
+            documentaryMode = useDocMode,
+            contentStyle = baseProject.contentStyle,
+            customAssets = customAssets.value,
+            visualMode = mode
+        )
+
+        val finalClips = if (!hasRealUserMedia) generated.sceneClips else baseProject.clips
+        val updatedSubtitles = if (isAutoOrEmptySubs) {
+            baseProject.subtitles.copy(
+                enabled = true,
+                fileName = baseProject.subtitles.fileName.ifBlank { "Auto_Script_Captions" },
+                preset = generated.recommendedSubPreset,
+                animation = generated.recommendedSubAnim,
+                textColorArgb = generated.recommendedSubPreset.defaultTextArgb,
+                highlightColorArgb = generated.recommendedSubPreset.defaultHighlightArgb,
+                strokeColorArgb = generated.recommendedSubPreset.defaultStrokeArgb,
+                cues = generated.cues
+            )
+        } else {
+            baseProject.subtitles
+        }
+
+        updateProject(
+            baseProject.copy(
+                visualMode = mode,
+                clips = finalClips,
+                animatedStickers = generated.stickers,
+                textOverlays = generated.textOverlays,
+                subtitles = updatedSubtitles
             )
         )
         _selectedClipId.value = finalClips.firstOrNull()?.id

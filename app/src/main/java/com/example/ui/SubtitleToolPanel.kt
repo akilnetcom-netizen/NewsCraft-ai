@@ -66,6 +66,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.AutoVisualMode
+import com.example.model.GradientAnimMode
+import com.example.model.GradientPreset
 import com.example.model.SubtitleAnimation
 import com.example.model.SubtitleFontOption
 import com.example.model.SubtitleLineMode
@@ -112,6 +115,7 @@ private val highlightSwatches = listOf(
 @Composable
 fun SubtitleToolPanel(
     subtitles: SubtitleStyleConfig,
+    visualMode: AutoVisualMode = AutoVisualMode.STICKER_TEXT,
     onUploadSrt: () -> Unit,
     onLoadSampleSrt: () -> Unit,
     onLoadSampleJson: () -> Unit = {},
@@ -119,7 +123,8 @@ fun SubtitleToolPanel(
     onSeekToCue: (Long) -> Unit,
     onSelectPreset: (SubtitlePresetStyle) -> Unit,
     onUpdateConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
-    onAutoMotionReel: () -> Unit = {}
+    onAutoMotionReel: () -> Unit = {},
+    onSelectVisualMode: (AutoVisualMode) -> Unit = {}
 ) {
     var activeSubTab by remember { mutableStateOf(SubtitleSubTab.PRESETS) }
 
@@ -238,6 +243,11 @@ fun SubtitleToolPanel(
                 }
             }
         }
+
+        VisualModeSwitcherSection(
+            selectedMode = visualMode,
+            onSelectMode = onSelectVisualMode
+        )
 
         // Always-visible Quick Controls for Subtitle Size (বড়-ছোট) & Vertical Position (উপর-নিচ)
         Surface(
@@ -431,6 +441,47 @@ fun SubtitleToolPanel(
                     selectedArgb = subtitles.strokeColorArgb,
                     onSelect = { argb -> onUpdateConfig(true) { it.copy(strokeColorArgb = argb) } }
                 )
+
+                Text("Animated Text Gradient", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(GradientPreset.entries) { preset ->
+                        FilterChip(
+                            selected = subtitles.gradient.preset == preset,
+                            onClick = {
+                                onUpdateConfig(true) {
+                                    it.copy(
+                                        gradient = it.gradient.copy(
+                                            preset = preset,
+                                            applyToText = true
+                                        )
+                                    )
+                                }
+                            },
+                            label = { Text(preset.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = BroadcastCyan,
+                                selectedLabelColor = StudioBlack
+                            )
+                        )
+                    }
+                }
+
+                if (subtitles.gradient.preset != GradientPreset.NONE) {
+                    Text("Gradient Animation Mode", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        GradientAnimMode.entries.forEach { anim ->
+                            FilterChip(
+                                selected = subtitles.gradient.animMode == anim,
+                                onClick = {
+                                    onUpdateConfig(true) {
+                                        it.copy(gradient = it.gradient.copy(animMode = anim))
+                                    }
+                                },
+                                label = { Text(anim.name.lowercase().replace('_', ' ')) }
+                            )
+                        }
+                    }
+                }
             }
 
             SubtitleSubTab.FONT -> {

@@ -63,6 +63,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -166,6 +167,7 @@ fun EditorScreen(
     onFitClipsToVoiceover: () -> Unit,
     onUpdateScript: (String) -> Unit,
     onSelectContentStyle: (com.example.model.AutoContentStyle) -> Unit,
+    onSelectVisualMode: (com.example.model.AutoVisualMode) -> Unit,
     onSendScriptToTicker: () -> Unit,
     onUploadBgm: () -> Unit,
     onSelectBgmPreset: (String?) -> Unit,
@@ -176,7 +178,7 @@ fun EditorScreen(
     onUpdateNewsText: (
         String, String, String, String, String, Boolean, Boolean, Boolean, com.example.model.LowerThirdStyle
     ) -> Unit,
-    onAddOverlay: (String, com.example.model.OverlayStyle) -> Unit,
+    onAddOverlay: (String, com.example.model.OverlayStyle, com.example.model.GradientConfig, com.example.model.LayerBlendMode) -> Unit,
     onRemoveOverlay: (String) -> Unit,
     onToggleProgressBar: (Boolean) -> Unit,
     onUploadSrt: () -> Unit,
@@ -186,6 +188,9 @@ fun EditorScreen(
     onSelectSubtitlePreset: (SubtitlePresetStyle) -> Unit,
     onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
     onAddSticker: (AnimatedStickerKind) -> Unit,
+    onAddMorphSticker: () -> Unit = {},
+    onAddPenMotionSticker: () -> Unit = {},
+    onUpdateProjectBackdropBlur: (Float, com.example.model.LayerBlurMode) -> Unit = { _, _ -> },
     onAddCatalogSticker: (com.example.model.StickerCatalogEntry) -> Unit,
     onToggleFavoriteCatalogItem: (String) -> Unit,
     onSaveCustomAsset: (
@@ -315,6 +320,15 @@ fun EditorScreen(
             onUpdateStickerPosition = { stickerId, newX, newY ->
                 onUpdateSticker(stickerId, false) { it.copy(xNorm = newX, yNorm = newY) }
             },
+            onUpdateStickerPoints = { stickerId, points ->
+                onUpdateSticker(stickerId, false) {
+                    it.copy(
+                        penPathPoints = points,
+                        motionPathPreset = com.example.model.VectorPathPreset.PEN_CUSTOM
+                    )
+                }
+            },
+            onAddPenMotionSticker = onAddPenMotionSticker,
             stageModifier = Modifier
                 .fillMaxWidth()
                 .weight(0.38f)
@@ -500,6 +514,7 @@ fun EditorScreen(
                     onClearTranscript = onClearSubtitles,
                     onSeekTo = onSeekTo,
                     onSelectContentStyle = onSelectContentStyle,
+                    onSelectVisualMode = onSelectVisualMode,
                     onSendScriptToTicker = onSendScriptToTicker,
                     onAutoGenerateScenes = onAutoGenerateScenes,
                     onAutoDocumentaryReel = onAutoDocumentaryReel,
@@ -512,6 +527,7 @@ fun EditorScreen(
                 )
                 EditorToolTab.SUBTITLES -> SubtitleToolPanel(
                     subtitles = project.subtitles,
+                    visualMode = project.visualMode,
                     onUploadSrt = onUploadSrt,
                     onLoadSampleSrt = onLoadSampleSrt,
                     onLoadSampleJson = onLoadSampleJson,
@@ -519,7 +535,8 @@ fun EditorScreen(
                     onSeekToCue = onSeekTo,
                     onSelectPreset = onSelectSubtitlePreset,
                     onUpdateConfig = onUpdateSubtitleConfig,
-                    onAutoMotionReel = onAutoGenerateScenes
+                    onAutoMotionReel = onAutoGenerateScenes,
+                    onSelectVisualMode = onSelectVisualMode
                 )
                 EditorToolTab.STICKERS -> StickerToolPanel(
                     project = project,
@@ -531,10 +548,13 @@ fun EditorScreen(
                     onDeleteCustomAsset = onDeleteCustomAsset,
                     onInsertCustomAsset = onInsertCustomAsset,
                     onAddSticker = onAddSticker,
+                    onAddMorphSticker = onAddMorphSticker,
+                    onAddPenMotionSticker = onAddPenMotionSticker,
                     onAddCatalogSticker = onAddCatalogSticker,
                     onToggleFavorite = onToggleFavoriteCatalogItem,
                     onImportCustomGifSticker = onImportCustomGifSticker,
                     onSelectContentStyle = onSelectContentStyle,
+                    onSelectVisualMode = onSelectVisualMode,
                     onAutoGenerateScenes = onAutoGenerateScenes,
                     onAutoDocumentaryReel = onAutoDocumentaryReel,
                     onAutoMatchStickersOnly = onAutoMatchStickersOnly,
@@ -575,12 +595,18 @@ fun EditorScreen(
                 )
                 EditorToolTab.FILTER -> FilterToolPanel(
                     selectedClip = selectedClip,
+                    globalBackdropBlur = project.globalBackdropBlur,
+                    backdropBlurMode = project.backdropBlurMode,
                     onSelectFilterForClip = { filter ->
                         selectedClip?.let { c -> onUpdateClip(c.id, true) { it.copy(filter = filter) } }
                     },
                     onUpdateTone = { bright, cont ->
                         selectedClip?.let { c -> onUpdateClip(c.id, false) { it.copy(brightness = bright, contrast = cont) } }
                     },
+                    onUpdateClipBackdropBlur = { blur ->
+                        selectedClip?.let { c -> onUpdateClip(c.id, false) { it.copy(backdropBlur = blur) } }
+                    },
+                    onUpdateGlobalBackdropBlur = onUpdateProjectBackdropBlur,
                     onApplyFilterToAll = onApplyFilterToAll
                 )
             }
@@ -663,16 +689,27 @@ private fun PlaybackStageAndScrubber(
     onSeekTo: (Long) -> Unit,
     onAutoAnimateAll: () -> Unit,
     onUpdateStickerPosition: (String, Float, Float) -> Unit,
+    onUpdateStickerPoints: (String, List<com.example.model.PathAnchorPoint>) -> Unit = { _, _ -> },
+    onAddPenMotionSticker: () -> Unit = {},
     stageModifier: Modifier = Modifier
 ) {
     val targetBitmapDim = if (lowRamMode) 480 else 640
     var dragEditMode by remember { mutableStateOf(false) }
+    var penEditMode by remember { mutableStateOf(false) }
     var stageSize by remember { mutableStateOf(IntSize(1, 1)) }
     var activeDragStickerId by remember { mutableStateOf<String?>(null) }
+    var draggingPenNodeIndex by remember { mutableStateOf<Int?>(null) }
     var snapXActive by remember { mutableStateOf(false) }
     var snapYActive by remember { mutableStateOf(false) }
     val latestStickers by rememberUpdatedState(project.animatedStickers)
     val latestIsPlaying by rememberUpdatedState(isPlaying)
+
+    val currentPlayhead by playheadFlow.collectAsStateWithLifecycle()
+    val activeTargetSticker = remember(latestStickers, currentPlayhead, activeDragStickerId) {
+        latestStickers.firstOrNull { it.id == activeDragStickerId }
+            ?: latestStickers.firstOrNull { currentPlayhead in it.startMs..it.endMs }
+            ?: latestStickers.lastOrNull()
+    }
 
     BoxWithConstraints(
         modifier = stageModifier
@@ -696,72 +733,109 @@ private fun PlaybackStageAndScrubber(
             modifier = previewModifier
                 .clip(RoundedCornerShape(10.dp))
                 .border(
-                    width = if (dragEditMode) 2.dp else 1.dp,
-                    color = if (dragEditMode) BroadcastCyan else StudioOutline,
+                    width = if (penEditMode) 2.dp else if (dragEditMode) 2.dp else 1.dp,
+                    color = if (penEditMode) BreakingAmber else if (dragEditMode) BroadcastCyan else StudioOutline,
                     shape = RoundedCornerShape(10.dp)
                 )
                 .onSizeChanged { stageSize = it }
-                .pointerInput(dragEditMode) {
-                    if (!dragEditMode) return@pointerInput
-                    var curX = 0.5f
-                    var curY = 0.5f
-                    detectDragGestures(
-                        onDragStart = { startOffset ->
-                            val sw = stageSize.width.coerceAtLeast(1).toFloat()
-                            val sh = stageSize.height.coerceAtLeast(1).toFloat()
-                            val nx = (startOffset.x / sw).coerceIn(0f, 1f)
-                            val ny = (startOffset.y / sh).coerceIn(0f, 1f)
-                            val curPlayhead = playheadFlow.value
-                            val stickersPool = latestStickers
-                            val visible = stickersPool.filter { curPlayhead in it.startMs..it.endMs }
-                            val pool = visible.ifEmpty { stickersPool }
-                            val target = pool.minByOrNull { st ->
-                                hypot(st.xNorm - nx, st.yNorm - ny)
-                            }
-                            activeDragStickerId = target?.id
-                            if (target != null) {
-                                curX = target.xNorm
-                                curY = target.yNorm
-                                if (latestIsPlaying) onTogglePlayPause()
-                            }
-                        },
-                        onDrag = { change, dragAmount ->
-                            val id = activeDragStickerId ?: return@detectDragGestures
-                            change.consume()
-                            val sw = stageSize.width.coerceAtLeast(1).toFloat()
-                            val sh = stageSize.height.coerceAtLeast(1).toFloat()
-                            curX = (curX + dragAmount.x / sw).coerceIn(0.12f, 0.88f)
-                            curY = (curY + dragAmount.y / sh).coerceIn(0.14f, 0.80f)
-                            val sx = if (abs(curX - 0.50f) < 0.025f) {
-                                snapXActive = true
-                                0.50f
-                            } else {
+                .pointerInput(dragEditMode, penEditMode, activeTargetSticker?.id, activeTargetSticker?.penPathPoints?.size) {
+                    if (penEditMode) {
+                        detectDragGestures(
+                            onDragStart = { startOffset ->
+                                val sw = stageSize.width.coerceAtLeast(1).toFloat()
+                                val sh = stageSize.height.coerceAtLeast(1).toFloat()
+                                val nx = (startOffset.x / sw).coerceIn(0f, 1f)
+                                val ny = (startOffset.y / sh).coerceIn(0f, 1f)
+                                val st = activeTargetSticker
+                                if (st != null) {
+                                    val existingIdx = st.penPathPoints.indexOfFirst { pt ->
+                                        hypot(pt.xNorm - nx, pt.yNorm - ny) < 0.08f
+                                    }
+                                    if (existingIdx >= 0) {
+                                        draggingPenNodeIndex = existingIdx
+                                    } else {
+                                        val newPts = st.penPathPoints + com.example.model.PathAnchorPoint(nx, ny)
+                                        draggingPenNodeIndex = newPts.lastIndex
+                                        onUpdateStickerPoints(st.id, newPts)
+                                    }
+                                }
+                            },
+                            onDrag = { change, dragAmount ->
+                                val idx = draggingPenNodeIndex ?: return@detectDragGestures
+                                val st = activeTargetSticker ?: return@detectDragGestures
+                                change.consume()
+                                val sw = stageSize.width.coerceAtLeast(1).toFloat()
+                                val sh = stageSize.height.coerceAtLeast(1).toFloat()
+                                val curPt = st.penPathPoints.getOrNull(idx) ?: return@detectDragGestures
+                                val newX = (curPt.xNorm + dragAmount.x / sw).coerceIn(0.06f, 0.94f)
+                                val newY = (curPt.yNorm + dragAmount.y / sh).coerceIn(0.08f, 0.92f)
+                                val updated = st.penPathPoints.toMutableList()
+                                updated[idx] = com.example.model.PathAnchorPoint(newX, newY)
+                                onUpdateStickerPoints(st.id, updated)
+                            },
+                            onDragEnd = { draggingPenNodeIndex = null },
+                            onDragCancel = { draggingPenNodeIndex = null }
+                        )
+                    } else if (dragEditMode) {
+                        var curX = 0.5f
+                        var curY = 0.5f
+                        detectDragGestures(
+                            onDragStart = { startOffset ->
+                                val sw = stageSize.width.coerceAtLeast(1).toFloat()
+                                val sh = stageSize.height.coerceAtLeast(1).toFloat()
+                                val nx = (startOffset.x / sw).coerceIn(0f, 1f)
+                                val ny = (startOffset.y / sh).coerceIn(0f, 1f)
+                                val stickersPool = latestStickers
+                                val visible = stickersPool.filter { currentPlayhead in it.startMs..it.endMs }
+                                val pool = visible.ifEmpty { stickersPool }
+                                val target = pool.minByOrNull { st ->
+                                    hypot(st.xNorm - nx, st.yNorm - ny)
+                                }
+                                activeDragStickerId = target?.id
+                                if (target != null) {
+                                    curX = target.xNorm
+                                    curY = target.yNorm
+                                    if (latestIsPlaying) onTogglePlayPause()
+                                }
+                            },
+                            onDrag = { change, dragAmount ->
+                                val id = activeDragStickerId ?: return@detectDragGestures
+                                change.consume()
+                                val sw = stageSize.width.coerceAtLeast(1).toFloat()
+                                val sh = stageSize.height.coerceAtLeast(1).toFloat()
+                                curX = (curX + dragAmount.x / sw).coerceIn(0.12f, 0.88f)
+                                curY = (curY + dragAmount.y / sh).coerceIn(0.14f, 0.80f)
+                                val sx = if (abs(curX - 0.50f) < 0.025f) {
+                                    snapXActive = true
+                                    0.50f
+                                } else {
+                                    snapXActive = false
+                                    curX
+                                }
+                                val sy = if (abs(curY - 0.50f) < 0.025f) {
+                                    snapYActive = true
+                                    0.50f
+                                } else {
+                                    snapYActive = false
+                                    curY
+                                }
+                                onUpdateStickerPosition(id, sx, sy)
+                            },
+                            onDragEnd = {
                                 snapXActive = false
-                                curX
-                            }
-                            val sy = if (abs(curY - 0.50f) < 0.025f) {
-                                snapYActive = true
-                                0.50f
-                            } else {
                                 snapYActive = false
-                                curY
+                                activeDragStickerId = null
+                            },
+                            onDragCancel = {
+                                snapXActive = false
+                                snapYActive = false
+                                activeDragStickerId = null
                             }
-                            onUpdateStickerPosition(id, sx, sy)
-                        },
-                        onDragEnd = {
-                            snapXActive = false
-                            snapYActive = false
-                            activeDragStickerId = null
-                        },
-                        onDragCancel = {
-                            snapXActive = false
-                            snapYActive = false
-                            activeDragStickerId = null
-                        }
-                    )
+                        )
+                    }
                 }
                 .then(
-                    if (dragEditMode) Modifier else Modifier.clickable(onClick = onTogglePlayPause)
+                    if (dragEditMode || penEditMode) Modifier else Modifier.clickable(onClick = onTogglePlayPause)
                 )
         ) {
             StageRenderCanvas(
@@ -774,6 +848,39 @@ private fun PlaybackStageAndScrubber(
                 snapXActive = snapXActive,
                 snapYActive = snapYActive
             )
+
+            if (penEditMode && activeTargetSticker != null) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val pts = com.example.engine.VectorMotionEngine.sampleMotionCurvePreviewPoints(
+                        activeTargetSticker.motionPathPreset,
+                        activeTargetSticker.penPathPoints,
+                        activeTargetSticker.xNorm,
+                        activeTargetSticker.yNorm
+                    )
+                    if (pts.size >= 2) {
+                        val path = androidx.compose.ui.graphics.Path()
+                        path.moveTo(pts[0].first * size.width, pts[0].second * size.height)
+                        for (i in 1 until pts.size) {
+                            path.lineTo(pts[i].first * size.width, pts[i].second * size.height)
+                        }
+                        drawPath(
+                            path = path,
+                            color = BreakingAmber,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 3.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 8f), 0f)
+                            )
+                        )
+                    }
+                    activeTargetSticker.penPathPoints.forEachIndexed { idx, pt ->
+                        val cx = pt.xNorm * size.width
+                        val cy = pt.yNorm * size.height
+                        drawCircle(color = StudioBlack, radius = 13.dp.toPx(), center = Offset(cx, cy))
+                        drawCircle(color = BreakingAmber, radius = 10.dp.toPx(), center = Offset(cx, cy))
+                        drawCircle(color = Color.White, radius = 4.dp.toPx(), center = Offset(cx, cy))
+                    }
+                }
+            }
 
             if (dragEditMode) {
                 Surface(
@@ -789,6 +896,71 @@ private fun PlaybackStageAndScrubber(
                         color = StudioBlack,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
+                }
+            }
+
+            if (penEditMode) {
+                Surface(
+                    color = StudioSurfaceElevated.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.8f)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = BreakingAmber,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "PEN PATH",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioBlack,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = if (activeTargetSticker == null) "Tap + Pen Path below" else "${activeTargetSticker.penPathPoints.size} pts",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary
+                        )
+                        TextButton(
+                            onClick = {
+                                val st = activeTargetSticker ?: return@TextButton
+                                if (st.penPathPoints.isNotEmpty()) {
+                                    onUpdateStickerPoints(st.id, st.penPathPoints.dropLast(1))
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("pen_undo_point_button")
+                        ) {
+                            Text("Undo", color = BroadcastCyan, style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(
+                            onClick = {
+                                val st = activeTargetSticker ?: return@TextButton
+                                onUpdateStickerPoints(st.id, emptyList())
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("pen_clear_path_button")
+                        ) {
+                            Text("Clear", color = NewsCrimson, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Button(
+                            onClick = { penEditMode = false },
+                            colors = ButtonDefaults.buttonColors(containerColor = BreakingAmber, contentColor = StudioBlack),
+                            shape = RoundedCornerShape(6.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("pen_done_button")
+                        ) {
+                            Text("Done", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
             }
         }
@@ -822,7 +994,31 @@ private fun PlaybackStageAndScrubber(
         )
 
         IconButton(
-            onClick = { dragEditMode = !dragEditMode },
+            onClick = {
+                penEditMode = !penEditMode
+                if (penEditMode) {
+                    dragEditMode = false
+                    if (activeTargetSticker == null) {
+                        onAddPenMotionSticker()
+                    }
+                }
+            },
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("stage_pen_mode_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = if (penEditMode) "Exit Pen Path Mode" else "Pen Curve Path Tool",
+                tint = if (penEditMode) BreakingAmber else TextSecondary
+            )
+        }
+
+        IconButton(
+            onClick = {
+                dragEditMode = !dragEditMode
+                if (dragEditMode) penEditMode = false
+            },
             modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .testTag("stage_drag_mode_button")

@@ -9,8 +9,12 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.example.model.AnimatedStickerKind
+import com.example.model.GradientAnimMode
+import com.example.model.GradientConfig
+import com.example.model.GradientPreset
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
+import com.example.model.VectorMorphShape
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -78,6 +82,7 @@ object AnimatedStickerCanvasRenderer {
             StickerCategory.ELI5_EXPLAINER_2D -> Color.rgb(9, 32, 24) to Color.rgb(3, 10, 8)
             StickerCategory.FLAT_VECTOR_2D -> Color.rgb(10, 30, 26) to Color.rgb(4, 12, 12)
             StickerCategory.ADVANCED_2D -> Color.rgb(10, 24, 42) to Color.rgb(4, 10, 18)
+            StickerCategory.SVG_VECTOR -> Color.rgb(12, 24, 38) to Color.rgb(5, 11, 20)
             StickerCategory.FORCES_DEFENSE -> Color.rgb(16, 48, 28) to Color.rgb(8, 18, 22)
             StickerCategory.DOODLE_VFX -> Color.rgb(42, 16, 74) to Color.rgb(8, 12, 26)
             StickerCategory.CARTOON_SPOOKY -> Color.rgb(36, 14, 58) to Color.rgb(10, 8, 22)
@@ -551,13 +556,25 @@ object AnimatedStickerCanvasRenderer {
             AnimatedStickerKind.POL_FACTORY_RIBBON_LAUNCH -> AnimatedStickerPoliticalShapesB.drawFactoryRibbonLaunch(canvas, r, t, labelText)
             AnimatedStickerKind.POL_BORDER_GATE_BLOCKED -> AnimatedStickerPoliticalShapesB.drawBorderGateBlocked(canvas, r, t, labelText)
             AnimatedStickerKind.POL_ROAD_BARRIER_STEPS -> AnimatedStickerPoliticalShapesB.drawRoadBarrierSteps(canvas, r, t, labelText)
+            AnimatedStickerKind.VECTOR_MORPH_SHAPE -> drawVectorMorphShape(
+                canvas = canvas,
+                r = r,
+                t = t,
+                alpha = alpha,
+                morphFrom = VectorMorphShape.CIRCLE,
+                morphTo = VectorMorphShape.STAR,
+                morphSpeed = 1.0f,
+                gradient = GradientConfig(preset = GradientPreset.CYBER_NEON_3, animMode = GradientAnimMode.FLOW_SLIDE)
+            )
+            AnimatedStickerKind.PEN_MOTION_PATH -> drawPenMotionBadge(canvas, r, t, alpha)
             else -> {
                 if (!AnimatedStickerDefenseShapes.drawDefenseShape(canvas, kind, r, t, alpha, labelText, typeface) &&
                     !AnimatedStickerEli5Shapes.drawEli5Shape(canvas, kind, r, t, alpha, labelText, typeface) &&
                     !AnimatedStickerFactExplainerShapesA.drawFactShapeA(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD) &&
                     !AnimatedStickerFactExplainerShapesB.drawFactShapeB(canvas, kind, r, t, alpha, labelText, typeface ?: Typeface.DEFAULT_BOLD) &&
                     !AnimatedStickerFlatVectorShapes.drawFlatVectorShape(canvas, kind, r, t, alpha, labelText, typeface) &&
-                    !AnimatedStickerAdvancedShapes.drawAdvancedShape(canvas, kind, r, t, alpha, labelText, typeface)
+                    !AnimatedStickerAdvancedShapes.drawAdvancedShape(canvas, kind, r, t, alpha, labelText, typeface) &&
+                    !SvgVectorSceneRenderer.drawSvgSceneShape(canvas, kind, r, t, alpha, labelText, typeface)
                 ) {
                     AnimatedStickerExtraShapes.drawExtra(
                         c = canvas,
@@ -571,6 +588,88 @@ object AnimatedStickerCanvasRenderer {
                 }
             }
         }
+    }
+
+    fun drawVectorMorphShape(
+        canvas: Canvas,
+        r: Float,
+        t: Float,
+        alpha: Int,
+        morphFrom: VectorMorphShape,
+        morphTo: VectorMorphShape,
+        morphSpeed: Float,
+        gradient: GradientConfig,
+        fallbackPrimary: Int = Color.rgb(6, 182, 212),
+        fallbackAccent: Int = Color.rgb(236, 72, 153)
+    ) {
+        val spd = morphSpeed.coerceIn(0.25f, 3.0f)
+        val pingPong = 0.5f - 0.5f * cos(t * spd * 2.4f)
+        val contour = VectorMotionEngine.interpolateMorphContour(morphFrom, morphTo, pingPong)
+        VectorMotionEngine.buildMorphAndroidPath(contour, r * 0.90f, path)
+
+        val effGradient = if (gradient.preset == GradientPreset.NONE) {
+            GradientConfig(preset = GradientPreset.CYBER_NEON_3, animMode = GradientAnimMode.FLOW_SLIDE)
+        } else {
+            gradient
+        }
+        val shader = VectorMotionEngine.createAnimatedShader(
+            config = effGradient,
+            left = -r,
+            top = -r,
+            right = r,
+            bottom = r,
+            timeSec = t,
+            alpha = alpha
+        )
+
+        // Subtle outer glow halo
+        fillPaint.shader = null
+        fillPaint.color = applyAlpha(fallbackPrimary, (alpha * 0.18f).toInt())
+        canvas.drawCircle(0f, 0f, r * 0.95f, fillPaint)
+
+        if (gradient.preset == GradientPreset.NONE || gradient.applyToFill) {
+            fillPaint.shader = shader
+            fillPaint.color = applyAlpha(fallbackPrimary, alpha)
+            canvas.drawPath(path, fillPaint)
+            fillPaint.shader = null
+        }
+
+        if (gradient.applyToStroke || !gradient.applyToFill) {
+            strokePaint.shader = shader
+            strokePaint.color = applyAlpha(fallbackAccent, alpha)
+            strokePaint.strokeWidth = (r * 0.11f).coerceAtLeast(3f)
+            canvas.drawPath(path, strokePaint)
+            strokePaint.shader = null
+        } else {
+            strokePaint.shader = null
+            strokePaint.color = Color.argb((alpha * 0.85f).toInt(), 255, 255, 255)
+            strokePaint.strokeWidth = (r * 0.055f).coerceAtLeast(1.8f)
+            canvas.drawPath(path, strokePaint)
+        }
+    }
+
+    private fun drawPenMotionBadge(c: Canvas, r: Float, t: Float, alpha: Int) {
+        path.reset()
+        path.moveTo(-r * 0.78f, r * 0.42f)
+        path.cubicTo(-r * 0.35f, -r * 0.78f, r * 0.32f, r * 0.75f, r * 0.76f, -r * 0.36f)
+        strokePaint.color = Color.argb(alpha, 56, 189, 248)
+        strokePaint.strokeWidth = (r * 0.11f).coerceAtLeast(2.5f)
+        c.drawPath(path, strokePaint)
+
+        // Tangent control handles & animated traveling pen node
+        strokePaint.color = Color.argb((alpha * 0.65f).toInt(), 250, 204, 21)
+        strokePaint.strokeWidth = (r * 0.045f).coerceAtLeast(1.4f)
+        c.drawLine(-r * 0.78f, r * 0.42f, -r * 0.35f, -r * 0.78f, strokePaint)
+        c.drawLine(r * 0.76f, -r * 0.36f, r * 0.32f, r * 0.75f, strokePaint)
+
+        val p = 0.5f - 0.5f * cos(t * 2.6f)
+        val bx = -r * 0.78f + p * (r * 1.54f)
+        val by = r * 0.42f * (1f - p) - r * 0.36f * p - sin(p * PI.toFloat()) * r * 0.25f
+        fillPaint.color = Color.argb(alpha, 250, 204, 21)
+        c.drawCircle(bx, by, r * 0.16f, fillPaint)
+        fillPaint.color = Color.argb(alpha, 255, 255, 255)
+        c.drawCircle(-r * 0.78f, r * 0.42f, r * 0.10f, fillPaint)
+        c.drawCircle(r * 0.76f, -r * 0.36f, r * 0.10f, fillPaint)
     }
 
     private fun drawExplosion(c: Canvas, r: Float, t: Float, alpha: Int) {

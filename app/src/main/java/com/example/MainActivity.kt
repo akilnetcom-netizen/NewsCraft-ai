@@ -28,6 +28,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.model.AutoVisualMode
 import com.example.model.ClipType
 import com.example.model.MediaClip
 import com.example.model.NewsTemplateCatalog
@@ -317,6 +318,14 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onFitClipsToVoiceover = vm::fitClipDurationsToVoiceover,
                 onUpdateScript = vm::updateScriptText,
                 onSelectContentStyle = vm::updateContentStyle,
+                onSelectVisualMode = { mode ->
+                    val count = vm.selectVisualModeAndGenerate(mode)
+                    Toast.makeText(
+                        context,
+                        "${mode.bnLabel} মোডে ${count}টি দৃশ্য তৈরি হয়েছে",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                },
                 onSendScriptToTicker = vm::sendScriptToTickerAndHeadline,
                 onUploadBgm = {
                     bgmPicker.launch(arrayOf("audio/*"))
@@ -339,7 +348,9 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                         lowerThirdStyle = style
                     )
                 },
-                onAddOverlay = vm::addTextOverlay,
+                onAddOverlay = { text, style, grad, blend ->
+                    vm.addTextOverlay(text, style, gradient = grad, blendMode = blend)
+                },
                 onRemoveOverlay = vm::removeTextOverlay,
                 onToggleProgressBar = vm::toggleProgressBar,
                 onUploadSrt = {
@@ -351,6 +362,15 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onSelectSubtitlePreset = vm::applySubtitlePreset,
                 onUpdateSubtitleConfig = vm::updateSubtitleConfig,
                 onAddSticker = vm::addAnimatedSticker,
+                onAddMorphSticker = {
+                    val item = vm.addMorphShapeSticker()
+                    Toast.makeText(context, "Vector Morph Shape added", Toast.LENGTH_SHORT).show()
+                },
+                onAddPenMotionSticker = {
+                    val item = vm.addPenPathMotionSticker()
+                    Toast.makeText(context, "Pen Curve Path layer added", Toast.LENGTH_SHORT).show()
+                },
+                onUpdateProjectBackdropBlur = vm::updateProjectBackdropBlur,
                 onAddCatalogSticker = vm::addCatalogSticker,
                 onToggleFavoriteCatalogItem = vm::toggleFavoriteCatalogItem,
                 onSaveCustomAsset = vm::saveCustomTaggedAsset,

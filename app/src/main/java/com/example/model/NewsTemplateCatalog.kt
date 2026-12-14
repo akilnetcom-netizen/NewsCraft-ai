@@ -478,6 +478,118 @@ object NewsTemplateCatalog {
             sampleHeadline = "জটিল বিষয় সহজ ভাষায়: ২ডি ভিজ্যুয়াল এক্সপ্লেইনার",
             sampleTicker = "ELI5 ২ডি • সহজ ও পরিষ্কার অ্যানিমেটেড ব্যাখ্যা • ",
             defaultBgmPresetId = "studio_ambient"
+        ),
+        NewsTemplate(
+            id = "roast_expose_desk",
+            name = "Roast & Satire Desk",
+            category = "Roast 9:16",
+            description = "High-contrast crimson roast & satire reel with RGB split glitch cuts & trap beat.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFFE11D48L,
+            accentColorHex = 0xFFFACC15L,
+            lowerThirdStyle = LowerThirdStyle.BOLD_BANNER,
+            defaultBadgeLabel = "ROAST",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.POP_PUNCH,
+                PhotoMotionPreset.HEARTBEAT,
+                PhotoMotionPreset.FLASH_PULSE,
+                PhotoMotionPreset.ZOOM_IN
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.RGB_SPLIT_GLITCH,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.GLITCH_SCAN,
+                NewsTransition.BOUNCE_ZOOM_POP
+            ),
+            defaultClipDurationMs = 2400L,
+            defaultFilter = NewsFilter.ROAST_HIGH_CONTRAST,
+            sampleHeadline = "ভাইরাল রোস্ট: আসল সত্য আর ফাঁকা বুলি এক্সপোজ",
+            sampleTicker = "রোস্টিং ও স্যাটায়ার ডেস্ক • প্রমাণসহ মজার বিশ্লেষণ • ",
+            defaultBgmPresetId = "roast_trap_beat"
+        ),
+        NewsTemplate(
+            id = "funny_viral_meme",
+            name = "Funny & Viral Meme",
+            category = "Comedy 9:16",
+            description = "Vibrant comedy & viral pop cuts with spring bounce transitions & quirky upbeat rhythm.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFFF59E0BL,
+            accentColorHex = 0xFF22D3EEL,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "FUNNY",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.POP_PUNCH,
+                PhotoMotionPreset.FLASH_PULSE,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.HEARTBEAT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.BOUNCE_ZOOM_POP,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.FLASH_WHITE
+            ),
+            defaultClipDurationMs = 2200L,
+            defaultFilter = NewsFilter.COMEDY_POP,
+            sampleHeadline = "হাসতে হাসতে শেষ! আজকের সবচেয়ে মজার ভাইরাল ক্লিপ",
+            sampleTicker = "ফানি ও কমেডি রিল • বিনোদন ও ভাইরাল রিয়্যাকশন • ",
+            defaultBgmPresetId = "comedy_quirky_bounce"
+        ),
+        NewsTemplate(
+            id = "field_reporting_live",
+            name = "Field Reporting Live",
+            category = "Reporting",
+            description = "Raw on-the-ground journalism frame with live sweep wipes, stinger audio & reporter deck.",
+            aspectRatio = AspectRatioOption.RATIO_16_9,
+            primaryColorHex = 0xFFDC2626L,
+            accentColorHex = 0xFF38BDF8L,
+            lowerThirdStyle = LowerThirdStyle.DUAL_DECK,
+            defaultBadgeLabel = "LIVE REPORT",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.TILT_DRIFT,
+                PhotoMotionPreset.PAN_LEFT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.NEWS_SWEEP_WIPE,
+                NewsTransition.WIPE_BAR,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.FLASH_WHITE
+            ),
+            defaultClipDurationMs = 3600L,
+            defaultFilter = NewsFilter.FIELD_REPORT_RAW,
+            sampleHeadline = "সরাসরি মাঠ থেকে: সর্বশেষ পরিস্থিতি ও প্রত্যক্ষদর্শীর বিবরণ",
+            sampleTicker = "ফিল্ড রিপোর্টিং • গ্রাউন্ড জিরো থেকে সরাসরি সংবাদ • ",
+            defaultBgmPresetId = "urgent_pulse"
+        ),
+        NewsTemplate(
+            id = "pro_motion_morph",
+            name = "Pro Motion & Morph",
+            category = "Motion 9:16",
+            description = "Curved pen paths, shape morphing, animated gradients & glowing depth blur stage.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF06B6D4L,
+            accentColorHex = 0xFFEC4899L,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "PRO 2D",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.DIAG_SWEEP,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.TILT_DRIFT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.IRIS_CIRCLE,
+                NewsTransition.FLASH_GOLD_GLOW,
+                NewsTransition.NEWS_SWEEP_WIPE,
+                NewsTransition.CROSSFADE
+            ),
+            defaultClipDurationMs = 3000L,
+            defaultFilter = NewsFilter.VIRAL_PUNCH,
+            sampleHeadline = "আধুনিক ২ডি মোশন গ্রাফিক্স ও ভেক্টর অ্যানিমেশন স্টুডিও",
+            sampleTicker = "প্রো মোশন স্টুডিও • কার্ভ পাথ, মর্ফিং ও গ্রেডিয়েন্ট • ",
+            defaultBgmPresetId = "viral_synth_drop"
         )
     )
 

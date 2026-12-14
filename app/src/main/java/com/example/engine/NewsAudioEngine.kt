@@ -45,7 +45,12 @@ object BgmPresetCatalog {
     val presets = listOf(
         BgmPreset("urgent_pulse", "Breaking Pulse", "120 BPM urgent newsroom synth bed"),
         BgmPreset("studio_ambient", "Prime Desk Ambient", "Warm authoritative broadcast pad"),
-        BgmPreset("morning_synth", "Morning Brief", "Bright clean editorial chord bed")
+        BgmPreset("morning_synth", "Morning Brief", "Bright clean editorial chord bed"),
+        BgmPreset("islamic_nasheed_pad", "Islamic Serenity", "Warm harmonic modal pad & gentle chime"),
+        BgmPreset("roast_trap_beat", "Roast Punch Beat", "Snappy 808 sub pulse & sharp hi-hat groove"),
+        BgmPreset("comedy_quirky_bounce", "Comedy Bounce", "Playful pizzicato plucks for funny reels"),
+        BgmPreset("viral_synth_drop", "Viral Motion Drop", "Energetic sidechained synth for explainers"),
+        BgmPreset("doc_suspense_drone", "Doc Suspense Bed", "Deep investigative documentary tension drone")
     )
 
     fun getTitle(id: String?): String =
@@ -98,6 +103,81 @@ object ProceduralBgmSynth {
                     out[i] = (sample * 8500.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
                 }
             }
+            "islamic_nasheed_pad" -> {
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val sway = 0.72 + 0.28 * sin(2.0 * PI * 0.35 * t)
+                    val chimePhase = (t * 0.5) % 1.0
+                    val chime = sin(2.0 * PI * 587.33 * t) * exp(-4.5 * chimePhase) * 0.16
+                    val pad = (
+                        sin(2.0 * PI * 196.00 * t) * 0.30 +
+                        sin(2.0 * PI * 246.94 * t) * 0.22 +
+                        sin(2.0 * PI * 293.66 * t) * 0.22 * sway +
+                        sin(2.0 * PI * 392.00 * t) * 0.12
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((pad + chime) * 8600.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "roast_trap_beat" -> {
+                var seed = 7331
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val beat = (t * 2.2) % 1.0
+                    val sub = sin(2.0 * PI * (58.0 - 18.0 * beat) * t) * exp(-5.0 * beat) * 0.55
+                    val hatBeat = (t * 8.8) % 1.0
+                    seed = (seed * 1103515245 + 12345) and 0x7fffffff
+                    val noise = ((seed / 1073741824.0) - 1.0)
+                    val hat = noise * exp(-18.0 * hatBeat) * 0.18
+                    val brass = sin(2.0 * PI * 174.61 * t) * 0.18 + sin(2.0 * PI * 207.65 * t) * 0.14
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((sub + hat + brass) * 9800.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "comedy_quirky_bounce" -> {
+                val notes = doubleArrayOf(392.00, 493.88, 523.25, 440.00, 392.00, 587.33, 523.25, 493.88)
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val stepF = t * 4.0
+                    val idxNote = stepF.toInt() % notes.size
+                    val phase = stepF % 1.0
+                    val pluck = sin(2.0 * PI * notes[idxNote] * t) * exp(-6.2 * phase) * 0.52
+                    val bass = sin(2.0 * PI * 130.81 * t) * 0.24
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((pluck + bass) * 9200.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "viral_synth_drop" -> {
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val sidechain = (t * 2.5) % 1.0
+                    val duck = minOf(1.0, sidechain * 2.2)
+                    val synth = (
+                        sin(2.0 * PI * 146.83 * t) * 0.34 +
+                        sin(2.0 * PI * 220.00 * t) * 0.25 +
+                        sin(2.0 * PI * 329.63 * t) * 0.22 +
+                        sin(2.0 * PI * 440.00 * t) * 0.14
+                    ) * duck
+                    val kick = sin(2.0 * PI * 64.0 * t) * exp(-8.0 * sidechain) * 0.36
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((synth + kick) * 9400.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "doc_suspense_drone" -> {
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val pulse = 0.62 + 0.38 * sin(2.0 * PI * 0.75 * t)
+                    val tickPhase = (t * 2.0) % 1.0
+                    val tick = sin(2.0 * PI * 980.0 * t) * exp(-22.0 * tickPhase) * 0.12
+                    val drone = (
+                        sin(2.0 * PI * 98.00 * t) * 0.40 +
+                        sin(2.0 * PI * 146.83 * t) * 0.24 * pulse +
+                        sin(2.0 * PI * 155.56 * t) * 0.15 * pulse
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((drone + tick) * 9000.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
             else -> {
                 for (i in 0 until TOTAL_SAMPLES) {
                     val t = i.toDouble() / SAMPLE_RATE
@@ -122,7 +202,7 @@ object ProceduralBgmSynth {
     fun generateTransitionSfxPcm(): ShortArray = generateSfxPcm(AutoSfxKind.WHOOSH_SWIPE)
 
     /**
-     * Generates 6 distinct zero-dependency 44.1kHz 16-bit mono PCM motion-graphics SFX buffers.
+     * Generates distinct zero-dependency 44.1kHz 16-bit mono PCM motion-graphics SFX buffers.
      */
     fun generateSfxPcm(kind: AutoSfxKind): ShortArray {
         return when (kind) {
@@ -195,6 +275,82 @@ object ProceduralBgmSynth {
                     out[i] = (swoosh * env * 11000.0).toInt().coerceIn(-32767, 32767).toShort()
                 }
                 out
+            }
+            AutoSfxKind.LAUGH_BOING -> {
+                val len = (SAMPLE_RATE * 0.26).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val wobble = sin(2.0 * PI * 11.0 * sec) * 95.0
+                    val freq = 320.0 + 340.0 * t + wobble
+                    val env = sin(PI * t) * exp(-2.5 * t)
+                    (sin(2.0 * PI * freq * sec) * env * 13500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.RECORD_SCRATCH -> {
+                val len = (SAMPLE_RATE * 0.22).toInt()
+                var seed = 8891
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    seed = (seed * 1103515245 + 12345) and 0x7fffffff
+                    val grit = ((seed / 1073741824.0) - 1.0) * 0.35
+                    val freq = 720.0 * (1.0 - 0.72 * t) + sin(2.0 * PI * 18.0 * sec) * 180.0
+                    val env = minOf(1.0, t * 20.0) * (1.0 - t)
+                    val s = tanh(sin(2.0 * PI * freq * sec) * 2.2) * 0.65 + grit
+                    (s * env * 13000.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.ISLAMIC_CHIME -> {
+                val len = (SAMPLE_RATE * 0.36).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val env = minOf(1.0, t * 18.0) * exp(-3.4 * t)
+                    val s = sin(2.0 * PI * 523.25 * sec) * 0.45 +
+                        sin(2.0 * PI * 659.25 * sec) * 0.35 +
+                        sin(2.0 * PI * 783.99 * sec) * 0.30
+                    (s * env * 11200.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.NEWS_STINGER -> {
+                val len = (SAMPLE_RATE * 0.28).toInt()
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    val freq = if (t < 0.45) 587.33 else 880.0
+                    val env = minOf(1.0, t * 18.0) * exp(-2.9 * t)
+                    val s = sin(2.0 * PI * freq * sec) * 0.60 + sin(2.0 * PI * (freq * 1.5) * sec) * 0.35
+                    (s * env * 12500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.VIRAL_RISER -> {
+                val len = (SAMPLE_RATE * 0.30).toInt()
+                var seed = 5150
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    seed = (seed * 1103515245 + 12345) and 0x7fffffff
+                    val air = ((seed / 1073741824.0) - 1.0) * 0.25
+                    val freq = 220.0 + 980.0 * t * t
+                    val env = sin(PI * t)
+                    val s = sin(2.0 * PI * freq * sec) * 0.72 + air
+                    (s * env * 13000.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            AutoSfxKind.DRAMATIC_HIT -> {
+                val len = (SAMPLE_RATE * 0.32).toInt()
+                var seed = 9191
+                ShortArray(len) { i ->
+                    val t = i.toDouble() / len
+                    val sec = i.toDouble() / SAMPLE_RATE
+                    seed = (seed * 1103515245 + 12345) and 0x7fffffff
+                    val snap = ((seed / 1073741824.0) - 1.0) * exp(-15.0 * t) * 0.32
+                    val low = sin(2.0 * PI * (92.0 - 52.0 * t) * sec) * 0.75
+                    val metal = sin(2.0 * PI * 310.0 * sec) * exp(-5.0 * t) * 0.25
+                    val env = minOf(1.0, t * 28.0) * exp(-3.4 * t)
+                    ((low + metal + snap) * env * 15500.0).toInt().coerceIn(-32767, 32767).toShort()
+                }
             }
         }
     }
@@ -292,14 +448,7 @@ class PreviewAudioController(private val context: Context) {
                     .build()
                 soundPool = pool
                 val dir = File(context.cacheDir, "sfx_cache").apply { mkdirs() }
-                val kinds = listOf(
-                    AutoSfxKind.WHOOSH_SWIPE,
-                    AutoSfxKind.POP_BUBBLE,
-                    AutoSfxKind.TECH_CHIME,
-                    AutoSfxKind.ALERT_BUZZ,
-                    AutoSfxKind.DATA_TICK,
-                    AutoSfxKind.IMPACT_BOOM
-                )
+                val kinds = AutoSfxKind.entries.filter { it != AutoSfxKind.AUTO && it != AutoSfxKind.NONE }
                 for (k in kinds) {
                     val wavFile = File(dir, "sfx_${k.name.lowercase()}.wav")
                     if (!wavFile.exists() || wavFile.length() < 100L) {
@@ -652,7 +801,10 @@ object AudioMixEncoder {
             AnimatedStickerKind.ADV_BAR_RACE_COMPARE,
             AnimatedStickerKind.ADV_PIPELINE_STAGES,
             AnimatedStickerKind.ADV_PYRAMID_HIERARCHY,
-            AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4 -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4,
+            AnimatedStickerKind.SVG_FINANCE_CHART,
+            AnimatedStickerKind.SVG_TIMELINE_CLOCK,
+            AnimatedStickerKind.SVG_PEOPLE_CROWD -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
             AnimatedStickerKind.SERVER_RACK_STREAM,
@@ -690,7 +842,15 @@ object AudioMixEncoder {
             AnimatedStickerKind.FLAT_SATELLITE_DISH,
             AnimatedStickerKind.ADV_GEO_PIN_RADAR,
             AnimatedStickerKind.ADV_SUPPLY_CHAIN_NODES,
-            AnimatedStickerKind.ADV_AI_CORE_SYNAPSE -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.ADV_AI_CORE_SYNAPSE,
+            AnimatedStickerKind.SVG_GLOBE_GEO,
+            AnimatedStickerKind.SVG_PARLIAMENT_CIVIC,
+            AnimatedStickerKind.SVG_MEDICAL_AID,
+            AnimatedStickerKind.SVG_AI_BRAIN_NET,
+            AnimatedStickerKind.SVG_FACTORY_POWER,
+            AnimatedStickerKind.SVG_EDUCATION_BOOK,
+            AnimatedStickerKind.SVG_CLIMATE_NATURE,
+            AnimatedStickerKind.SVG_MEMORIAL_TRIBUTE -> AutoSfxKind.TECH_CHIME
 
             AnimatedStickerKind.BREAKING_SIREN,
             AnimatedStickerKind.FIGHT_CLASH,
@@ -715,7 +875,9 @@ object AudioMixEncoder {
             AnimatedStickerKind.ELI5_MYTH_BUBBLE_DENIED,
             AnimatedStickerKind.FLAT_MEGAPHONE_STAGE,
             AnimatedStickerKind.ADV_RISK_MATRIX_GRID,
-            AnimatedStickerKind.ADV_ALERT_BROADCAST_HUB -> AutoSfxKind.ALERT_BUZZ
+            AnimatedStickerKind.ADV_ALERT_BROADCAST_HUB,
+            AnimatedStickerKind.SVG_CRISIS_SHIELD,
+            AnimatedStickerKind.SVG_NEWS_MIC_PRESS -> AutoSfxKind.ALERT_BUZZ
 
             AnimatedStickerKind.DEF_FIGHTER_JET_INTERCEPT,
             AnimatedStickerKind.DEF_NAVAL_FRIGATE_PATROL,
@@ -724,7 +886,45 @@ object AudioMixEncoder {
             AnimatedStickerKind.FLAT_BRIDGE_TRAIN,
             AnimatedStickerKind.FLAT_GLOBE_TRADE_ARC,
             AnimatedStickerKind.ADV_PERSONA_QUOTE_SPLIT,
-            AnimatedStickerKind.ADV_BEFORE_AFTER_SLIDER -> AutoSfxKind.WHOOSH_SWIPE
+            AnimatedStickerKind.ADV_BEFORE_AFTER_SLIDER,
+            AnimatedStickerKind.SVG_FIGHTER_AIRSPACE,
+            AnimatedStickerKind.SVG_ATHLETE_SPORTS,
+            AnimatedStickerKind.SVG_CARGO_TRANSIT -> AutoSfxKind.WHOOSH_SWIPE
+
+            AnimatedStickerKind.LAUGH_LOL_BURST,
+            AnimatedStickerKind.MEME_SHOCK_EYES,
+            AnimatedStickerKind.COMIC_POP_TEXT,
+            AnimatedStickerKind.REACTION_EMOJI -> AutoSfxKind.LAUGH_BOING
+
+            AnimatedStickerKind.ROAST_FIRE_MIC,
+            AnimatedStickerKind.CLOWN_EXPOSE_BADGE,
+            AnimatedStickerKind.CAP_LIE_DETECTOR,
+            AnimatedStickerKind.ROAST_MIC_SPOTLIGHT,
+            AnimatedStickerKind.SARCASM_EYEROLL -> AutoSfxKind.RECORD_SCRATCH
+
+            AnimatedStickerKind.MOSQUE_ISLAMIC,
+            AnimatedStickerKind.CRESCENT_RAMADAN,
+            AnimatedStickerKind.HUZUR_SCHOLAR,
+            AnimatedStickerKind.MORAL_CHARACTER_WALK,
+            AnimatedStickerKind.MORAL_DUA_HANDS_CHARACTER,
+            AnimatedStickerKind.SALAH_SUJOOD_CYCLE,
+            AnimatedStickerKind.FIVE_WAQT_CLOCKS_COUNTER,
+            AnimatedStickerKind.MISSED_SUJOOD_GRID_96,
+            AnimatedStickerKind.HADITH_BOOK_CARD,
+            AnimatedStickerKind.MORAL_EXAM_CHECK_CARD,
+            AnimatedStickerKind.TRUE_WEALTH_EMERALD_GEM,
+            AnimatedStickerKind.MORAL_VILLAGE_DIALOGUE,
+            AnimatedStickerKind.MORAL_SPLIT_CONTRAST_CARD,
+            AnimatedStickerKind.FACT_TAHAJJUD_MOON_NOOR -> AutoSfxKind.ISLAMIC_CHIME
+
+            AnimatedStickerKind.BREAKING_SIREN,
+            AnimatedStickerKind.NEWS_PRESENTER,
+            AnimatedStickerKind.MICROPHONE,
+            AnimatedStickerKind.ANNOUNCEMENT_HORN -> AutoSfxKind.NEWS_STINGER
+
+            AnimatedStickerKind.VECTOR_MORPH_SHAPE,
+            AnimatedStickerKind.PEN_MOTION_PATH,
+            AnimatedStickerKind.MAGNET_VIRAL_PULL -> AutoSfxKind.VIRAL_RISER
 
             else -> AutoSfxKind.POP_BUBBLE
         }

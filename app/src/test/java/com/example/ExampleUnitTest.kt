@@ -5,18 +5,31 @@ import com.example.engine.BeatSemanticIntent
 import com.example.engine.OfflineStoryboardEngine
 import com.example.engine.ProceduralBgmSynth
 import com.example.engine.SrtParser
+import com.example.engine.SvgVectorSceneRenderer
 import com.example.engine.YuvConverter
 import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
 import com.example.model.AutoSfxKind
+import com.example.model.AutoVisualMode
 import com.example.model.ClipType
 import com.example.model.CustomAssetRole
 import com.example.model.CustomTaggedAsset
 import com.example.model.MediaClip
 import com.example.model.parseCustomAssetTags
 import com.example.model.MotionCardStyle
+import com.example.engine.BgmPresetCatalog
+import com.example.engine.VectorMotionEngine
+import com.example.model.GradientAnimMode
+import com.example.model.GradientConfig
+import com.example.model.GradientPreset
+import com.example.model.LayerBlendMode
+import com.example.model.LayerBlurMode
+import com.example.model.NewsFilter
+import com.example.model.PathAnchorPoint
+import com.example.model.VectorMorphShape
+import com.example.model.VectorPathPreset
 import com.example.model.NewsProject
 import com.example.model.NewsTemplateCatalog
 import com.example.model.NewsTransition
@@ -37,6 +50,7 @@ import com.example.model.StickerCatalogPart46
 import com.example.model.StickerCatalogPart47
 import com.example.model.StickerCatalogPart48
 import com.example.model.StickerCatalogPart49
+import com.example.model.StickerCatalogPart50
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
@@ -1422,4 +1436,242 @@ class ExampleUnitTest {
             board.stickers.any { 13100L in it.startMs..it.endMs }
         )
     }
+
+    @Test
+    fun svgVectorCatalog_part50_hasRichEntriesAndUniqueIds() {
+        val svgEntries = StickerCatalogPart50.entries
+        assertTrue("Expected 4000+ SVG catalog entries, got ${svgEntries.size}", svgEntries.size >= 4000)
+        assertTrue(svgEntries.all { it.category == StickerCategory.SVG_VECTOR })
+        assertTrue(svgEntries.all { it.baseKind.name.startsWith("SVG_") })
+        assertEquals(svgEntries.size, svgEntries.map { it.id }.toSet().size)
+
+        val registeredSvg = StickerCatalogRegistry.entriesForCategory(StickerCategory.SVG_VECTOR)
+        assertEquals(svgEntries.size, registeredSvg.size)
+    }
+
+    @Test
+    fun exactScriptNumberExtractor_handlesBengaliWordsAndDigitsAccurately() {
+        assertEquals("১০০", OfflineStoryboardEngine.extractDynamicMetric("ওখানে একশো বললে ফুটেজ মিলবে"))
+        assertEquals("১০০ মানুষ", OfflineStoryboardEngine.extractDynamicMetric("মোট একশ মানুষ ছিল"))
+        assertEquals("১০০ শতাংশ", OfflineStoryboardEngine.extractDynamicMetric("প্রকল্পের একশো শতাংশ কাজ শেষ"))
+        assertEquals("১০০ জন", OfflineStoryboardEngine.extractDynamicMetric("এখানে ১০০ জন অংশ নিয়েছে"))
+        assertEquals("100%", OfflineStoryboardEngine.extractDynamicMetric("Accuracy is 100% verified"))
+        assertEquals("৫০০ কোটি টাকা", OfflineStoryboardEngine.extractDynamicMetric("সরকার পাঁচশো কোটি টাকা বরাদ্দ দিয়েছে"))
+        assertEquals("২০ বছর", OfflineStoryboardEngine.extractDynamicMetric("বিশ বছর পর আবারও ফেরা"))
+        assertEquals("১,৬৪২ জন", OfflineStoryboardEngine.extractDynamicMetric("আহত হয়েছেন এক হাজার ছয়শো বিয়াল্লিশ জন"))
+        assertEquals("১,০২৩ জন", OfflineStoryboardEngine.extractDynamicMetric("দেশটির এক হাজার তেইশ জন সদস্য"))
+        assertEquals(null, OfflineStoryboardEngine.extractDynamicMetric("সার্বিয়ার একটি সামরিক কারখানায় বিস্ফোরণ"))
+
+        // Animated counter interpolation check
+        val midCounter = SvgVectorSceneRenderer.animateMetricCounterText("১০০ জন", 180L)
+        assertTrue("Expected intermediate counter before 360ms, got $midCounter", midCounter.endsWith("জন"))
+        assertEquals("১০০ জন", SvgVectorSceneRenderer.animateMetricCounterText("১০০ জন", 360L))
+    }
+
+    @Test
+    fun fourVisualModes_produceDistinctReplaceableOutputsWithExactNumbers() {
+        val cues = listOf(
+            SubtitleCue(index = 1, startMs = 0L, endMs = 3500L, text = "বিমান বাহিনীর ১০০টি ড্রোন মহড়ায় অংশ নিয়েছে"),
+            SubtitleCue(index = 2, startMs = 3500L, endMs = 7000L, text = "নতুন কারখানায় পাঁচশো কোটি টাকা বিনিয়োগ হয়েছে"),
+            SubtitleCue(index = 3, startMs = 7000L, endMs = 10000L, text = "উপকূলীয় এলাকায় নাগরিকদের নিরাপত্তা জোরদার করা হয়েছে")
+        )
+
+        val stickerTextBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            visualMode = AutoVisualMode.STICKER_TEXT
+        )
+        val pureVectorBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            visualMode = AutoVisualMode.PURE_VECTOR
+        )
+        val anim2dBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            visualMode = AutoVisualMode.ANIMATION_2D
+        )
+        val svgBoard = OfflineStoryboardEngine.generateStoryboard(
+            cues = cues,
+            transitionCycle = listOf(NewsTransition.CROSSFADE),
+            visualMode = AutoVisualMode.SVG_SCENE
+        )
+
+        // 1. Mode 1 (STICKER_TEXT) has text overlays & framed/editorial cards
+        assertTrue(stickerTextBoard.textOverlays.isNotEmpty())
+        assertTrue(stickerTextBoard.stickers.any { it.motionCardStyle != MotionCardStyle.NONE })
+
+        // 2. Mode 2 (PURE_VECTOR) uses VECTOR_STAGE, zero non-numeric clutter, exact numbers surfaced
+        assertTrue(pureVectorBoard.textOverlays.isEmpty())
+        assertTrue(pureVectorBoard.stickers.any { it.motionCardStyle == MotionCardStyle.VECTOR_STAGE })
+        assertTrue(pureVectorBoard.stickers.all { it.motionCardStyle == MotionCardStyle.VECTOR_STAGE || it.motionCardStyle == MotionCardStyle.NONE })
+        assertTrue(pureVectorBoard.stickers.any { it.calloutBadge.contains("১০০") })
+        assertTrue(pureVectorBoard.stickers.any { it.calloutBadge.contains("৫০০ কোটি টাকা") })
+        assertTrue(pureVectorBoard.stickers.filter { !it.calloutBadge.any { ch -> ch in '0'..'9' || ch in '০'..'৯' } }
+            .all { !it.showLabelOnVideo && it.label.isEmpty() })
+
+        // 3. Mode 3 (ANIMATION_2D) uses MotionCardStyle.NONE, larger scale, energetic motion, exact numbers
+        assertTrue(anim2dBoard.textOverlays.isEmpty())
+        assertTrue(anim2dBoard.stickers.all { it.motionCardStyle == MotionCardStyle.NONE })
+        assertTrue(anim2dBoard.stickers.any { it.scale >= 1.50f })
+        assertTrue(anim2dBoard.stickers.any { it.calloutBadge.contains("১০০") })
+
+        // 4. Mode 4 (SVG_SCENE) uses SVG_STAGE + genuine SVG_* primitives + exact numbers
+        assertTrue(svgBoard.textOverlays.isEmpty())
+        assertTrue(svgBoard.stickers.any { it.motionCardStyle == MotionCardStyle.SVG_STAGE })
+        assertTrue(svgBoard.stickers.all { it.motionCardStyle == MotionCardStyle.SVG_STAGE || it.motionCardStyle == MotionCardStyle.NONE })
+        assertTrue(svgBoard.stickers.all { it.kind.name.startsWith("SVG_") })
+        assertTrue(svgBoard.stickers.any { it.calloutBadge.contains("১০০") })
+        assertTrue(svgBoard.stickers.any { it.calloutBadge.contains("৫০০ কোটি টাকা") })
+    }
+
+    @Test
+    fun vectorMorph_contourAndInterpolation_produces24ValidPoints() {
+        VectorMorphShape.entries.forEach { shape ->
+            val contour = VectorMotionEngine.shapeContour24(shape)
+            assertEquals("Shape $shape should have 24 points", 24, contour.size)
+            contour.forEach { pt ->
+                assertTrue("Point $pt for $shape is out of bounds", pt.first in -2.0f..2.0f && pt.second in -2.0f..2.0f)
+            }
+        }
+
+        val fromCircle = VectorMotionEngine.shapeContour24(VectorMorphShape.CIRCLE)
+        val toStar = VectorMotionEngine.shapeContour24(VectorMorphShape.STAR)
+        val midContour = VectorMotionEngine.interpolateMorphContour(VectorMorphShape.CIRCLE, VectorMorphShape.STAR, 0.5f)
+        assertEquals(24, midContour.size)
+        midContour.forEachIndexed { i, pt ->
+            val expectedX = (fromCircle[i].first + toStar[i].first) * 0.5f
+            val expectedY = (fromCircle[i].second + toStar[i].second) * 0.5f
+            assertEquals(expectedX, pt.first, 0.001f)
+            assertEquals(expectedY, pt.second, 0.001f)
+        }
+    }
+
+    @Test
+    fun catmullRom_and_motionPath_evaluation() {
+        val pts = listOf(
+            PathAnchorPoint(0.0f, 0.0f),
+            PathAnchorPoint(0.2f, 0.5f),
+            PathAnchorPoint(0.8f, 0.5f),
+            PathAnchorPoint(1.0f, 1.0f)
+        )
+        val (startX, startY, _) = VectorMotionEngine.evalCatmullRom(pts, 0f)
+        val (endX, endY, _) = VectorMotionEngine.evalCatmullRom(pts, 1f)
+        assertEquals(0.0f, startX, 0.001f)
+        assertEquals(0.0f, startY, 0.001f)
+        assertEquals(1.0f, endX, 0.001f)
+        assertEquals(1.0f, endY, 0.001f)
+
+        VectorPathPreset.entries.forEach { preset ->
+            val posStart = VectorMotionEngine.evaluateMotionPathNorm(preset, emptyList(), 0.5f, 0.5f, 0f, orientAlongPath = true)
+            val posMid = VectorMotionEngine.evaluateMotionPathNorm(preset, emptyList(), 0.5f, 0.5f, 0.5f, orientAlongPath = true)
+            val posEnd = VectorMotionEngine.evaluateMotionPathNorm(preset, emptyList(), 0.5f, 0.5f, 1f, orientAlongPath = true)
+            assertTrue("Preset $preset start pos out of bounds: $posStart", posStart.xNorm in -1f..2f && posStart.yNorm in -1f..2f)
+            assertTrue("Preset $preset mid pos out of bounds: $posMid", posMid.xNorm in -1f..2f && posMid.yNorm in -1f..2f)
+            assertTrue("Preset $preset end pos out of bounds: $posEnd", posEnd.xNorm in -1f..2f && posEnd.yNorm in -1f..2f)
+        }
+
+        val penPoints = listOf(
+            PathAnchorPoint(0.1f, 0.8f),
+            PathAnchorPoint(0.3f, 0.2f),
+            PathAnchorPoint(0.7f, 0.6f),
+            PathAnchorPoint(0.9f, 0.1f)
+        )
+        val penStart = VectorMotionEngine.evaluateMotionPathNorm(VectorPathPreset.NONE, penPoints, 0f, 0f, 0f, orientAlongPath = true)
+        val penEnd = VectorMotionEngine.evaluateMotionPathNorm(VectorPathPreset.NONE, penPoints, 0f, 0f, 1f, orientAlongPath = true)
+        assertEquals(0.1f, penStart.xNorm, 0.01f)
+        assertEquals(0.8f, penStart.yNorm, 0.01f)
+        assertEquals(0.9f, penEnd.xNorm, 0.01f)
+        assertEquals(0.1f, penEnd.yNorm, 0.01f)
+    }
+
+    @Test
+    fun gradientPresets_and_blurCalculation_produceValidOutputs() {
+        GradientPreset.entries.forEach { preset ->
+            val colors = VectorMotionEngine.gradientStopsArgb(preset)
+            assertTrue("Preset $preset should produce color stops", colors.isNotEmpty())
+        }
+
+        val staticBlur = VectorMotionEngine.computeEffectiveBlurPx(radiusNorm = 0.5f, mode = LayerBlurMode.STATIC, progress01 = 0.5f, timeSec = 1.0f, minDim = 1080f)
+        assertTrue("Static blur should be > 0", staticBlur > 10f)
+
+        val rackFocusStart = VectorMotionEngine.computeEffectiveBlurPx(radiusNorm = 0.8f, mode = LayerBlurMode.RACK_FOCUS, progress01 = 0.0f, timeSec = 0f, minDim = 1080f)
+        val rackFocusMid = VectorMotionEngine.computeEffectiveBlurPx(radiusNorm = 0.8f, mode = LayerBlurMode.RACK_FOCUS, progress01 = 0.5f, timeSec = 0.5f, minDim = 1080f)
+        assertTrue("Rack focus should be blurry at start", rackFocusStart > 10f)
+        assertEquals(0f, rackFocusMid, 0.001f)
+
+        val exitFadeBlurStart = VectorMotionEngine.computeEffectiveBlurPx(radiusNorm = 0.8f, mode = LayerBlurMode.EXIT_FADE_BLUR, progress01 = 0.2f, timeSec = 0.2f, minDim = 1080f)
+        val exitFadeBlurEnd = VectorMotionEngine.computeEffectiveBlurPx(radiusNorm = 0.8f, mode = LayerBlurMode.EXIT_FADE_BLUR, progress01 = 1.0f, timeSec = 1.0f, minDim = 1080f)
+        assertEquals(0f, exitFadeBlurStart, 0.001f)
+        assertTrue("Exit fade blur should blur at end", exitFadeBlurEnd > 15f)
+    }
+
+    @Test
+    fun expandedGenresAndProResources_arePresentAndComplete() {
+        // 1. Verify Transitions (15 transitions)
+        assertTrue(NewsTransition.entries.contains(NewsTransition.RGB_SPLIT_GLITCH))
+        assertTrue(NewsTransition.entries.contains(NewsTransition.FLASH_GOLD_GLOW))
+        assertTrue(NewsTransition.entries.contains(NewsTransition.BOUNCE_ZOOM_POP))
+        assertTrue(NewsTransition.entries.contains(NewsTransition.NEWS_SWEEP_WIPE))
+        assertTrue(NewsTransition.entries.size >= 14)
+
+        // 2. Verify Filters (11 filters)
+        assertTrue(NewsFilter.entries.contains(NewsFilter.VIRAL_PUNCH))
+        assertTrue(NewsFilter.entries.contains(NewsFilter.ISLAMIC_WARM_GOLD))
+        assertTrue(NewsFilter.entries.contains(NewsFilter.ROAST_HIGH_CONTRAST))
+        assertTrue(NewsFilter.entries.contains(NewsFilter.COMEDY_POP))
+        assertTrue(NewsFilter.entries.contains(NewsFilter.FIELD_REPORT_RAW))
+        assertTrue(NewsFilter.entries.size >= 10)
+
+        // 3. Verify SFX kinds (12 SFX)
+        assertTrue(AutoSfxKind.entries.contains(AutoSfxKind.LAUGH_BOING))
+        assertTrue(AutoSfxKind.entries.contains(AutoSfxKind.RECORD_SCRATCH))
+        assertTrue(AutoSfxKind.entries.contains(AutoSfxKind.ISLAMIC_CHIME))
+        assertTrue(AutoSfxKind.NEWS_STINGER in AutoSfxKind.entries)
+        assertTrue(AutoSfxKind.entries.contains(AutoSfxKind.VIRAL_RISER))
+        assertTrue(AutoSfxKind.entries.contains(AutoSfxKind.DRAMATIC_HIT))
+        assertTrue(AutoSfxKind.entries.size >= 12)
+
+        // 4. Verify BGM presets (8 presets)
+        val bgmIds = BgmPresetCatalog.presets.map { it.id }
+        assertTrue(bgmIds.contains("islamic_nasheed_pad"))
+        assertTrue(bgmIds.contains("roast_trap_beat"))
+        assertTrue(bgmIds.contains("comedy_quirky_bounce"))
+        assertTrue(bgmIds.contains("viral_synth_drop"))
+        assertTrue(bgmIds.contains("doc_suspense_drone"))
+        assertTrue(BgmPresetCatalog.presets.size >= 8)
+
+        // 5. Verify Procedural Audio Synthesis generates non-silent PCM waveforms
+        val sfxKinds = listOf(
+            AutoSfxKind.LAUGH_BOING,
+            AutoSfxKind.RECORD_SCRATCH,
+            AutoSfxKind.ISLAMIC_CHIME,
+            AutoSfxKind.NEWS_STINGER,
+            AutoSfxKind.VIRAL_RISER,
+            AutoSfxKind.DRAMATIC_HIT
+        )
+        sfxKinds.forEach { kind ->
+            val pcm = ProceduralBgmSynth.generateSfxPcm(kind)
+            assertTrue("SFX $kind should produce non-empty PCM", pcm.isNotEmpty())
+            assertTrue("SFX $kind should have >2000 samples", pcm.size > 2000)
+            assertTrue("SFX $kind should not be pure silence", pcm.any { it != 0.toShort() })
+        }
+
+        // Test newly added procedural BGM loops
+        val bgmLoopKeys = listOf("islamic_nasheed_pad", "roast_trap_beat", "comedy_quirky_bounce", "viral_synth_drop", "doc_suspense_drone")
+        bgmLoopKeys.forEach { key ->
+            val loop = ProceduralBgmSynth.generateLoopPcm(key)
+            assertTrue("Loop $key should produce samples", loop.isNotEmpty())
+            assertTrue("Loop $key should not be pure silence", loop.any { it != 0.toShort() })
+        }
+
+        // 6. Verify Studio Templates (21 templates)
+        val templateIds = NewsTemplateCatalog.templates.map { it.id }
+        assertTrue(templateIds.contains("roast_expose_desk"))
+        assertTrue(templateIds.contains("funny_viral_meme"))
+        assertTrue(templateIds.contains("field_reporting_live"))
+        assertTrue(templateIds.contains("pro_motion_morph"))
+        assertTrue(NewsTemplateCatalog.templates.size >= 20)
+    }
 }
+

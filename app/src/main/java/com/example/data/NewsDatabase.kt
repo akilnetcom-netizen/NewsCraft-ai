@@ -23,8 +23,14 @@ import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.AutoContentStyle
 import com.example.model.AutoSfxKind
+import com.example.model.AutoVisualMode
 import com.example.model.ClipType
 import com.example.model.FitMode
+import com.example.model.GradientAnimMode
+import com.example.model.GradientConfig
+import com.example.model.GradientPreset
+import com.example.model.LayerBlendMode
+import com.example.model.LayerBlurMode
 import com.example.model.LogoConfig
 import com.example.model.LogoPosition
 import com.example.model.LowerThirdStyle
@@ -34,6 +40,7 @@ import com.example.model.NewsFilter
 import com.example.model.NewsProject
 import com.example.model.NewsTransition
 import com.example.model.OverlayStyle
+import com.example.model.PathAnchorPoint
 import com.example.model.PhotoMotionPreset
 import com.example.model.StickerMotion
 import com.example.model.SubtitleAnimation
@@ -43,6 +50,8 @@ import com.example.model.SubtitleLineMode
 import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
 import com.example.model.TextOverlayItem
+import com.example.model.VectorMorphShape
+import com.example.model.VectorPathPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -335,6 +344,9 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             put("showTicker", p.showTicker)
             put("showProgressBar", p.showProgressBar)
             put("contentStyle", p.contentStyle.name)
+            put("visualMode", p.visualMode.name)
+            put("globalBackdropBlur", p.globalBackdropBlur.toDouble())
+            put("backdropBlurMode", p.backdropBlurMode.name)
             put("updatedAtMs", p.updatedAtMs)
 
             put("clips", JSONArray().apply {
@@ -361,6 +373,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("volume", c.volume.toDouble())
                         put("speed", c.speed.toDouble())
                         put("sceneThemeId", c.sceneThemeId)
+                        put("backdropBlur", c.backdropBlur.toDouble())
                     })
                 }
             })
@@ -387,6 +400,23 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("yNorm", st.yNorm.toDouble())
                         put("scale", st.scale.toDouble())
                         put("motion", st.motion.name)
+                        put("motionPathPreset", st.motionPathPreset.name)
+                        put("orientAlongPath", st.orientAlongPath)
+                        put("penPathPoints", JSONArray().apply {
+                            st.penPathPoints.forEach { pt ->
+                                put(JSONObject().apply {
+                                    put("xNorm", pt.xNorm.toDouble())
+                                    put("yNorm", pt.yNorm.toDouble())
+                                })
+                            }
+                        })
+                        put("morphFromShape", st.morphFromShape.name)
+                        put("morphToShape", st.morphToShape.name)
+                        put("morphSpeed", st.morphSpeed.toDouble())
+                        put("gradient", encodeGradient(st.gradient))
+                        put("blurRadius", st.blurRadius.toDouble())
+                        put("blurMode", st.blurMode.name)
+                        put("blendMode", st.blendMode.name)
                     })
                 }
             })
@@ -403,6 +433,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         put("scale", t.scale.toDouble())
                         put("style", t.style.name)
                         put("textColorArgb", t.textColorArgb)
+                        put("gradient", encodeGradient(t.gradient))
+                        put("blendMode", t.blendMode.name)
                     })
                 }
             })
@@ -444,6 +476,7 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                 put("strokeColorArgb", s.strokeColorArgb)
                 put("fontSizeScale", s.fontSizeScale.toDouble())
                 put("yNorm", s.yNorm.toDouble())
+                put("gradient", encodeGradient(s.gradient))
                 put("cues", JSONArray().apply {
                     s.cues.forEach { c ->
                         put(JSONObject().apply {
@@ -488,7 +521,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         contrast = o.optDouble("contrast", 1.0).toFloat(),
                         volume = o.optDouble("volume", 0.4).toFloat(),
                         speed = o.optDouble("speed", 1.0).toFloat(),
-                        sceneThemeId = o.optString("sceneThemeId", "")
+                        sceneThemeId = o.optString("sceneThemeId", ""),
+                        backdropBlur = o.optDouble("backdropBlur", 0.0).toFloat().coerceIn(0f, 1f)
                     )
                 )
             }
@@ -499,6 +533,22 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             for (i in 0 until stickersArr.length()) {
                 val o = stickersArr.getJSONObject(i)
                 val kind = enumOrDefault(o.optString("kind"), AnimatedStickerKind.BREAKING_SIREN)
+                val ptsArr = o.optJSONArray("penPathPoints")
+                val parsedPts = if (ptsArr != null) {
+                    buildList {
+                        for (j in 0 until ptsArr.length()) {
+                            val pt = ptsArr.optJSONObject(j) ?: continue
+                            add(
+                                PathAnchorPoint(
+                                    xNorm = pt.optDouble("xNorm", 0.5).toFloat().coerceIn(0.05f, 0.95f),
+                                    yNorm = pt.optDouble("yNorm", 0.45).toFloat().coerceIn(0.08f, 0.92f)
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
                 add(
                     AnimatedStickerItem(
                         id = o.optString("id", java.util.UUID.randomUUID().toString()),
@@ -519,7 +569,17 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         xNorm = o.optDouble("xNorm", 0.5).toFloat(),
                         yNorm = o.optDouble("yNorm", 0.42).toFloat(),
                         scale = o.optDouble("scale", 1.0).toFloat(),
-                        motion = enumOrDefault(o.optString("motion"), kind.defaultMotion)
+                        motion = enumOrDefault(o.optString("motion"), kind.defaultMotion),
+                        motionPathPreset = enumOrDefault(o.optString("motionPathPreset"), VectorPathPreset.NONE),
+                        penPathPoints = parsedPts,
+                        orientAlongPath = o.optBoolean("orientAlongPath", true),
+                        morphFromShape = enumOrDefault(o.optString("morphFromShape"), VectorMorphShape.CIRCLE),
+                        morphToShape = enumOrDefault(o.optString("morphToShape"), VectorMorphShape.STAR),
+                        morphSpeed = o.optDouble("morphSpeed", 1.0).toFloat().coerceIn(0.25f, 4.0f),
+                        gradient = decodeGradient(o.optJSONObject("gradient")),
+                        blurRadius = o.optDouble("blurRadius", 0.0).toFloat().coerceIn(0f, 1f),
+                        blurMode = enumOrDefault(o.optString("blurMode"), LayerBlurMode.STATIC),
+                        blendMode = enumOrDefault(o.optString("blendMode"), LayerBlendMode.NORMAL)
                     )
                 )
             }
@@ -539,7 +599,9 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                         yNorm = o.optDouble("yNorm", 0.28).toFloat(),
                         scale = o.optDouble("scale", 1.0).toFloat(),
                         style = enumOrDefault(o.optString("style"), OverlayStyle.RED_PILL),
-                        textColorArgb = o.optLong("textColorArgb", 0xFFFFFFFFL)
+                        textColorArgb = o.optLong("textColorArgb", 0xFFFFFFFFL),
+                        gradient = decodeGradient(o.optJSONObject("gradient")),
+                        blendMode = enumOrDefault(o.optString("blendMode"), LayerBlendMode.NORMAL)
                     )
                 )
             }
@@ -600,7 +662,8 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
                 strokeColorArgb = subObj.optLong("strokeColorArgb", 0xFF0A0D14L),
                 fontSizeScale = subObj.optDouble("fontSizeScale", 1.0).toFloat(),
                 yNorm = subObj.optDouble("yNorm", 0.67).toFloat(),
-                cues = cues
+                cues = cues,
+                gradient = decodeGradient(subObj.optJSONObject("gradient"))
             )
         } else {
             SubtitleStyleConfig()
@@ -625,13 +688,39 @@ class NewsProjectRepository(private val dao: NewsProjectDao) {
             showTicker = root.optBoolean("showTicker", true),
             showProgressBar = root.optBoolean("showProgressBar", false),
             contentStyle = enumOrDefault(root.optString("contentStyle"), AutoContentStyle.AUTO_DETECT),
+            visualMode = enumOrDefault(root.optString("visualMode"), AutoVisualMode.STICKER_TEXT),
             clips = clips,
             textOverlays = overlays,
             animatedStickers = animatedStickers,
             subtitles = subtitles,
             audio = audio,
             logo = logo,
+            globalBackdropBlur = root.optDouble("globalBackdropBlur", 0.0).toFloat().coerceIn(0f, 1f),
+            backdropBlurMode = enumOrDefault(root.optString("backdropBlurMode"), LayerBlurMode.STATIC),
             updatedAtMs = root.optLong("updatedAtMs", System.currentTimeMillis())
+        )
+    }
+
+    private fun encodeGradient(g: GradientConfig): JSONObject = JSONObject().apply {
+        put("preset", g.preset.name)
+        put("animMode", g.animMode.name)
+        put("speed", g.speed.toDouble())
+        put("angleDeg", g.angleDeg.toDouble())
+        put("applyToFill", g.applyToFill)
+        put("applyToStroke", g.applyToStroke)
+        put("applyToText", g.applyToText)
+    }
+
+    private fun decodeGradient(obj: JSONObject?): GradientConfig {
+        if (obj == null) return GradientConfig()
+        return GradientConfig(
+            preset = enumOrDefault(obj.optString("preset"), GradientPreset.NONE),
+            animMode = enumOrDefault(obj.optString("animMode"), GradientAnimMode.FLOW_SLIDE),
+            speed = obj.optDouble("speed", 1.0).toFloat().coerceIn(0.2f, 4.0f),
+            angleDeg = obj.optDouble("angleDeg", 35.0).toFloat(),
+            applyToFill = obj.optBoolean("applyToFill", true),
+            applyToStroke = obj.optBoolean("applyToStroke", false),
+            applyToText = obj.optBoolean("applyToText", true)
         )
     }
 

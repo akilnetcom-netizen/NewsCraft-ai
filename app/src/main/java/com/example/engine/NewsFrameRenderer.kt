@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -20,8 +21,11 @@ import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.model.AnimatedStickerItem
+import com.example.model.AnimatedStickerKind
 import com.example.model.ClipType
 import com.example.model.FitMode
+import com.example.model.GradientPreset
+import com.example.model.LayerBlendMode
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
 import com.example.model.MotionCardStyle
@@ -36,6 +40,7 @@ import com.example.model.SubtitleFontOption
 import com.example.model.SubtitleLineMode
 import com.example.model.SubtitlePresetStyle
 import com.example.model.SubtitleStyleConfig
+import com.example.model.VectorPathPreset
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -71,6 +76,15 @@ class NewsFrameRenderer(
     private val srcRect = Rect()
     private val rectF = RectF()
     private val clipPath = Path()
+    private val penCurvePath = Path()
+    private val penCurvePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f)
+    }
+    private val blendLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val backdropBlurHelper = VectorMotionEngine.LayerBlurBitmapHelper()
+    private val stickerBlurHelper = VectorMotionEngine.LayerBlurBitmapHelper()
 
     // Per-renderer caches to avoid allocations across 500+ export frames
     private var cachedVignetteKey: Long = -1L
@@ -86,7 +100,7 @@ class NewsFrameRenderer(
     private var cachedSubLines: List<List<Pair<String, Int>>> = emptyList()
     private var cachedSubJoinedLines: List<String> = emptyList()
 
-    private val filterCache = HashMap<Long, ColorMatrixColorFilter?>(12)
+    private val filterCache = HashMap<Long, ColorMatrixColorFilter?>(16)
 
     companion object {
         private val WHITESPACE_REGEX = Regex("""\s+""")
@@ -131,6 +145,52 @@ class NewsFrameRenderer(
                 0f, 0f, 0f, 1f, 0f
             ))
             NewsFilter.NOIR_DOC -> cm.setSaturation(0.15f)
+            NewsFilter.VIRAL_PUNCH -> {
+                cm.setSaturation(1.34f)
+                val punch = ColorMatrix(floatArrayOf(
+                    1.12f, 0f, 0f, 0f, -10f,
+                    0f, 1.12f, 0f, 0f, -10f,
+                    0f, 0f, 1.14f, 0f, -8f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                cm.postConcat(punch)
+            }
+            NewsFilter.ISLAMIC_WARM_GOLD -> cm.set(floatArrayOf(
+                1.12f, 0.06f, 0f, 0f, 10f,
+                0.04f, 1.08f, 0.02f, 0f, 6f,
+                0f, 0.02f, 0.86f, 0f, -4f,
+                0f, 0f, 0f, 1f, 0f
+            ))
+            NewsFilter.ROAST_HIGH_CONTRAST -> {
+                cm.setSaturation(1.18f)
+                val roast = ColorMatrix(floatArrayOf(
+                    1.28f, 0f, 0f, 0f, -18f,
+                    0f, 1.16f, 0f, 0f, -22f,
+                    0f, 0f, 1.14f, 0f, -18f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                cm.postConcat(roast)
+            }
+            NewsFilter.COMEDY_POP -> {
+                cm.setSaturation(1.38f)
+                val bright = ColorMatrix(floatArrayOf(
+                    1.06f, 0f, 0f, 0f, 10f,
+                    0f, 1.06f, 0f, 0f, 10f,
+                    0f, 0f, 1.06f, 0f, 12f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                cm.postConcat(bright)
+            }
+            NewsFilter.FIELD_REPORT_RAW -> {
+                cm.setSaturation(0.84f)
+                val raw = ColorMatrix(floatArrayOf(
+                    1.14f, 0f, 0f, 0f, -8f,
+                    0f, 1.14f, 0f, 0f, -8f,
+                    0f, 0f, 1.18f, 0f, -6f,
+                    0f, 0f, 0f, 1f, 0f
+                ))
+                cm.postConcat(raw)
+            }
         }
 
         if (hasCustomTone) {
@@ -189,41 +249,58 @@ class NewsFrameRenderer(
 
         val currentClip = clips[activeIdx]
         val currentProgress = (clipLocalMs.toFloat() / clipEffectiveDurMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+        val totalProjectDur = project.totalDurationMs.coerceAtLeast(1L)
+        val overallProgress = (positionMs.toFloat() / totalProjectDur).coerceIn(0f, 1f)
+        val effectiveBackdropBlur = maxOf(currentClip.backdropBlur, project.globalBackdropBlur)
+        val backdropBlurPx = VectorMotionEngine.computeEffectiveBlurPx(
+            radiusNorm = effectiveBackdropBlur,
+            mode = project.backdropBlurMode,
+            progress01 = overallProgress,
+            timeSec = positionMs / 1000f,
+            minDim = minOf(width, height).toFloat()
+        )
 
         val transition = currentClip.transitionOut
         val transDur = transition.durationMs.coerceAtMost(clipEffectiveDurMs / 2L)
         val hasNext = activeIdx < clips.lastIndex
         val inTransition = hasNext && transDur > 0L && clipLocalMs >= (clipEffectiveDurMs - transDur)
 
-        if (!inTransition) {
-            drawClipFrame(
-                canvas = canvas,
-                width = width,
-                height = height,
-                clip = currentClip,
-                progress = currentProgress,
-                localMs = clipLocalMs,
-                targetDim = targetBitmapDim,
-                alpha = 255,
-                allowSyncBitmapDecode = allowSyncBitmapDecode
-            )
-        } else {
-            val t = ((clipLocalMs - (clipEffectiveDurMs - transDur)).toFloat() / transDur.toFloat()).coerceIn(0f, 1f)
-            val nextClip = clips[activeIdx + 1]
-            renderTransitionPair(
-                canvas = canvas,
-                width = width,
-                height = height,
-                outgoing = currentClip,
-                outProgress = currentProgress,
-                outLocalMs = clipLocalMs,
-                incoming = nextClip,
-                transition = transition,
-                t = t,
-                primaryColor = project.primaryColorHex.toInt(),
-                targetDim = targetBitmapDim,
-                allowSyncBitmapDecode = allowSyncBitmapDecode
-            )
+        backdropBlurHelper.renderWithBlur(
+            targetCanvas = canvas,
+            width = width,
+            height = height,
+            blurPx = backdropBlurPx
+        ) { bgCanvas ->
+            if (!inTransition) {
+                drawClipFrame(
+                    canvas = bgCanvas,
+                    width = width,
+                    height = height,
+                    clip = currentClip,
+                    progress = currentProgress,
+                    localMs = clipLocalMs,
+                    targetDim = targetBitmapDim,
+                    alpha = 255,
+                    allowSyncBitmapDecode = allowSyncBitmapDecode
+                )
+            } else {
+                val t = ((clipLocalMs - (clipEffectiveDurMs - transDur)).toFloat() / transDur.toFloat()).coerceIn(0f, 1f)
+                val nextClip = clips[activeIdx + 1]
+                renderTransitionPair(
+                    canvas = bgCanvas,
+                    width = width,
+                    height = height,
+                    outgoing = currentClip,
+                    outProgress = currentProgress,
+                    outLocalMs = clipLocalMs,
+                    incoming = nextClip,
+                    transition = transition,
+                    t = t,
+                    primaryColor = project.primaryColorHex.toInt(),
+                    targetDim = targetBitmapDim,
+                    allowSyncBitmapDecode = allowSyncBitmapDecode
+                )
+            }
         }
 
         drawBroadcastVignette(canvas, width, height)
@@ -400,6 +477,77 @@ class NewsFrameRenderer(
                 strokePaint.color = Color.argb(((1f - eased) * 180f).toInt().coerceIn(0, 180), 232, 165, 72)
                 strokePaint.strokeWidth = (minOf(width, height) * 0.008f).coerceAtLeast(2.5f)
                 canvas.drawCircle(cx, cy, r, strokePaint)
+            }
+            NewsTransition.RGB_SPLIT_GLITCH -> {
+                val baseClip = if (t < 0.48f) outgoing else incoming
+                val baseProg = if (t < 0.48f) outProgress else 0f
+                val baseMs = if (t < 0.48f) outLocalMs else 0L
+                val shake = sin(t * 28f) * width * 0.025f
+                canvas.save()
+                canvas.translate(shake, 0f)
+                drawClipFrame(canvas, width, height, baseClip, baseProg, baseMs, targetDim, 255, allowSyncBitmapDecode)
+                canvas.restore()
+                for (b in 0 until 6) {
+                    val y = height * ((b * 0.17f + t * 1.1f) % 1f)
+                    val hBand = height * (0.018f + (b % 3) * 0.012f)
+                    solidPaint.color = when (b % 3) {
+                        0 -> Color.argb(135, 244, 63, 94)
+                        1 -> Color.argb(135, 34, 211, 238)
+                        else -> Color.argb(120, 250, 204, 21)
+                    }
+                    canvas.drawRect(0f, y, width.toFloat(), y + hBand, solidPaint)
+                }
+            }
+            NewsTransition.FLASH_GOLD_GLOW -> {
+                if (t < 0.5f) {
+                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
+                    val a = ((t / 0.5f) * 215).toInt().coerceIn(0, 255)
+                    solidPaint.color = Color.argb(a, 251, 191, 36)
+                    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), solidPaint)
+                } else {
+                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
+                    val a = (((1f - t) / 0.5f) * 215).toInt().coerceIn(0, 255)
+                    solidPaint.color = Color.argb(a, 251, 191, 36)
+                    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), solidPaint)
+                }
+            }
+            NewsTransition.BOUNCE_ZOOM_POP -> {
+                if (t < 0.35f) {
+                    val s = 1f + (t / 0.35f) * 0.12f
+                    canvas.save()
+                    canvas.scale(s, s, width * 0.5f, height * 0.5f)
+                    drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
+                    canvas.restore()
+                } else {
+                    val u = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                    val s = 0.84f + 0.16f * u + sin(u * PI.toFloat()) * 0.14f
+                    canvas.save()
+                    canvas.scale(s, s, width * 0.5f, height * 0.5f)
+                    drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
+                    canvas.restore()
+                }
+            }
+            NewsTransition.NEWS_SWEEP_WIPE -> {
+                drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
+                val skew = width * 0.18f
+                val leadX = -skew + (width + skew * 2f) * eased
+                canvas.save()
+                clipPath.reset()
+                clipPath.moveTo(0f, 0f)
+                clipPath.lineTo(leadX, 0f)
+                clipPath.lineTo(leadX - skew, height.toFloat())
+                clipPath.lineTo(0f, height.toFloat())
+                clipPath.close()
+                canvas.clipPath(clipPath)
+                drawClipFrame(canvas, width, height, incoming, 0f, 0L, targetDim, 255, allowSyncBitmapDecode)
+                canvas.restore()
+
+                strokePaint.color = primaryColor
+                strokePaint.strokeWidth = (width * 0.032f).coerceAtLeast(8f)
+                canvas.drawLine(leadX, 0f, leadX - skew, height.toFloat(), strokePaint)
+                strokePaint.color = Color.rgb(250, 204, 21)
+                strokePaint.strokeWidth = (width * 0.010f).coerceAtLeast(3f)
+                canvas.drawLine(leadX + strokePaint.strokeWidth * 1.4f, 0f, leadX - skew + strokePaint.strokeWidth * 1.4f, height.toFloat(), strokePaint)
             }
             NewsTransition.HARD_CUT -> {
                 drawClipFrame(canvas, width, height, outgoing, outProgress, outLocalMs, targetDim, 255, allowSyncBitmapDecode)
@@ -1054,158 +1202,270 @@ class NewsFrameRenderer(
             null
         }
 
-        if (st.motionCardStyle != MotionCardStyle.NONE) {
-            val resolvedFace = resolveTypeface(st.calloutBadge.ifBlank { st.label }, headlineTypeface)
-            MotionCardRenderer.drawMotionPhotoCard(
-                canvas = canvas,
-                w = w,
-                h = h,
-                item = st,
-                positionMs = positionMs,
-                primaryColor = primaryColor,
-                accentColor = accentColor,
-                headlineFace = resolvedFace,
-                monoFace = monoTypeface
-            ) { cx, cy, visualSize, localMs, alpha ->
-                if (customGif != null) {
-                    bitmapLoader.drawGifFrame(
-                        canvas = canvas,
+        val minDim = minOf(w, h).toFloat()
+        val localTimeMs = (positionMs - st.startMs).coerceAtLeast(0L)
+        val totalDurMs = (st.endMs - st.startMs).coerceAtLeast(1L).toFloat()
+        val stProgress = (localTimeMs.toFloat() / totalDurMs).coerceIn(0f, 1f)
+        val stTimeSec = localTimeMs / 1000f
+
+        val pathSample = VectorMotionEngine.evaluateMotionPathNorm(
+            preset = st.motionPathPreset,
+            penPoints = st.penPathPoints,
+            baseXNorm = st.xNorm,
+            baseYNorm = st.yNorm,
+            progress01 = stProgress,
+            orientAlongPath = st.orientAlongPath
+        )
+
+        // Draw delicate motion-path trajectory trail when curved path or custom Pen points are active
+        if (pathSample.hasPath &&
+            st.motionPathPreset != VectorPathPreset.NONE &&
+            VectorMotionEngine.buildMotionCurveAndroidPath(
+                preset = st.motionPathPreset,
+                penPoints = st.penPathPoints,
+                baseXNorm = st.xNorm,
+                baseYNorm = st.yNorm,
+                widthPx = w.toFloat(),
+                heightPx = h.toFloat(),
+                outPath = penCurvePath
+            )
+        ) {
+            penCurvePaint.color = Color.argb(115, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            penCurvePaint.strokeWidth = (minDim * 0.0045f).coerceIn(1.8f, 5f)
+            canvas.drawPath(penCurvePath, penCurvePaint)
+        }
+
+        val effectiveItem = if (pathSample.hasPath) {
+            st.copy(xNorm = pathSample.xNorm, yNorm = pathSample.yNorm)
+        } else {
+            st
+        }
+        val layerBlurPx = VectorMotionEngine.computeEffectiveBlurPx(
+            radiusNorm = st.blurRadius,
+            mode = st.blurMode,
+            progress01 = stProgress,
+            timeSec = stTimeSec,
+            minDim = minDim
+        )
+
+        val renderStickerLayer: (Canvas) -> Unit = { layerCanvas ->
+            if (effectiveItem.motionCardStyle != MotionCardStyle.NONE) {
+                val resolvedFace = resolveTypeface(effectiveItem.calloutBadge.ifBlank { effectiveItem.label }, headlineTypeface)
+                MotionCardRenderer.drawMotionPhotoCard(
+                    canvas = layerCanvas,
+                    w = w,
+                    h = h,
+                    item = effectiveItem,
+                    positionMs = positionMs,
+                    primaryColor = primaryColor,
+                    accentColor = accentColor,
+                    headlineFace = resolvedFace,
+                    monoFace = monoTypeface
+                ) { cx, cy, visualSize, localMs, alpha ->
+                    layerCanvas.save()
+                    if (pathSample.hasPath && st.orientAlongPath && abs(pathSample.angleDeg) > 0.1f) {
+                        layerCanvas.rotate(pathSample.angleDeg.coerceIn(-45f, 45f), cx, cy)
+                    }
+                    when {
+                        customGif != null -> bitmapLoader.drawGifFrame(
+                            canvas = layerCanvas,
+                            movie = customGif,
+                            timeMs = localMs,
+                            left = cx - visualSize / 2f,
+                            top = cy - visualSize / 2f,
+                            size = visualSize,
+                            alpha = alpha
+                        )
+                        customBitmap != null && !customBitmap.isRecycled -> drawCustomAssetBitmap(
+                            canvas = layerCanvas,
+                            bitmap = customBitmap,
+                            centerX = cx,
+                            centerY = cy,
+                            sizePx = visualSize * if (effectiveItem.customImageIsPortrait) 1.12f else 1.16f,
+                            timeMs = localMs,
+                            motion = effectiveItem.motion,
+                            alpha = alpha,
+                            isPortrait = effectiveItem.customImageIsPortrait,
+                            accentColor = accentColor,
+                            drawStandaloneBacking = false
+                        )
+                        effectiveItem.kind == AnimatedStickerKind.VECTOR_MORPH_SHAPE -> {
+                            layerCanvas.save()
+                            layerCanvas.translate(cx, cy)
+                            AnimatedStickerCanvasRenderer.drawVectorMorphShape(
+                                canvas = layerCanvas,
+                                r = visualSize * 0.5f,
+                                t = localMs / 1000f,
+                                alpha = alpha,
+                                morphFrom = effectiveItem.morphFromShape,
+                                morphTo = effectiveItem.morphToShape,
+                                morphSpeed = effectiveItem.morphSpeed,
+                                gradient = effectiveItem.gradient,
+                                fallbackPrimary = primaryColor,
+                                fallbackAccent = accentColor
+                            )
+                            layerCanvas.restore()
+                        }
+                        else -> AnimatedStickerCanvasRenderer.drawSticker(
+                            canvas = layerCanvas,
+                            kind = effectiveItem.kind,
+                            centerX = cx,
+                            centerY = cy,
+                            sizePx = visualSize,
+                            timeMs = localMs,
+                            motion = effectiveItem.motion,
+                            alpha = alpha,
+                            applyMotion = true,
+                            labelText = if (effectiveItem.showLabelOnVideo) effectiveItem.label else "",
+                            typeface = resolveTypeface(effectiveItem.label, headlineTypeface),
+                            catalogId = effectiveItem.catalogId
+                        )
+                    }
+                    layerCanvas.restore()
+                }
+            } else {
+                val stickerSize = (minDim * 0.28f * effectiveItem.scale.coerceIn(0.4f, 2.85f)).coerceIn(36f, minDim * 0.80f)
+                val cx = w * effectiveItem.xNorm.coerceIn(0.06f, 0.94f)
+                val cy = h * effectiveItem.yNorm.coerceIn(0.08f, 0.88f)
+
+                layerCanvas.save()
+                if (pathSample.hasPath && st.orientAlongPath && abs(pathSample.angleDeg) > 0.1f) {
+                    layerCanvas.rotate(pathSample.angleDeg, cx, cy)
+                }
+                when {
+                    customGif != null -> bitmapLoader.drawGifFrame(
+                        canvas = layerCanvas,
                         movie = customGif,
-                        timeMs = localMs,
-                        left = cx - visualSize / 2f,
-                        top = cy - visualSize / 2f,
-                        size = visualSize,
-                        alpha = alpha
+                        timeMs = localTimeMs,
+                        left = cx - stickerSize / 2f,
+                        top = cy - stickerSize / 2f,
+                        size = stickerSize,
+                        alpha = 255
                     )
-                } else if (customBitmap != null && !customBitmap.isRecycled) {
-                    drawCustomAssetBitmap(
-                        canvas = canvas,
+                    customBitmap != null && !customBitmap.isRecycled -> drawCustomAssetBitmap(
+                        canvas = layerCanvas,
                         bitmap = customBitmap,
                         centerX = cx,
                         centerY = cy,
-                        sizePx = visualSize * if (st.customImageIsPortrait) 1.12f else 1.16f,
-                        timeMs = localMs,
-                        motion = st.motion,
-                        alpha = alpha,
-                        isPortrait = st.customImageIsPortrait,
+                        sizePx = stickerSize,
+                        timeMs = localTimeMs,
+                        motion = effectiveItem.motion,
+                        alpha = 255,
+                        isPortrait = effectiveItem.customImageIsPortrait,
                         accentColor = accentColor,
-                        drawStandaloneBacking = false
+                        drawStandaloneBacking = effectiveItem.showLabelOnVideo
                     )
-                } else {
-                    AnimatedStickerCanvasRenderer.drawSticker(
-                        canvas = canvas,
-                        kind = st.kind,
+                    effectiveItem.kind == AnimatedStickerKind.VECTOR_MORPH_SHAPE -> {
+                        layerCanvas.save()
+                        layerCanvas.translate(cx, cy)
+                        AnimatedStickerCanvasRenderer.drawVectorMorphShape(
+                            canvas = layerCanvas,
+                            r = stickerSize * 0.52f,
+                            t = stTimeSec,
+                            alpha = 255,
+                            morphFrom = effectiveItem.morphFromShape,
+                            morphTo = effectiveItem.morphToShape,
+                            morphSpeed = effectiveItem.morphSpeed,
+                            gradient = effectiveItem.gradient,
+                            fallbackPrimary = primaryColor,
+                            fallbackAccent = accentColor
+                        )
+                        layerCanvas.restore()
+                    }
+                    else -> AnimatedStickerCanvasRenderer.drawSticker(
+                        canvas = layerCanvas,
+                        kind = effectiveItem.kind,
                         centerX = cx,
                         centerY = cy,
-                        sizePx = visualSize,
-                        timeMs = localMs,
-                        motion = st.motion,
-                        alpha = alpha,
+                        sizePx = stickerSize,
+                        timeMs = localTimeMs,
+                        motion = effectiveItem.motion,
+                        alpha = 255,
                         applyMotion = true,
-                        labelText = if (st.showLabelOnVideo) st.label else "",
-                        typeface = resolveTypeface(st.label, headlineTypeface),
-                        catalogId = st.catalogId
+                        labelText = if (effectiveItem.showLabelOnVideo) effectiveItem.label else "",
+                        typeface = resolveTypeface(effectiveItem.label, headlineTypeface),
+                        catalogId = effectiveItem.catalogId
                     )
                 }
+                layerCanvas.restore()
+
+                // Documentary Callout Context Pill Badge above animated visual
+                if (effectiveItem.showLabelOnVideo && effectiveItem.calloutBadge.isNotBlank()) {
+                    val badgeText = if (SvgVectorSceneRenderer.containsAnyDigit(effectiveItem.calloutBadge)) {
+                        SvgVectorSceneRenderer.animateMetricCounterText(effectiveItem.calloutBadge, localTimeMs)
+                    } else {
+                        effectiveItem.calloutBadge
+                    }
+                    textPaint.typeface = resolveTypeface(badgeText, headlineTypeface)
+                    textPaint.textSize = (minDim * 0.032f).coerceIn(11f, 36f)
+                    textPaint.textAlign = Paint.Align.CENTER
+                    textPaint.style = Paint.Style.FILL
+                    val maxBadgeW = w * 0.72f
+                    val measuredW = textPaint.measureText(badgeText)
+                    if (measuredW > maxBadgeW && measuredW > 1f) {
+                        textPaint.textSize *= (maxBadgeW / measuredW)
+                    }
+                    val padH = textPaint.textSize * 0.62f
+                    val padV = textPaint.textSize * 0.34f
+                    val pillW = textPaint.measureText(badgeText) + padH * 2f
+                    val pillH = textPaint.textSize + padV * 2f
+                    val pillCy = (cy - stickerSize * 0.56f).coerceIn(pillH * 0.7f, h * 0.72f)
+                    val pillCx = cx.coerceIn(pillW * 0.54f, w - pillW * 0.54f)
+
+                    rectF.set(pillCx - pillW / 2f, pillCy - pillH / 2f, pillCx + pillW / 2f, pillCy + pillH / 2f)
+                    val pillShader = if (effectiveItem.gradient.preset != GradientPreset.NONE && effectiveItem.gradient.applyToFill) {
+                        VectorMotionEngine.createAnimatedShader(effectiveItem.gradient, rectF.left, rectF.top, rectF.right, rectF.bottom, stTimeSec, 235)
+                    } else {
+                        null
+                    }
+                    solidPaint.shader = pillShader
+                    solidPaint.color = Color.argb(230, 15, 23, 42)
+                    layerCanvas.drawRoundRect(rectF, pillH * 0.45f, pillH * 0.45f, solidPaint)
+                    solidPaint.shader = null
+
+                    strokePaint.shader = if (effectiveItem.gradient.preset != GradientPreset.NONE && effectiveItem.gradient.applyToStroke) {
+                        VectorMotionEngine.createAnimatedShader(effectiveItem.gradient, rectF.left, rectF.top, rectF.right, rectF.bottom, stTimeSec, 255)
+                    } else {
+                        null
+                    }
+                    strokePaint.color = if (effectiveItem.isNegated) Color.rgb(239, 68, 68) else Color.rgb(56, 189, 248)
+                    strokePaint.strokeWidth = (minDim * 0.004f).coerceAtLeast(1.8f)
+                    layerCanvas.drawRoundRect(rectF, pillH * 0.45f, pillH * 0.45f, strokePaint)
+                    strokePaint.shader = null
+
+                    textPaint.color = Color.WHITE
+                    layerCanvas.drawText(badgeText, pillCx, pillCy + textPaint.textSize * 0.34f, textPaint)
+                }
+
+                if (effectiveItem.isNegated) {
+                    val rx = (cx + stickerSize * 0.34f).coerceAtMost(w - minDim * 0.08f)
+                    val ry = (cy - stickerSize * 0.34f).coerceAtLeast(minDim * 0.08f)
+                    val badgeR = (stickerSize * 0.19f).coerceIn(13f, minDim * 0.09f)
+
+                    solidPaint.color = Color.argb(90, 239, 68, 68)
+                    layerCanvas.drawCircle(rx, ry, badgeR * 1.32f, solidPaint)
+
+                    solidPaint.color = Color.rgb(220, 38, 38)
+                    layerCanvas.drawCircle(rx, ry, badgeR, solidPaint)
+
+                    strokePaint.color = Color.WHITE
+                    strokePaint.strokeWidth = (badgeR * 0.22f).coerceAtLeast(2f)
+                    val arm = badgeR * 0.46f
+                    layerCanvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+                    layerCanvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+                }
             }
-            return
         }
 
-        val minDim = minOf(w, h).toFloat()
-        val stickerSize = (minDim * 0.28f * st.scale.coerceIn(0.4f, 2.85f)).coerceIn(36f, minDim * 0.80f)
-        val cx = w * st.xNorm.coerceIn(0.10f, 0.90f)
-        val cy = h * st.yNorm.coerceIn(0.12f, 0.80f)
-        val localTimeMs = (positionMs - st.startMs).coerceAtLeast(0L)
-
-        if (customGif != null) {
-            bitmapLoader.drawGifFrame(
-                canvas = canvas,
-                movie = customGif,
-                timeMs = localTimeMs,
-                left = cx - stickerSize / 2f,
-                top = cy - stickerSize / 2f,
-                size = stickerSize,
-                alpha = 255
-            )
-        } else if (customBitmap != null && !customBitmap.isRecycled) {
-            drawCustomAssetBitmap(
-                canvas = canvas,
-                bitmap = customBitmap,
-                centerX = cx,
-                centerY = cy,
-                sizePx = stickerSize,
-                timeMs = localTimeMs,
-                motion = st.motion,
-                alpha = 255,
-                isPortrait = st.customImageIsPortrait,
-                accentColor = accentColor,
-                drawStandaloneBacking = st.showLabelOnVideo
-            )
+        val hasBlend = st.blendMode != LayerBlendMode.NORMAL
+        if (hasBlend) {
+            VectorMotionEngine.applyBlendMode(blendLayerPaint, st.blendMode)
+            val saveCount = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), blendLayerPaint)
+            stickerBlurHelper.renderWithBlur(canvas, w, h, layerBlurPx, drawBlock = renderStickerLayer)
+            canvas.restoreToCount(saveCount)
+            VectorMotionEngine.applyBlendMode(blendLayerPaint, LayerBlendMode.NORMAL)
         } else {
-            AnimatedStickerCanvasRenderer.drawSticker(
-                canvas = canvas,
-                kind = st.kind,
-                centerX = cx,
-                centerY = cy,
-                sizePx = stickerSize,
-                timeMs = localTimeMs,
-                motion = st.motion,
-                alpha = 255,
-                applyMotion = true,
-                labelText = if (st.showLabelOnVideo) st.label else "",
-                typeface = resolveTypeface(st.label, headlineTypeface),
-                catalogId = st.catalogId
-            )
-        }
-
-        // Documentary Callout Context Pill Badge above animated visual (hidden cleanly when showLabelOnVideo = false)
-        if (st.showLabelOnVideo && st.calloutBadge.isNotBlank()) {
-            val badgeText = st.calloutBadge
-            textPaint.typeface = resolveTypeface(badgeText, headlineTypeface)
-            textPaint.textSize = (minDim * 0.032f).coerceIn(11f, 36f)
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.style = Paint.Style.FILL
-            val maxBadgeW = w * 0.72f
-            val measuredW = textPaint.measureText(badgeText)
-            if (measuredW > maxBadgeW && measuredW > 1f) {
-                textPaint.textSize *= (maxBadgeW / measuredW)
-            }
-            val padH = textPaint.textSize * 0.62f
-            val padV = textPaint.textSize * 0.34f
-            val pillW = textPaint.measureText(badgeText) + padH * 2f
-            val pillH = textPaint.textSize + padV * 2f
-            val pillCy = (cy - stickerSize * 0.56f).coerceIn(pillH * 0.7f, h * 0.72f)
-            val pillCx = cx.coerceIn(pillW * 0.54f, w - pillW * 0.54f)
-
-            rectF.set(pillCx - pillW / 2f, pillCy - pillH / 2f, pillCx + pillW / 2f, pillCy + pillH / 2f)
-            solidPaint.color = Color.argb(230, 15, 23, 42)
-            canvas.drawRoundRect(rectF, pillH * 0.45f, pillH * 0.45f, solidPaint)
-
-            strokePaint.color = if (st.isNegated) Color.rgb(239, 68, 68) else Color.rgb(56, 189, 248)
-            strokePaint.strokeWidth = (minDim * 0.004f).coerceAtLeast(1.8f)
-            canvas.drawRoundRect(rectF, pillH * 0.45f, pillH * 0.45f, strokePaint)
-
-            textPaint.color = Color.WHITE
-            canvas.drawText(badgeText, pillCx, pillCy + textPaint.textSize * 0.34f, textPaint)
-        }
-
-        // Semantic Negation / Rejection Red X overlay for "না / নয় / যায়নি / বন্ধ / denied"
-        if (st.isNegated) {
-            val rx = (cx + stickerSize * 0.34f).coerceAtMost(w - minDim * 0.08f)
-            val ry = (cy - stickerSize * 0.34f).coerceAtLeast(minDim * 0.08f)
-            val badgeR = (stickerSize * 0.19f).coerceIn(13f, minDim * 0.09f)
-
-            solidPaint.color = Color.argb(90, 239, 68, 68)
-            canvas.drawCircle(rx, ry, badgeR * 1.32f, solidPaint)
-
-            solidPaint.color = Color.rgb(220, 38, 38)
-            canvas.drawCircle(rx, ry, badgeR, solidPaint)
-
-            strokePaint.color = Color.WHITE
-            strokePaint.strokeWidth = (badgeR * 0.22f).coerceAtLeast(2f)
-            val arm = badgeR * 0.46f
-            canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
-            canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+            stickerBlurHelper.renderWithBlur(canvas, w, h, layerBlurPx, drawBlock = renderStickerLayer)
         }
     }
 
@@ -1226,176 +1486,233 @@ class NewsFrameRenderer(
         val exitP = (remainMs / 150f).coerceIn(0f, 1f)
         val animAlpha = (255 * enterP * exitP).toInt().coerceIn(0, 255)
         val slideY = (1f - easeInOut(enterP)) * (minDim * 0.022f)
+        val timeSec = elapsedMs / 1000f
 
-        val isEditorialStyle = item.style == OverlayStyle.DOC_HEADLINE_OCHRE ||
-            item.style == OverlayStyle.DOC_FACT_CHIP ||
-            item.style == OverlayStyle.DOC_SPEAKER_CARD ||
-            item.style == OverlayStyle.DOC_QUOTE_CREAM
-
-        if (isEditorialStyle) {
-            val leftAligned = item.xNorm < 0.36f
-            val baseFontRatio = when (item.style) {
-                OverlayStyle.DOC_HEADLINE_OCHRE -> 0.048f
-                OverlayStyle.DOC_SPEAKER_CARD -> 0.044f
-                OverlayStyle.DOC_QUOTE_CREAM -> 0.040f
-                else -> 0.036f
-            }
-            textPaint.typeface = resolveTypeface(item.text, headlineTypeface)
-            textPaint.textSize = (minDim * baseFontRatio * item.scale).coerceIn(13f, 68f)
-
-            val parts = if (item.style == OverlayStyle.DOC_SPEAKER_CARD && item.text.contains("|")) {
-                item.text.split("|", limit = 2).map { it.trim() }
-            } else {
-                listOf(item.text)
-            }
-            val primaryLine = parts.firstOrNull().orEmpty()
-            val roleLine = parts.getOrNull(1).orEmpty()
-
-            val maxBoxW = w * 0.88f
-            val stripeW = (minDim * 0.013f).coerceAtLeast(4f)
-            val padH = minDim * 0.028f
-            val padV = minDim * 0.016f
-
-            // Shrink text size if a single line is too wide
-            val mainW = textPaint.measureText(primaryLine)
-            if (mainW > maxBoxW - padH * 2f - stripeW && mainW > 1f) {
-                textPaint.textSize *= ((maxBoxW - padH * 2f - stripeW) / mainW)
-            }
-
-            val roleTextSize = (textPaint.textSize * 0.72f).coerceAtLeast(10f)
-            val measuredMainW = textPaint.measureText(primaryLine)
-            textPaint.textSize = roleTextSize
-            val measuredRoleW = if (roleLine.isNotEmpty()) textPaint.measureText(roleLine) else 0f
-            textPaint.textSize = (minDim * baseFontRatio * item.scale).coerceIn(13f, 68f).let {
-                if (mainW > maxBoxW - padH * 2f - stripeW && mainW > 1f) it * ((maxBoxW - padH * 2f - stripeW) / mainW) else it
-            }
-
-            val contentW = maxOf(measuredMainW, measuredRoleW)
-            val boxW = (contentW + padH * 2f + if (item.style != OverlayStyle.DOC_FACT_CHIP) stripeW else 0f)
-                .coerceAtMost(maxBoxW)
-            val boxH = textPaint.textSize + padV * 2f + if (roleLine.isNotEmpty()) roleTextSize * 1.32f else 0f
-
-            val left = if (leftAligned) {
-                (w * item.xNorm).coerceIn(w * 0.04f, w - boxW - w * 0.04f)
-            } else {
-                (w * item.xNorm - boxW / 2f).coerceIn(w * 0.04f, w - boxW - w * 0.04f)
-            }
-            val minSafeTop = if (avoidTopLeftBadge && item.xNorm < 0.45f) {
-                maxOf(h * 0.132f, h * 0.048f + minDim * 0.088f)
-            } else {
-                h * 0.04f
-            }
-            val top = (h * item.yNorm - boxH / 2f + slideY).coerceIn(minSafeTop, (h - boxH - h * 0.05f).coerceAtLeast(minSafeTop))
-            rectF.set(left, top, left + boxW, top + boxH)
-
-            val (bgColor, stripeColor, mainColor) = when (item.style) {
-                OverlayStyle.DOC_HEADLINE_OCHRE -> Triple(
-                    Color.argb((animAlpha * 0.96f).toInt(), 16, 26, 25),
-                    Color.argb(animAlpha, 232, 165, 72),
-                    Color.argb(animAlpha, 255, 255, 255)
-                )
-                OverlayStyle.DOC_FACT_CHIP -> Triple(
-                    Color.argb((animAlpha * 0.95f).toInt(), 241, 236, 224),
-                    Color.TRANSPARENT,
-                    Color.argb(animAlpha, 16, 26, 25)
-                )
-                OverlayStyle.DOC_SPEAKER_CARD -> Triple(
-                    Color.argb((animAlpha * 0.96f).toInt(), 16, 26, 25),
-                    Color.argb(animAlpha, 179, 38, 30),
-                    Color.argb(animAlpha, 255, 255, 255)
-                )
-                else -> Triple(
-                    Color.argb((animAlpha * 0.96f).toInt(), 241, 236, 224),
-                    Color.argb(animAlpha, 232, 165, 72),
-                    Color.argb(animAlpha, 16, 26, 25)
-                )
-            }
-
-            solidPaint.color = bgColor
-            val corner = if (item.style == OverlayStyle.DOC_FACT_CHIP) minDim * 0.012f else minDim * 0.006f
-            canvas.drawRoundRect(rectF, corner, corner, solidPaint)
-
-            if (stripeColor != Color.TRANSPARENT) {
-                solidPaint.color = stripeColor
-                canvas.drawRect(left, top, left + stripeW, top + boxH, solidPaint)
-            }
-
-            textPaint.textAlign = Paint.Align.LEFT
-            textPaint.color = mainColor
-            val textX = left + padH + (if (stripeColor != Color.TRANSPARENT) stripeW * 0.65f else 0f)
-            val mainY = top + padV + textPaint.textSize * 0.86f
-            canvas.drawText(primaryLine, textX, mainY, textPaint)
-
-            if (roleLine.isNotEmpty()) {
-                textPaint.typeface = resolveTypeface(roleLine, bodyTypeface)
-                textPaint.textSize = roleTextSize
-                textPaint.color = Color.argb(animAlpha, 207, 216, 211)
-                canvas.drawText(roleLine, textX, mainY + roleTextSize * 1.25f, textPaint)
-            }
-            textPaint.textAlign = Paint.Align.CENTER
-            return
+        val hasBlend = item.blendMode != LayerBlendMode.NORMAL
+        val blendSave = if (hasBlend) {
+            VectorMotionEngine.applyBlendMode(blendLayerPaint, item.blendMode)
+            canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), blendLayerPaint)
+        } else {
+            -1
         }
 
-        textPaint.typeface = resolveTypeface(item.text, headlineTypeface)
-        textPaint.textSize = (minDim * 0.052f * item.scale).coerceIn(14f, 84f)
-        textPaint.textAlign = Paint.Align.CENTER
+        try {
+            val isEditorialStyle = item.style == OverlayStyle.DOC_HEADLINE_OCHRE ||
+                item.style == OverlayStyle.DOC_FACT_CHIP ||
+                item.style == OverlayStyle.DOC_SPEAKER_CARD ||
+                item.style == OverlayStyle.DOC_QUOTE_CREAM
 
-        val textW = textPaint.measureText(item.text)
-        val padH = minDim * 0.032f
-        val padV = minDim * 0.018f
-        val cx = w * item.xNorm.coerceIn(0.12f, 0.88f)
-        val cy = h * item.yNorm.coerceIn(0.12f, 0.80f)
-        val boxW = textW + padH * 2f
-        val boxH = textPaint.textSize + padV * 2f
+            if (isEditorialStyle) {
+                val leftAligned = item.xNorm < 0.36f
+                val baseFontRatio = when (item.style) {
+                    OverlayStyle.DOC_HEADLINE_OCHRE -> 0.048f
+                    OverlayStyle.DOC_SPEAKER_CARD -> 0.044f
+                    OverlayStyle.DOC_QUOTE_CREAM -> 0.040f
+                    else -> 0.036f
+                }
+                textPaint.typeface = resolveTypeface(item.text, headlineTypeface)
+                textPaint.textSize = (minDim * baseFontRatio * item.scale).coerceIn(13f, 68f)
 
-        rectF.set(cx - boxW / 2f, cy - boxH / 2f, cx + boxW / 2f, cy + boxH / 2f)
-        when (item.style) {
-            OverlayStyle.RED_PILL -> {
-                solidPaint.color = primary
-                canvas.drawRoundRect(rectF, boxH * 0.35f, boxH * 0.35f, solidPaint)
-            }
-            OverlayStyle.DARK_BOX -> {
-                solidPaint.color = Color.argb(210, 12, 16, 26)
-                canvas.drawRoundRect(rectF, boxH * 0.2f, boxH * 0.2f, solidPaint)
-            }
-            OverlayStyle.AMBER_TAG -> {
-                solidPaint.color = accent
-                canvas.drawRoundRect(rectF, boxH * 0.2f, boxH * 0.2f, solidPaint)
-            }
-            OverlayStyle.CLEAN_SHADOW -> {
-                textPaint.color = Color.argb(180, 0, 0, 0)
-                canvas.drawText(item.text, cx + 2f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
-            }
-            OverlayStyle.NEON_SLAM -> {
-                solidPaint.color = Color.argb(228, 8, 16, 32)
-                canvas.drawRoundRect(rectF, boxH * 0.28f, boxH * 0.28f, solidPaint)
-                strokePaint.color = Color.rgb(6, 182, 212)
-                strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
-                canvas.drawRoundRect(rectF, boxH * 0.28f, boxH * 0.28f, strokePaint)
-                textPaint.color = Color.argb(160, 236, 72, 153)
-                canvas.drawText(item.text, cx + 2.5f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
-            }
-            OverlayStyle.ROAST_STAMP -> {
-                canvas.save()
-                canvas.rotate(-2.5f, cx, cy)
-                solidPaint.color = Color.argb(238, 190, 18, 60)
-                canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, solidPaint)
-                strokePaint.color = Color.rgb(250, 204, 21)
-                strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
-                canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, strokePaint)
-                textPaint.color = Color.rgb(250, 204, 21)
-                canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
-                canvas.restore()
+                val parts = if (item.style == OverlayStyle.DOC_SPEAKER_CARD && item.text.contains("|")) {
+                    item.text.split("|", limit = 2).map { it.trim() }
+                } else {
+                    listOf(item.text)
+                }
+                val primaryLine = parts.firstOrNull().orEmpty()
+                val roleLine = parts.getOrNull(1).orEmpty()
+
+                val maxBoxW = w * 0.88f
+                val stripeW = (minDim * 0.013f).coerceAtLeast(4f)
+                val padH = minDim * 0.028f
+                val padV = minDim * 0.016f
+
+                val mainW = textPaint.measureText(primaryLine)
+                if (mainW > maxBoxW - padH * 2f - stripeW && mainW > 1f) {
+                    textPaint.textSize *= ((maxBoxW - padH * 2f - stripeW) / mainW)
+                }
+
+                val roleTextSize = (textPaint.textSize * 0.72f).coerceAtLeast(10f)
+                val measuredMainW = textPaint.measureText(primaryLine)
+                textPaint.textSize = roleTextSize
+                val measuredRoleW = if (roleLine.isNotEmpty()) textPaint.measureText(roleLine) else 0f
+                textPaint.textSize = (minDim * baseFontRatio * item.scale).coerceIn(13f, 68f).let {
+                    if (mainW > maxBoxW - padH * 2f - stripeW && mainW > 1f) it * ((maxBoxW - padH * 2f - stripeW) / mainW) else it
+                }
+
+                val contentW = maxOf(measuredMainW, measuredRoleW)
+                val boxW = (contentW + padH * 2f + if (item.style != OverlayStyle.DOC_FACT_CHIP) stripeW else 0f)
+                    .coerceAtMost(maxBoxW)
+                val boxH = textPaint.textSize + padV * 2f + if (roleLine.isNotEmpty()) roleTextSize * 1.32f else 0f
+
+                val left = if (leftAligned) {
+                    (w * item.xNorm).coerceIn(w * 0.04f, w - boxW - w * 0.04f)
+                } else {
+                    (w * item.xNorm - boxW / 2f).coerceIn(w * 0.04f, w - boxW - w * 0.04f)
+                }
+                val minSafeTop = if (avoidTopLeftBadge && item.xNorm < 0.45f) {
+                    maxOf(h * 0.132f, h * 0.048f + minDim * 0.088f)
+                } else {
+                    h * 0.04f
+                }
+                val top = (h * item.yNorm - boxH / 2f + slideY).coerceIn(minSafeTop, (h - boxH - h * 0.05f).coerceAtLeast(minSafeTop))
+                rectF.set(left, top, left + boxW, top + boxH)
+
+                val (bgColor, stripeColor, mainColor) = when (item.style) {
+                    OverlayStyle.DOC_HEADLINE_OCHRE -> Triple(
+                        Color.argb((animAlpha * 0.96f).toInt(), 16, 26, 25),
+                        Color.argb(animAlpha, 232, 165, 72),
+                        Color.argb(animAlpha, 255, 255, 255)
+                    )
+                    OverlayStyle.DOC_FACT_CHIP -> Triple(
+                        Color.argb((animAlpha * 0.95f).toInt(), 241, 236, 224),
+                        Color.TRANSPARENT,
+                        Color.argb(animAlpha, 16, 26, 25)
+                    )
+                    OverlayStyle.DOC_SPEAKER_CARD -> Triple(
+                        Color.argb((animAlpha * 0.96f).toInt(), 16, 26, 25),
+                        Color.argb(animAlpha, 179, 38, 30),
+                        Color.argb(animAlpha, 255, 255, 255)
+                    )
+                    else -> Triple(
+                        Color.argb((animAlpha * 0.96f).toInt(), 241, 236, 224),
+                        Color.argb(animAlpha, 232, 165, 72),
+                        Color.argb(animAlpha, 16, 26, 25)
+                    )
+                }
+
+                val gradShader = if (item.gradient.preset != GradientPreset.NONE) {
+                    VectorMotionEngine.createAnimatedShader(item.gradient, rectF.left, rectF.top, rectF.right, rectF.bottom, timeSec, animAlpha)
+                } else {
+                    null
+                }
+                solidPaint.shader = if (item.gradient.applyToFill) gradShader else null
+                solidPaint.color = bgColor
+                val corner = if (item.style == OverlayStyle.DOC_FACT_CHIP) minDim * 0.012f else minDim * 0.006f
+                canvas.drawRoundRect(rectF, corner, corner, solidPaint)
+                solidPaint.shader = null
+
+                if (item.gradient.applyToStroke && gradShader != null) {
+                    strokePaint.shader = gradShader
+                    strokePaint.strokeWidth = (minDim * 0.0045f).coerceAtLeast(1.8f)
+                    canvas.drawRoundRect(rectF, corner, corner, strokePaint)
+                    strokePaint.shader = null
+                }
+
+                if (stripeColor != Color.TRANSPARENT) {
+                    solidPaint.color = stripeColor
+                    canvas.drawRect(left, top, left + stripeW, top + boxH, solidPaint)
+                }
+
+                textPaint.textAlign = Paint.Align.LEFT
+                textPaint.shader = if (item.gradient.applyToText) gradShader else null
+                textPaint.color = mainColor
+                val textX = left + padH + (if (stripeColor != Color.TRANSPARENT) stripeW * 0.65f else 0f)
+                val mainY = top + padV + textPaint.textSize * 0.86f
+                canvas.drawText(primaryLine, textX, mainY, textPaint)
+                textPaint.shader = null
+
+                if (roleLine.isNotEmpty()) {
+                    textPaint.typeface = resolveTypeface(roleLine, bodyTypeface)
+                    textPaint.textSize = roleTextSize
+                    textPaint.color = Color.argb(animAlpha, 207, 216, 211)
+                    canvas.drawText(roleLine, textX, mainY + roleTextSize * 1.25f, textPaint)
+                }
+                textPaint.textAlign = Paint.Align.CENTER
                 return
             }
-            OverlayStyle.DOC_HEADLINE_OCHRE,
-            OverlayStyle.DOC_FACT_CHIP,
-            OverlayStyle.DOC_SPEAKER_CARD,
-            OverlayStyle.DOC_QUOTE_CREAM -> Unit
-        }
 
-        textPaint.color = if (item.style == OverlayStyle.AMBER_TAG) Color.rgb(12, 15, 22) else item.textColorArgb.toInt()
-        canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
+            textPaint.typeface = resolveTypeface(item.text, headlineTypeface)
+            textPaint.textSize = (minDim * 0.052f * item.scale).coerceIn(14f, 84f)
+            textPaint.textAlign = Paint.Align.CENTER
+
+            val textW = textPaint.measureText(item.text)
+            val padH = minDim * 0.032f
+            val padV = minDim * 0.018f
+            val cx = w * item.xNorm.coerceIn(0.12f, 0.88f)
+            val cy = h * item.yNorm.coerceIn(0.12f, 0.80f)
+            val boxW = textW + padH * 2f
+            val boxH = textPaint.textSize + padV * 2f
+
+            rectF.set(cx - boxW / 2f, cy - boxH / 2f, cx + boxW / 2f, cy + boxH / 2f)
+            val gradShader = if (item.gradient.preset != GradientPreset.NONE) {
+                VectorMotionEngine.createAnimatedShader(item.gradient, rectF.left, rectF.top, rectF.right, rectF.bottom, timeSec, animAlpha)
+            } else {
+                null
+            }
+            solidPaint.shader = if (item.gradient.applyToFill) gradShader else null
+
+            when (item.style) {
+                OverlayStyle.RED_PILL -> {
+                    solidPaint.color = primary
+                    canvas.drawRoundRect(rectF, boxH * 0.35f, boxH * 0.35f, solidPaint)
+                }
+                OverlayStyle.DARK_BOX -> {
+                    solidPaint.color = Color.argb(210, 12, 16, 26)
+                    canvas.drawRoundRect(rectF, boxH * 0.2f, boxH * 0.2f, solidPaint)
+                }
+                OverlayStyle.AMBER_TAG -> {
+                    solidPaint.color = accent
+                    canvas.drawRoundRect(rectF, boxH * 0.2f, boxH * 0.2f, solidPaint)
+                }
+                OverlayStyle.CLEAN_SHADOW -> {
+                    textPaint.color = Color.argb(180, 0, 0, 0)
+                    canvas.drawText(item.text, cx + 2f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
+                }
+                OverlayStyle.NEON_SLAM -> {
+                    solidPaint.color = Color.argb(228, 8, 16, 32)
+                    canvas.drawRoundRect(rectF, boxH * 0.28f, boxH * 0.28f, solidPaint)
+                    strokePaint.shader = if (item.gradient.applyToStroke) gradShader else null
+                    strokePaint.color = Color.rgb(6, 182, 212)
+                    strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
+                    canvas.drawRoundRect(rectF, boxH * 0.28f, boxH * 0.28f, strokePaint)
+                    strokePaint.shader = null
+                    textPaint.color = Color.argb(160, 236, 72, 153)
+                    canvas.drawText(item.text, cx + 2.5f, cy + textPaint.textSize * 0.35f + 2f, textPaint)
+                }
+                OverlayStyle.ROAST_STAMP -> {
+                    solidPaint.shader = null
+                    canvas.save()
+                    canvas.rotate(-2.5f, cx, cy)
+                    solidPaint.shader = if (item.gradient.applyToFill) gradShader else null
+                    solidPaint.color = Color.argb(238, 190, 18, 60)
+                    canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, solidPaint)
+                    solidPaint.shader = null
+                    strokePaint.shader = if (item.gradient.applyToStroke) gradShader else null
+                    strokePaint.color = Color.rgb(250, 204, 21)
+                    strokePaint.strokeWidth = (minDim * 0.005f).coerceAtLeast(2f)
+                    canvas.drawRoundRect(rectF, boxH * 0.22f, boxH * 0.22f, strokePaint)
+                    strokePaint.shader = null
+                    textPaint.shader = if (item.gradient.applyToText) gradShader else null
+                    textPaint.color = Color.rgb(250, 204, 21)
+                    canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
+                    textPaint.shader = null
+                    canvas.restore()
+                    return
+                }
+                OverlayStyle.DOC_HEADLINE_OCHRE,
+                OverlayStyle.DOC_FACT_CHIP,
+                OverlayStyle.DOC_SPEAKER_CARD,
+                OverlayStyle.DOC_QUOTE_CREAM -> Unit
+            }
+            solidPaint.shader = null
+
+            if (item.gradient.applyToStroke && gradShader != null && item.style != OverlayStyle.CLEAN_SHADOW) {
+                strokePaint.shader = gradShader
+                strokePaint.strokeWidth = (minDim * 0.0045f).coerceAtLeast(1.8f)
+                canvas.drawRoundRect(rectF, boxH * 0.25f, boxH * 0.25f, strokePaint)
+                strokePaint.shader = null
+            }
+
+            textPaint.shader = if (item.gradient.applyToText) gradShader else null
+            textPaint.color = if (item.style == OverlayStyle.AMBER_TAG) Color.rgb(12, 15, 22) else item.textColorArgb.toInt()
+            canvas.drawText(item.text, cx, cy + textPaint.textSize * 0.35f, textPaint)
+            textPaint.shader = null
+        } finally {
+            if (blendSave >= 0) {
+                canvas.restoreToCount(blendSave)
+                VectorMotionEngine.applyBlendMode(blendLayerPaint, LayerBlendMode.NORMAL)
+            }
+        }
     }
 
     private fun drawActiveSubtitle(
@@ -1620,6 +1937,20 @@ class NewsFrameRenderer(
         }
 
         val startTopY = anchorY - totalBlockH / 2f + baseTextSize * 0.88f
+        val subTextGradientShader = if (sub.gradient.preset != GradientPreset.NONE && sub.gradient.applyToText) {
+            val halfW = (maxRenderedLineW * 0.54f).coerceAtLeast(baseTextSize * 2f)
+            VectorMotionEngine.createAnimatedShader(
+                config = sub.gradient,
+                left = centerX - halfW,
+                top = anchorY - totalBlockH * 0.55f,
+                right = centerX + halfW,
+                bottom = anchorY + totalBlockH * 0.55f,
+                timeSec = positionMs / 1000f,
+                alpha = alphaInt
+            )
+        } else {
+            null
+        }
 
         lines.forEachIndexed { lineIdx, wordPairs ->
             val scaleFactor = if (sub.preset == SubtitlePresetStyle.RANDOM_SCALE) {
@@ -1701,7 +2032,8 @@ class NewsFrameRenderer(
                         preset = sub.preset,
                         textColor = wordTextColor,
                         strokeColor = strokeColor,
-                        alphaInt = alphaInt
+                        alphaInt = alphaInt,
+                        fillShader = if (isHot) null else subTextGradientShader
                     )
                     cursorX += wWidth + (if (wIdx < wordPairs.lastIndex) spaceW else 0f)
                 }
@@ -1716,11 +2048,13 @@ class NewsFrameRenderer(
                     preset = sub.preset,
                     textColor = textColor,
                     strokeColor = strokeColor,
-                    alphaInt = alphaInt
+                    alphaInt = alphaInt,
+                    fillShader = subTextGradientShader
                 )
             }
         }
 
+        textPaint.shader = null
         canvas.restore()
     }
 
@@ -1732,7 +2066,8 @@ class NewsFrameRenderer(
         preset: SubtitlePresetStyle,
         textColor: Int,
         strokeColor: Int,
-        alphaInt: Int
+        alphaInt: Int,
+        fillShader: Shader? = null
     ) {
         when (preset) {
             SubtitlePresetStyle.HEAVY,
@@ -1740,6 +2075,7 @@ class NewsFrameRenderer(
             SubtitlePresetStyle.RANDOM_SCALE,
             SubtitlePresetStyle.MEME_IMPACT,
             SubtitlePresetStyle.DOC_YELLOW_STROKE -> {
+                textPaint.shader = null
                 textPaint.style = Paint.Style.STROKE
                 textPaint.strokeJoin = Paint.Join.ROUND
                 textPaint.strokeWidth = textPaint.textSize * when (preset) {
@@ -1750,15 +2086,20 @@ class NewsFrameRenderer(
                 textPaint.color = strokeColor
                 canvas.drawText(text, x, y, textPaint)
                 textPaint.style = Paint.Style.FILL
+                textPaint.shader = fillShader
                 textPaint.color = textColor
                 canvas.drawText(text, x, y, textPaint)
+                textPaint.shader = null
             }
             SubtitlePresetStyle.CLASSIC_REVEAL -> {
+                textPaint.shader = null
                 textPaint.style = Paint.Style.FILL
                 textPaint.color = Color.argb((alphaInt * 0.78f).toInt(), 0, 0, 0)
                 canvas.drawText(text, x + 2.5f, y + 3f, textPaint)
+                textPaint.shader = fillShader
                 textPaint.color = textColor
                 canvas.drawText(text, x, y, textPaint)
+                textPaint.shader = null
             }
             SubtitlePresetStyle.HIGHLIGHTER_PEN,
             SubtitlePresetStyle.RANDOM_SCALE,
@@ -1768,11 +2109,14 @@ class NewsFrameRenderer(
             SubtitlePresetStyle.DOC_WORD_BOX,
             SubtitlePresetStyle.KINETIC_NEON,
             SubtitlePresetStyle.ROAST_CRIMSON -> {
+                textPaint.shader = null
                 textPaint.style = Paint.Style.FILL
                 textPaint.color = Color.argb((alphaInt * 0.55f).toInt(), 0, 0, 0)
                 canvas.drawText(text, x + 1.5f, y + 2f, textPaint)
+                textPaint.shader = fillShader
                 textPaint.color = textColor
                 canvas.drawText(text, x, y, textPaint)
+                textPaint.shader = null
             }
             SubtitlePresetStyle.CREAM_STORY_PILL,
             SubtitlePresetStyle.FACT_MINT_PILL,
@@ -1781,10 +2125,11 @@ class NewsFrameRenderer(
             SubtitlePresetStyle.DEFENSE_TACTICAL_BAR,
             SubtitlePresetStyle.EDITORIAL_GLASS_SPLIT,
             SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX -> {
-                // Crisp high-contrast ink directly on pill background with zero muddy shadow
                 textPaint.style = Paint.Style.FILL
+                textPaint.shader = fillShader
                 textPaint.color = textColor
                 canvas.drawText(text, x, y, textPaint)
+                textPaint.shader = null
             }
         }
     }

@@ -86,6 +86,85 @@ object MotionCardRenderer {
         val cx = w * item.xNorm.coerceIn(0.18f, 0.82f)
         val cy = h * item.yNorm.coerceIn(0.18f, 0.72f) + enterSlideY + floatY
 
+        if (item.motionCardStyle == MotionCardStyle.VECTOR_STAGE || item.motionCardStyle == MotionCardStyle.SVG_STAGE) {
+            val isSvg = item.motionCardStyle == MotionCardStyle.SVG_STAGE
+            val visualSize = (minDim * (if (isSvg) 0.58f else 0.55f) * baseScale).coerceIn(minDim * 0.34f, minDim * 0.72f)
+            val stageAccent = when {
+                item.isNegated -> Color.rgb(239, 68, 68)
+                isSvg -> Color.rgb(56, 189, 248)
+                else -> Color.rgb(16, 185, 129)
+            }
+            canvas.save()
+            canvas.scale(animScale, animScale, cx, cy)
+
+            if (isSvg) {
+                val glow = 0.85f + 0.15f * abs(sin(t * 2.5f))
+                fillPaint.color = applyColorAlpha(stageAccent, (animAlpha * 0.14f * glow).toInt())
+                canvas.drawCircle(cx, cy, visualSize * 0.58f, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.24f).toInt(), 56, 189, 248)
+                strokePaint.strokeWidth = (minDim * 0.0032f).coerceAtLeast(1.4f)
+                canvas.drawCircle(cx, cy, visualSize * 0.50f, strokePaint)
+            } else {
+                fillPaint.color = applyColorAlpha(stageAccent, (animAlpha * 0.12f).toInt())
+                canvas.drawCircle(cx, cy, visualSize * 0.56f, fillPaint)
+            }
+
+            drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
+
+            val rawMetric = item.calloutBadge.ifBlank { item.label }.trim()
+            if (item.showLabelOnVideo && SvgVectorSceneRenderer.containsAnyDigit(rawMetric)) {
+                val animatedMetric = SvgVectorSceneRenderer.animateMetricCounterText(rawMetric, localMs)
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.038f).coerceIn(13f, 40f)
+                val maxW = w * 0.72f
+                val m = textPaint.measureText(animatedMetric)
+                if (m > maxW && m > 1f) textPaint.textSize *= (maxW / m)
+                val padH = textPaint.textSize * 0.96f
+                val padV = textPaint.textSize * 0.38f
+                val pillW = textPaint.measureText(animatedMetric) + padH * 2f
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.56f).coerceAtMost(h * 0.695f)
+                val rad = pillH * 0.50f
+
+                innerRectF.set(cx - pillW / 2f, pillCy - pillH / 2f + 4f, cx + pillW / 2f, pillCy + pillH / 2f + 4f)
+                fillPaint.color = Color.argb((animAlpha * 0.30f).toInt(), 0, 0, 0)
+                canvas.drawRoundRect(innerRectF, rad, rad, fillPaint)
+
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = if (isSvg) {
+                    Color.argb((animAlpha * 0.94f).toInt(), 10, 22, 40)
+                } else {
+                    Color.argb((animAlpha * 0.94f).toInt(), 8, 28, 22)
+                }
+                canvas.drawRoundRect(rectF, rad, rad, fillPaint)
+                strokePaint.color = applyColorAlpha(stageAccent, (animAlpha * 0.90f).toInt())
+                strokePaint.strokeWidth = (minDim * 0.0038f).coerceAtLeast(1.8f)
+                canvas.drawRoundRect(rectF, rad, rad, strokePaint)
+                textPaint.color = if (isSvg) {
+                    Color.argb(animAlpha, 224, 242, 254)
+                } else {
+                    Color.argb(animAlpha, 209, 250, 229)
+                }
+                canvas.drawText(animatedMetric, cx, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
+            if (item.isNegated) {
+                val rx = (cx + visualSize * 0.44f).coerceAtMost(w - minDim * 0.07f)
+                val ry = (cy - visualSize * 0.42f).coerceAtLeast(minDim * 0.07f)
+                val badgeR = (visualSize * 0.14f).coerceIn(12f, minDim * 0.055f)
+                fillPaint.color = Color.argb(animAlpha, 185, 28, 28)
+                canvas.drawCircle(rx, ry, badgeR, fillPaint)
+                strokePaint.color = Color.argb(animAlpha, 255, 255, 255)
+                strokePaint.strokeWidth = (badgeR * 0.24f).coerceAtLeast(2f)
+                val arm = badgeR * 0.45f
+                canvas.drawLine(rx - arm, ry - arm, rx + arm, ry + arm, strokePaint)
+                canvas.drawLine(rx + arm, ry - arm, rx - arm, ry + arm, strokePaint)
+            }
+            canvas.restore()
+            return
+        }
+
         if (item.motionCardStyle == MotionCardStyle.DOC_EDITORIAL_CLEAN) {
             val visualSize = (minDim * 0.46f * baseScale).coerceIn(minDim * 0.28f, minDim * 0.62f)
             canvas.save()
@@ -96,7 +175,12 @@ object MotionCardRenderer {
 
             drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
 
-            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val rawFooterText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val footerText = if (SvgVectorSceneRenderer.containsAnyDigit(rawFooterText)) {
+                SvgVectorSceneRenderer.animateMetricCounterText(rawFooterText, localMs)
+            } else {
+                rawFooterText
+            }
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -173,7 +257,12 @@ object MotionCardRenderer {
             drawInnerVisual(cx, cy, visualSize * 0.96f, localMs, animAlpha)
 
             // Warm cream rounded caption pill underneath
-            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val rawFooterText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val footerText = if (SvgVectorSceneRenderer.containsAnyDigit(rawFooterText)) {
+                SvgVectorSceneRenderer.animateMetricCounterText(rawFooterText, localMs)
+            } else {
+                rawFooterText
+            }
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -252,7 +341,12 @@ object MotionCardRenderer {
             drawInnerVisual(cx, cy, visualSize * 0.96f, localMs, animAlpha)
 
             // Crisp floating dark translucent outline caption pill underneath
-            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val rawFooterText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val footerText = if (SvgVectorSceneRenderer.containsAnyDigit(rawFooterText)) {
+                SvgVectorSceneRenderer.animateMetricCounterText(rawFooterText, localMs)
+            } else {
+                rawFooterText
+            }
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -326,6 +420,27 @@ object MotionCardRenderer {
             canvas.save()
             canvas.scale(animScale, animScale, cx, cy)
             drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
+
+            val rawMetric = item.calloutBadge.ifBlank { item.label }.trim()
+            if (item.showLabelOnVideo && SvgVectorSceneRenderer.containsAnyDigit(rawMetric)) {
+                val animatedMetric = SvgVectorSceneRenderer.animateMetricCounterText(rawMetric, localMs)
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.032f).coerceIn(12f, 34f)
+                val padH = textPaint.textSize * 0.90f
+                val padV = textPaint.textSize * 0.36f
+                val pillW = (textPaint.measureText(animatedMetric) + padH * 2f).coerceAtMost(w * 0.72f)
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.56f).coerceAtMost(h * 0.695f)
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.92f).toInt(), 12, 34, 26)
+                canvas.drawRoundRect(rectF, pillH * 0.5f, pillH * 0.5f, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.85f).toInt(), Color.red(badgeAccent), Color.green(badgeAccent), Color.blue(badgeAccent))
+                strokePaint.strokeWidth = (minDim * 0.0032f).coerceAtLeast(1.6f)
+                canvas.drawRoundRect(rectF, pillH * 0.5f, pillH * 0.5f, strokePaint)
+                textPaint.color = Color.argb(animAlpha, 240, 253, 244)
+                canvas.drawText(animatedMetric, cx, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
 
             if (item.isNegated) {
                 val rx = (cx + visualSize * 0.42f).coerceAtMost(w - minDim * 0.07f)
@@ -414,6 +529,27 @@ object MotionCardRenderer {
             canvas.scale(animScale, animScale, cx, cy)
             drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
 
+            val rawMetric = item.calloutBadge.ifBlank { item.label }.trim()
+            if (item.showLabelOnVideo && SvgVectorSceneRenderer.containsAnyDigit(rawMetric)) {
+                val animatedMetric = SvgVectorSceneRenderer.animateMetricCounterText(rawMetric, localMs)
+                textPaint.typeface = headlineFace
+                textPaint.textAlign = Paint.Align.CENTER
+                textPaint.textSize = (minDim * 0.032f).coerceIn(12f, 34f)
+                val padH = textPaint.textSize * 0.90f
+                val padV = textPaint.textSize * 0.36f
+                val pillW = (textPaint.measureText(animatedMetric) + padH * 2f).coerceAtMost(w * 0.72f)
+                val pillH = textPaint.textSize + padV * 2f
+                val pillCy = (cy + visualSize * 0.56f).coerceAtMost(h * 0.695f)
+                rectF.set(cx - pillW / 2f, pillCy - pillH / 2f, cx + pillW / 2f, pillCy + pillH / 2f)
+                fillPaint.color = Color.argb((animAlpha * 0.94f).toInt(), 255, 255, 255)
+                canvas.drawRoundRect(rectF, pillH * 0.5f, pillH * 0.5f, fillPaint)
+                strokePaint.color = Color.argb((animAlpha * 0.85f).toInt(), Color.red(topicBg), Color.green(topicBg), Color.blue(topicBg))
+                strokePaint.strokeWidth = (minDim * 0.0032f).coerceAtLeast(1.6f)
+                canvas.drawRoundRect(rectF, pillH * 0.5f, pillH * 0.5f, strokePaint)
+                textPaint.color = Color.argb(animAlpha, 15, 23, 42)
+                canvas.drawText(animatedMetric, cx, pillCy + textPaint.textSize * 0.34f, textPaint)
+            }
+
             if (item.isNegated) {
                 val stampText = "প্রত্যাখ্যান"
                 canvas.save()
@@ -467,7 +603,12 @@ object MotionCardRenderer {
             drawInnerVisual(cx, cy, visualSize, localMs, animAlpha)
 
             // Sleek minimal accent rule + caption pill below the open-stage vector
-            val footerText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val rawFooterText = if (item.showLabelOnVideo) item.calloutBadge.ifBlank { item.label }.trim() else ""
+            val footerText = if (SvgVectorSceneRenderer.containsAnyDigit(rawFooterText)) {
+                SvgVectorSceneRenderer.animateMetricCounterText(rawFooterText, localMs)
+            } else {
+                rawFooterText
+            }
             if (footerText.isNotBlank()) {
                 textPaint.typeface = headlineFace
                 textPaint.textAlign = Paint.Align.CENTER
@@ -584,6 +725,8 @@ object MotionCardRenderer {
             MotionCardStyle.FACT_HUD_CARD,
             MotionCardStyle.POLITICAL_EDITORIAL_CARD,
             MotionCardStyle.ELI5_CLEAN_VECTOR,
+            MotionCardStyle.VECTOR_STAGE,
+            MotionCardStyle.SVG_STAGE,
             MotionCardStyle.NONE -> Triple(
                 Color.argb(animAlpha, 14, 18, 28),
                 Color.argb(animAlpha, 8, 12, 20),

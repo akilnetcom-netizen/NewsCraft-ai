@@ -65,6 +65,10 @@ enum class NewsTransition(val label: String, val durationMs: Long) {
     GLITCH_SCAN("Signal Cut", 300L),
     DIP_BLACK("Dip Black", 500L),
     IRIS_CIRCLE("Iris Circle", 480L),
+    RGB_SPLIT_GLITCH("RGB Roast Glitch", 340L),
+    FLASH_GOLD_GLOW("Islamic Gold Glow", 480L),
+    BOUNCE_ZOOM_POP("Comedy Bounce Pop", 360L),
+    NEWS_SWEEP_WIPE("Live Report Wipe", 440L),
     HARD_CUT("Hard Cut", 0L)
 }
 
@@ -74,7 +78,12 @@ enum class NewsFilter(val label: String) {
     CINEMA_DRAMA("Drama"),
     COOL_TECH("Tech Blue"),
     WARM_ARCHIVE("Archive"),
-    NOIR_DOC("Noir Doc")
+    NOIR_DOC("Noir Doc"),
+    VIRAL_PUNCH("Viral Punch"),
+    ISLAMIC_WARM_GOLD("Islamic Gold"),
+    ROAST_HIGH_CONTRAST("Roast Crimson"),
+    COMEDY_POP("Comedy Pop"),
+    FIELD_REPORT_RAW("Field Report")
 }
 
 enum class LowerThirdStyle(val label: String) {
@@ -119,6 +128,13 @@ enum class AutoContentStyle(val label: String, val bnLabel: String) {
     FUNNY_MEME("Funny / Meme", "ফানি ও মিম"),
     ROASTING_NEWS("Roasting News", "রোস্টিং নিউজ"),
     BREAKING_NEWS("Breaking News", "ব্রেকিং নিউজ")
+}
+
+enum class AutoVisualMode(val label: String, val bnLabel: String, val badge: String) {
+    STICKER_TEXT("Sticker + Text", "১. স্টিকার ও টেক্সট", "STICKER"),
+    PURE_VECTOR("Pure Vector", "২. শুধু ভেক্টর", "VECTOR"),
+    ANIMATION_2D("2D Animation", "৩. ২ডি অ্যানিমেশন", "2D ANIM"),
+    SVG_SCENE("SVG Vector", "৪. SVG দৃশ্য", "SVG")
 }
 
 enum class SubtitleLineMode(val label: String) {
@@ -194,7 +210,8 @@ data class SubtitleStyleConfig(
     val strokeColorArgb: Long = 0xFF0A0D14L,
     val fontSizeScale: Float = 1.0f,
     val yNorm: Float = 0.67f,
-    val cues: List<SubtitleCue> = emptyList()
+    val cues: List<SubtitleCue> = emptyList(),
+    val gradient: GradientConfig = GradientConfig()
 )
 
 enum class StickerCategory(val label: String) {
@@ -224,6 +241,7 @@ enum class StickerCategory(val label: String) {
     ELI5_EXPLAINER_2D("ELI5 ২ডি"),
     FLAT_VECTOR_2D("ফ্ল্যাট ২ডি"),
     ADVANCED_2D("অ্যাডভান্স ২ডি"),
+    SVG_VECTOR("SVG ২ডি"),
     FORCES_DEFENSE("Army & Navy"),
     DOODLE_VFX("Arrows & VFX"),
     CARTOON_SPOOKY("Comic & Spooky"),
@@ -265,7 +283,9 @@ enum class MotionCardStyle(val label: String) {
     FACT_HUD_CARD("Fact Explainer HUD"),
     POLITICAL_EDITORIAL_CARD("Politics Pastel Card"),
     DEFENSE_RADAR_HUD("Defense Radar HUD"),
-    ELI5_CLEAN_VECTOR("ELI5 Flat Vector")
+    ELI5_CLEAN_VECTOR("ELI5 Flat Vector"),
+    VECTOR_STAGE("Pure Vector Stage"),
+    SVG_STAGE("SVG Vector Stage")
 }
 
 enum class AutoSfxKind(val label: String) {
@@ -276,8 +296,88 @@ enum class AutoSfxKind(val label: String) {
     TECH_CHIME("Tech Chime"),
     ALERT_BUZZ("Alert / Cross"),
     DATA_TICK("Counter Tick"),
-    IMPACT_BOOM("Doc Impact")
+    IMPACT_BOOM("Doc Impact"),
+    LAUGH_BOING("Comedy Boing"),
+    RECORD_SCRATCH("Roast Scratch"),
+    ISLAMIC_CHIME("Islamic Chime"),
+    NEWS_STINGER("News Stinger"),
+    VIRAL_RISER("Viral Riser"),
+    DRAMATIC_HIT("Dramatic Hit")
 }
+
+enum class LayerBlendMode(val label: String) {
+    NORMAL("Normal"),
+    SCREEN("Screen"),
+    ADD("Add Glow"),
+    MULTIPLY("Multiply"),
+    OVERLAY("Overlay"),
+    DARKEN("Darken"),
+    LIGHTEN("Lighten"),
+    SOFT_LIGHT("Soft Light")
+}
+
+enum class VectorMorphShape(val label: String) {
+    CIRCLE("Circle"),
+    STAR("Star"),
+    SHIELD("Shield"),
+    CRESCENT("Crescent"),
+    ARROW_RIGHT("Arrow"),
+    DIAMOND("Diamond"),
+    HEART("Heart"),
+    HEXAGON("Hexagon"),
+    SPEECH_BUBBLE("Bubble"),
+    WAVE_BLOB("Blob")
+}
+
+enum class VectorPathPreset(val label: String) {
+    NONE("No Curve Path"),
+    PEN_CUSTOM("Custom Pen"),
+    ARC_UP("Arc Up"),
+    S_CURVE("S-Curve"),
+    ORBIT_LOOP("Orbit Loop"),
+    FIGURE_8("Figure-8"),
+    BOUNCE_HOP("Bounce Hop")
+}
+
+data class PathAnchorPoint(
+    val xNorm: Float,
+    val yNorm: Float
+)
+
+enum class LayerBlurMode(val label: String) {
+    STATIC("Fixed Blur"),
+    RACK_FOCUS("Rack Focus"),
+    BREATHE_PULSE("Breathe Pulse"),
+    EXIT_FADE_BLUR("Fade Out Blur")
+}
+
+enum class GradientPreset(val label: String) {
+    NONE("Solid Color"),
+    CYBER_NEON_3("Cyber Neon"),
+    GOLD_ROYAL_4("Royal Gold"),
+    SUNSET_FIRE_3("Sunset Fire"),
+    ISLAMIC_EMERALD_GOLD("Emerald Gold"),
+    ROAST_CRIMSON_FLAME("Roast Flame"),
+    VIRAL_PRISM_4("Viral Prism"),
+    ARCTIC_CYAN_BLUE("Arctic Cyan")
+}
+
+enum class GradientAnimMode(val label: String) {
+    STATIC("Static"),
+    FLOW_SLIDE("Flow Slide"),
+    ROTATE_SWEEP("Sweep Spin"),
+    PULSE_RADIAL("Radial Pulse")
+}
+
+data class GradientConfig(
+    val preset: GradientPreset = GradientPreset.NONE,
+    val animMode: GradientAnimMode = GradientAnimMode.FLOW_SLIDE,
+    val speed: Float = 1.0f,
+    val angleDeg: Float = 35f,
+    val applyToFill: Boolean = true,
+    val applyToStroke: Boolean = false,
+    val applyToText: Boolean = true
+)
 
 enum class AnimatedStickerKind(
     val title: String,
@@ -672,6 +772,26 @@ enum class AnimatedStickerKind(
     ADV_ALERT_BROADCAST_HUB("Adv Broadcast Shockwave", "সম্প্রচার তরঙ্গ হাব ২ডি", StickerCategory.ADVANCED_2D, StickerMotion.PULSE, listOf("adv broadcast hub", "signal wave", "সম্প্রচার হাব", "সতর্কতা তরঙ্গ")),
     ADV_AI_CORE_SYNAPSE("Adv AI Core Synapse", "এআই সিন্যাপ্স কোর ২ডি", StickerCategory.ADVANCED_2D, StickerMotion.SPIN_ORBIT, listOf("adv ai synapse", "neural core", "এআই কোর নেটওয়ার্ক", "স্মার্ট বিশ্লেষণ")),
 
+    // Scalable SVG Vector Path Illustrations (`SVG_*`, 16 primitives)
+    SVG_GLOBE_GEO("SVG World & Geo Pin", "বিশ্ব মানচিত্র ও অবস্থান SVG", StickerCategory.SVG_VECTOR, StickerMotion.PULSE, listOf("svg map", "svg globe", "মানচিত্র svg", "বিশ্ব মানচিত্র", "অবস্থান", "সীমান্ত", "গাজা", "ফিলিস্তিন")),
+    SVG_FIGHTER_AIRSPACE("SVG Jet & Airspace", "যুদ্ধবিমান ও আকাশ SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLY_ACROSS, listOf("svg jet", "svg plane", "বিমান svg", "বিমান হামলা", "যুদ্ধবিমান", "আকাশসীমা")),
+    SVG_ATHLETE_SPORTS("SVG Athlete & Trophy", "ক্রীড়া ও খেলোয়াড় SVG", StickerCategory.SVG_VECTOR, StickerMotion.BOUNCE, listOf("svg sports", "svg athlete", "খেলা svg", "খেলোয়াড়", "বাস্কেটবল", "ক্রিকেট", "ফুটবল", "অলিম্পিক", "অধিনায়ক")),
+    SVG_PARLIAMENT_CIVIC("SVG Capitol & Law", "সংসদ ও সরকার SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLOAT, listOf("svg gov", "svg capitol", "সংসদ svg", "সরকার", "আইন", "নির্বাচন", "মন্ত্রণালয়")),
+    SVG_FINANCE_CHART("SVG Economy & Numbers", "অর্থনীতি ও সংখ্যা চার্ট SVG", StickerCategory.SVG_VECTOR, StickerMotion.POP_SPRING, listOf("svg chart", "svg finance", "চার্ট svg", "টাকা", "শতাংশ", "প্রবৃদ্ধি", "বাজার", "অর্থনীতি")),
+    SVG_PEOPLE_CROWD("SVG People & Toll", "জনসংখ্যা ও মানবিক SVG", StickerCategory.SVG_VECTOR, StickerMotion.PULSE, listOf("svg people", "svg crowd", "মানুষ svg", "জনতা", "শরণার্থী", "সদস্য", "যুব", "নাগরিক")),
+    SVG_NEWS_MIC_PRESS("SVG Press & Quote", "সংবাদ ও বক্তব্য মাইক SVG", StickerCategory.SVG_VECTOR, StickerMotion.BOUNCE, listOf("svg mic", "svg press", "সংবাদ svg", "বক্তব্য", "রিপোর্ট", "তথ্যমতে", "ঘোষণা")),
+    SVG_CRISIS_SHIELD("SVG Crisis & Defense", "সংকট ও নিরাপত্তা বর্ম SVG", StickerCategory.SVG_VECTOR, StickerMotion.SHAKE, listOf("svg shield", "svg alert", "সতর্কতা svg", "হামলা", "বিস্ফোরণ", "সংঘর্ষ", "যুদ্ধ", "নিরাপত্তা")),
+    SVG_MEDICAL_AID("SVG Medical & Rescue", "চিকিৎসা ও উদ্ধার SVG", StickerCategory.SVG_VECTOR, StickerMotion.PULSE, listOf("svg medical", "svg aid", "চিকিৎসা svg", "হাসপাতাল", "আহত", "উদ্ধার", "অ্যাম্বুলেন্স")),
+    SVG_AI_BRAIN_NET("SVG AI & Tech Core", "প্রযুক্তি ও এআই নেট SVG", StickerCategory.SVG_VECTOR, StickerMotion.SPIN_ORBIT, listOf("svg ai", "svg tech", "প্রযুক্তি svg", "এআই", "ডিজিটাল", "নেটওয়ার্ক", "সার্ভার")),
+    SVG_FACTORY_POWER("SVG Industry & Energy", "শিল্প ও বিদ্যুৎ গিয়ার SVG", StickerCategory.SVG_VECTOR, StickerMotion.SPIN_ORBIT, listOf("svg factory", "svg gear", "কারখানা svg", "শিল্প", "বিদ্যুৎ", "গ্যাস", "জ্বালানি")),
+    SVG_EDUCATION_BOOK("SVG Education & Study", "শিক্ষা ও গবেষণা বই SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLOAT, listOf("svg book", "svg edu", "শিক্ষা svg", "বই", "গবেষণা", "স্কুল", "বিশ্ববিদ্যালয়")),
+    SVG_CARGO_TRANSIT("SVG Ship & Transit", "পরিবহন ও বন্দর SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLY_ACROSS, listOf("svg transit", "svg ship", "পরিবহন svg", "বন্দর", "রেল", "গাড়ি", "সড়ক")),
+    SVG_CLIMATE_NATURE("SVG Earth & Climate", "পরিবেশ ও দুর্যোগ SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLOAT, listOf("svg earth", "svg climate", "পরিবেশ svg", "জলবায়ু", "বন্যা", "বৃষ্টি", "নদী")),
+    SVG_TIMELINE_CLOCK("SVG Time & History", "সময় ও ইতিহাস ঘড়ি SVG", StickerCategory.SVG_VECTOR, StickerMotion.SWING_PENDULUM, listOf("svg clock", "svg history", "সময় svg", "ইতিহাস", "বছর", "তারিখ", "সময়রেখা")),
+    SVG_MEMORIAL_TRIBUTE("SVG Tribute & Memorial", "শোক ও শ্রদ্ধাঞ্জলি SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLOAT, listOf("svg memorial", "svg tribute", "শোক svg", "নিহত", "প্রাণহানি", "প্রাণ হারিয়েছেন", "শহীদ", "শ্রদ্ধা")),
+
+    VECTOR_MORPH_SHAPE("2D Vector Morph", "ভেক্টর মর্ফ শেপ", StickerCategory.ADVANCED_2D, StickerMotion.PULSE, listOf("morph", "shape morph", "vector morph", "pen shape", "মর্ফ", "শেপ অ্যানিমেশন")),
+    PEN_MOTION_PATH("Pen Curve Path", "পেন কার্ভ পাথ", StickerCategory.DOODLE_VFX, StickerMotion.FLOAT, listOf("pen tool", "bezier", "curve path", "পেন টুল", "কার্ভ পাথ")),
     DYNAMIC_KEYWORD_CARD("Keyword Badge", "র‍্যান্ডম কিওয়ার্ড কার্ড", StickerCategory.ALERT_SOCIAL, StickerMotion.PULSE, emptyList())
 }
 
@@ -694,7 +814,17 @@ data class AnimatedStickerItem(
     val xNorm: Float = 0.5f,
     val yNorm: Float = 0.42f,
     val scale: Float = 1.0f,
-    val motion: StickerMotion = kind.defaultMotion
+    val motion: StickerMotion = kind.defaultMotion,
+    val motionPathPreset: VectorPathPreset = VectorPathPreset.NONE,
+    val penPathPoints: List<PathAnchorPoint> = emptyList(),
+    val orientAlongPath: Boolean = true,
+    val morphFromShape: VectorMorphShape = VectorMorphShape.CIRCLE,
+    val morphToShape: VectorMorphShape = VectorMorphShape.STAR,
+    val morphSpeed: Float = 1.0f,
+    val gradient: GradientConfig = GradientConfig(),
+    val blurRadius: Float = 0f,
+    val blurMode: LayerBlurMode = LayerBlurMode.STATIC,
+    val blendMode: LayerBlendMode = LayerBlendMode.NORMAL
 )
 
 data class MediaClip(
@@ -718,7 +848,8 @@ data class MediaClip(
     val contrast: Float = 1f,
     val volume: Float = 0.4f,
     val speed: Float = 1.0f,
-    val sceneThemeId: String = ""
+    val sceneThemeId: String = "",
+    val backdropBlur: Float = 0f
 )
 
 data class TextOverlayItem(
@@ -730,7 +861,9 @@ data class TextOverlayItem(
     val yNorm: Float = 0.28f,
     val scale: Float = 1.0f,
     val style: OverlayStyle = OverlayStyle.RED_PILL,
-    val textColorArgb: Long = 0xFFFFFFFFL
+    val textColorArgb: Long = 0xFFFFFFFFL,
+    val gradient: GradientConfig = GradientConfig(),
+    val blendMode: LayerBlendMode = LayerBlendMode.NORMAL
 )
 
 data class LogoConfig(
@@ -795,12 +928,15 @@ data class NewsProject(
     val showTicker: Boolean = true,
     val showProgressBar: Boolean = false,
     val contentStyle: AutoContentStyle = AutoContentStyle.AUTO_DETECT,
+    val visualMode: AutoVisualMode = AutoVisualMode.STICKER_TEXT,
     val clips: List<MediaClip> = emptyList(),
     val textOverlays: List<TextOverlayItem> = emptyList(),
     val animatedStickers: List<AnimatedStickerItem> = emptyList(),
     val subtitles: SubtitleStyleConfig = SubtitleStyleConfig(),
     val audio: AudioConfig = AudioConfig(),
     val logo: LogoConfig = LogoConfig(),
+    val globalBackdropBlur: Float = 0f,
+    val backdropBlurMode: LayerBlurMode = LayerBlurMode.STATIC,
     val updatedAtMs: Long = System.currentTimeMillis()
 ) {
     val totalDurationMs: Long

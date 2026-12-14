@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -44,7 +45,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -80,9 +83,15 @@ import com.example.data.StudioSettings
 import com.example.engine.BgmPresetCatalog
 import com.example.model.AspectRatioOption
 import com.example.model.AutoContentStyle
+import com.example.model.AutoVisualMode
 import com.example.model.ClipType
 import com.example.model.ExportResolution
 import com.example.model.FitMode
+import com.example.model.GradientAnimMode
+import com.example.model.GradientConfig
+import com.example.model.GradientPreset
+import com.example.model.LayerBlendMode
+import com.example.model.LayerBlurMode
 import com.example.model.LogoPosition
 import com.example.model.LowerThirdStyle
 import com.example.model.MediaClip
@@ -359,6 +368,7 @@ fun AudioToolPanel(
     onClearTranscript: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onSelectContentStyle: (AutoContentStyle) -> Unit,
+    onSelectVisualMode: (AutoVisualMode) -> Unit,
     onSendScriptToTicker: () -> Unit,
     onAutoGenerateScenes: () -> Unit,
     onAutoDocumentaryReel: () -> Unit,
@@ -543,6 +553,11 @@ fun AudioToolPanel(
                         )
                     }
                 }
+
+                VisualModeSwitcherSection(
+                    selectedMode = project.visualMode,
+                    onSelectMode = onSelectVisualMode
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -890,7 +905,7 @@ fun TextToolPanel(
         showTicker: Boolean,
         style: LowerThirdStyle
     ) -> Unit,
-    onAddOverlay: (String, OverlayStyle) -> Unit,
+    onAddOverlay: (String, OverlayStyle, GradientConfig, LayerBlendMode) -> Unit,
     onRemoveOverlay: (String) -> Unit,
     onToggleProgressBar: (Boolean) -> Unit
 ) {
@@ -1081,17 +1096,23 @@ fun TextToolPanel(
     if (showAddOverlayDialog) {
         var overlayText by remember { mutableStateOf("") }
         var overlayStyle by remember { mutableStateOf(OverlayStyle.RED_PILL) }
+        var overlayGradientPreset by remember { mutableStateOf(GradientPreset.NONE) }
+        var overlayBlendMode by remember { mutableStateOf(LayerBlendMode.NORMAL) }
         AlertDialog(
             onDismissRequest = { showAddOverlayDialog = false },
             title = { Text("Add Text Overlay") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     OutlinedTextField(
                         value = overlayText,
                         onValueChange = { overlayText = it },
                         label = { Text("Overlay Caption (e.g. Dhaka Bureau / ঢাকা)") },
                         singleLine = true
                     )
+                    Text("Badge Style", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(OverlayStyle.entries) { s ->
                             FilterChip(
@@ -1101,11 +1122,36 @@ fun TextToolPanel(
                             )
                         }
                     }
+                    Text("Animated Gradient", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GradientPreset.entries) { grad ->
+                            FilterChip(
+                                selected = overlayGradientPreset == grad,
+                                onClick = { overlayGradientPreset = grad },
+                                label = { Text(grad.label) }
+                            )
+                        }
+                    }
+                    Text("Blend Mode", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(LayerBlendMode.entries) { blend ->
+                            FilterChip(
+                                selected = overlayBlendMode == blend,
+                                onClick = { overlayBlendMode = blend },
+                                label = { Text(blend.label) }
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    onAddOverlay(overlayText, overlayStyle)
+                    onAddOverlay(
+                        overlayText,
+                        overlayStyle,
+                        GradientConfig(preset = overlayGradientPreset, applyToText = true),
+                        overlayBlendMode
+                    )
                     showAddOverlayDialog = false
                 }) {
                     Text("Add")
@@ -1146,7 +1192,7 @@ fun TemplatesToolPanel(
             }
         }
 
-        Text("12 News Templates (Instant Style Switch)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+        Text("${NewsTemplateCatalog.templates.size} Studio Templates (Instant Style Switch)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(NewsTemplateCatalog.templates, key = { it.id }) { tpl ->
                 TemplatePreviewCard(
@@ -1305,8 +1351,12 @@ fun LogoGifToolPanel(
 @Composable
 fun FilterToolPanel(
     selectedClip: MediaClip?,
+    globalBackdropBlur: Float = 0f,
+    backdropBlurMode: LayerBlurMode = LayerBlurMode.STATIC,
     onSelectFilterForClip: (NewsFilter) -> Unit,
     onUpdateTone: (brightness: Float, contrast: Float) -> Unit,
+    onUpdateClipBackdropBlur: (Float) -> Unit = {},
+    onUpdateGlobalBackdropBlur: (Float, LayerBlurMode) -> Unit = { _, _ -> },
     onApplyFilterToAll: (NewsFilter) -> Unit
 ) {
     Column(
@@ -1343,12 +1393,44 @@ fun FilterToolPanel(
                 onValueChange = { onUpdateTone(selectedClip.brightness, it) },
                 valueRange = 0.7f..1.4f
             )
+
+            Text("Selected Clip Backdrop Blur: ${selectedClip.backdropBlur.toInt()} dp", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Slider(
+                value = selectedClip.backdropBlur,
+                onValueChange = onUpdateClipBackdropBlur,
+                valueRange = 0f..25f,
+                steps = 25,
+                colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
+            )
+
             OutlinedButton(
                 onClick = { onApplyFilterToAll(selectedClip.filter) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text("Apply '${selectedClip.filter.label}' to All Clips")
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Text("Global Scene Depth & Backdrop Blur", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        Text("Global Backdrop Blur: ${globalBackdropBlur.toInt()} dp", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        Slider(
+            value = globalBackdropBlur,
+            onValueChange = { onUpdateGlobalBackdropBlur(it, backdropBlurMode) },
+            valueRange = 0f..30f,
+            steps = 30,
+            colors = SliderDefaults.colors(thumbColor = BreakingAmber, activeTrackColor = BreakingAmber)
+        )
+
+        Text("Backdrop Blur Animation Mode", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(LayerBlurMode.entries) { mode ->
+                FilterChip(
+                    selected = backdropBlurMode == mode,
+                    onClick = { onUpdateGlobalBackdropBlur(globalBackdropBlur, mode) },
+                    label = { Text(mode.name.lowercase().replace('_', ' ')) }
+                )
             }
         }
     }
@@ -1511,3 +1593,142 @@ fun ExportModalDialog(
         }
     )
 }
+
+@Composable
+fun VisualModeSwitcherSection(
+    selectedMode: AutoVisualMode,
+    onSelectMode: (AutoVisualMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = StudioSurface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.40f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = Icons.Default.Style,
+                        contentDescription = null,
+                        tint = BroadcastCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "দৃশ্য মোড (এক ট্যাপে রিপ্লেস)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    color = BroadcastCyan.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = selectedMode.badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BroadcastCyan,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(
+                text = "যেকোনো মোডে ট্যাপ করলে আগের দৃশ্য বদলে সেই মোডে অটো তৈরি হবে (সংখ্যা স্ক্রিপ্টের মতোই দেখাবে)",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+
+            val rows = AutoVisualMode.entries.chunked(2)
+            rows.forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    pair.forEach { mode ->
+                        val isSelected = selectedMode == mode
+                        val accentColor = when (mode) {
+                            AutoVisualMode.STICKER_TEXT -> NewsCrimson
+                            AutoVisualMode.PURE_VECTOR -> EmeraldReady
+                            AutoVisualMode.ANIMATION_2D -> BreakingAmber
+                            AutoVisualMode.SVG_SCENE -> BroadcastCyan
+                        }
+                        val subLabel = when (mode) {
+                            AutoVisualMode.STICKER_TEXT -> "কার্ড ও টেক্সট"
+                            AutoVisualMode.PURE_VECTOR -> "শুধু ২ডি ভেক্টর"
+                            AutoVisualMode.ANIMATION_2D -> "২ডি মোশন দৃশ্য"
+                            AutoVisualMode.SVG_SCENE -> "স্কেলেবল SVG পাথ"
+                        }
+                        val icon = when (mode) {
+                            AutoVisualMode.STICKER_TEXT -> Icons.Default.Subtitles
+                            AutoVisualMode.PURE_VECTOR -> Icons.Default.Tune
+                            AutoVisualMode.ANIMATION_2D -> Icons.Default.Animation
+                            AutoVisualMode.SVG_SCENE -> Icons.Default.AutoAwesome
+                        }
+                        Surface(
+                            onClick = { onSelectMode(mode) },
+                            color = if (isSelected) accentColor.copy(alpha = 0.18f) else StudioSurfaceElevated,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) accentColor else StudioOutline
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("visual_mode_${mode.name.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = mode.bnLabel,
+                                    tint = if (isSelected) accentColor else TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = mode.bnLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isSelected) TextPrimary else TextPrimary.copy(alpha = 0.9f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = subLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) accentColor else TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

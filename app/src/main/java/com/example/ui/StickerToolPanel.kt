@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -79,15 +81,24 @@ import com.example.model.AnimatedStickerItem
 import com.example.model.AnimatedStickerKind
 import com.example.model.AutoContentStyle
 import com.example.model.AutoSfxKind
+import com.example.model.AutoVisualMode
 import com.example.model.CustomAssetRole
 import com.example.model.CustomTaggedAsset
 import com.example.model.MotionCardStyle
 import com.example.model.NewsProject
+import com.example.model.GradientAnimMode
+import com.example.model.GradientConfig
+import com.example.model.GradientPreset
+import com.example.model.LayerBlendMode
+import com.example.model.LayerBlurMode
+import com.example.model.PathAnchorPoint
 import com.example.model.StickerBadgeStyle
 import com.example.model.StickerCatalogEntry
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
+import com.example.model.VectorMorphShape
+import com.example.model.VectorPathPreset
 import com.example.ui.theme.BreakingAmber
 import com.example.ui.theme.BroadcastCyan
 import com.example.ui.theme.NewsCrimson
@@ -119,10 +130,13 @@ fun StickerToolPanel(
     onDeleteCustomAsset: (CustomTaggedAsset) -> Unit,
     onInsertCustomAsset: (CustomTaggedAsset) -> Unit,
     onAddSticker: (AnimatedStickerKind) -> Unit,
+    onAddMorphSticker: () -> Unit = {},
+    onAddPenMotionSticker: () -> Unit = {},
     onAddCatalogSticker: (StickerCatalogEntry) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onImportCustomGifSticker: () -> Unit,
     onSelectContentStyle: (AutoContentStyle) -> Unit,
+    onSelectVisualMode: (AutoVisualMode) -> Unit = {},
     onAutoGenerateScenes: () -> Unit,
     onAutoDocumentaryReel: () -> Unit,
     onAutoMatchStickersOnly: () -> Unit,
@@ -241,6 +255,10 @@ fun StickerToolPanel(
                             )
                         }
                     }
+                    VisualModeSwitcherSection(
+                        selectedMode = project.visualMode,
+                        onSelectMode = onSelectVisualMode
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -475,6 +493,206 @@ fun StickerToolPanel(
                                     }
                                 }
 
+                                // Pro Motion Section: Curved Pen Path, Shape Morphing, Gradients, Blur, Blend Modes
+                                Surface(
+                                    color = Color(0xFF141923),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(Icons.Default.Timeline, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Motion Path (Pen Tool & Presets)", style = MaterialTheme.typography.labelMedium, color = BreakingAmber)
+                                            }
+                                            if (selectedSticker.penPathPoints.isNotEmpty()) {
+                                                TextButton(
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(penPathPoints = emptyList(), motionPathPreset = VectorPathPreset.NONE)
+                                                        }
+                                                    },
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                                ) {
+                                                    Text("Clear Pts (${selectedSticker.penPathPoints.size})", color = NewsCrimson, style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                        }
+
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            items(VectorPathPreset.entries) { preset ->
+                                                FilterChip(
+                                                    selected = selectedSticker.motionPathPreset == preset,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(motionPathPreset = preset)
+                                                        }
+                                                    },
+                                                    label = { Text(preset.label, maxLines = 1) },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = BreakingAmber,
+                                                        selectedLabelColor = StudioBlack
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        if (selectedSticker.motionPathPreset != VectorPathPreset.NONE) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Orient Along Path Tangent", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                                Switch(
+                                                    checked = selectedSticker.orientAlongPath,
+                                                    onCheckedChange = { orient ->
+                                                        onUpdateSticker(selectedSticker.id, true) { it.copy(orientAlongPath = orient) }
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        // Morphing Shapes
+                                        Text("2D Shape Morphing (${selectedSticker.morphFromShape.label} → ${selectedSticker.morphToShape.label})", style = MaterialTheme.typography.labelSmall, color = BroadcastCyan)
+                                        Text("Morph From:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            items(VectorMorphShape.entries) { sh ->
+                                                FilterChip(
+                                                    selected = selectedSticker.morphFromShape == sh,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(morphFromShape = sh, kind = AnimatedStickerKind.VECTOR_MORPH_SHAPE)
+                                                        }
+                                                    },
+                                                    label = { Text(sh.label, maxLines = 1) }
+                                                )
+                                            }
+                                        }
+                                        Text("Morph To:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            items(VectorMorphShape.entries) { sh ->
+                                                FilterChip(
+                                                    selected = selectedSticker.morphToShape == sh,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(morphToShape = sh, kind = AnimatedStickerKind.VECTOR_MORPH_SHAPE)
+                                                        }
+                                                    },
+                                                    label = { Text(sh.label, maxLines = 1) },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = BroadcastCyan,
+                                                        selectedLabelColor = StudioBlack
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        // Animated Multi-Stop Gradients
+                                        Text("Animated Multi-Stop Gradient", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            items(GradientPreset.entries) { gp ->
+                                                FilterChip(
+                                                    selected = selectedSticker.gradient.preset == gp,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(gradient = it.gradient.copy(preset = gp))
+                                                        }
+                                                    },
+                                                    label = { Text(gp.label, maxLines = 1) },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = BreakingAmber,
+                                                        selectedLabelColor = StudioBlack
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        if (selectedSticker.gradient.preset != GradientPreset.NONE) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                items(GradientAnimMode.entries) { gm ->
+                                                    FilterChip(
+                                                        selected = selectedSticker.gradient.animMode == gm,
+                                                        onClick = {
+                                                            onUpdateSticker(selectedSticker.id, true) {
+                                                                it.copy(gradient = it.gradient.copy(animMode = gm))
+                                                            }
+                                                        },
+                                                        label = { Text(gm.label, maxLines = 1) }
+                                                    )
+                                                }
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                FilterChip(
+                                                    selected = selectedSticker.gradient.applyToFill,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(gradient = it.gradient.copy(applyToFill = !it.gradient.applyToFill))
+                                                        }
+                                                    },
+                                                    label = { Text("Fill") }
+                                                )
+                                                FilterChip(
+                                                    selected = selectedSticker.gradient.applyToStroke,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) {
+                                                            it.copy(gradient = it.gradient.copy(applyToStroke = !it.gradient.applyToStroke))
+                                                        }
+                                                    },
+                                                    label = { Text("Stroke") }
+                                                )
+                                            }
+                                        }
+
+                                        // Layer Blur
+                                        Text("Layer Blur: ${(selectedSticker.blurRadius * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                        Slider(
+                                            value = selectedSticker.blurRadius,
+                                            onValueChange = { b -> onUpdateSticker(selectedSticker.id, false) { it.copy(blurRadius = b) } },
+                                            valueRange = 0f..1f,
+                                            colors = SliderDefaults.colors(thumbColor = BroadcastCyan, activeTrackColor = BroadcastCyan)
+                                        )
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            items(LayerBlurMode.entries) { bm ->
+                                                FilterChip(
+                                                    selected = selectedSticker.blurMode == bm,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) { it.copy(blurMode = bm) }
+                                                    },
+                                                    label = { Text(bm.label, maxLines = 1) }
+                                                )
+                                            }
+                                        }
+
+                                        // Blend Modes
+                                        Text("Blend Mode", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            items(LayerBlendMode.entries) { bm ->
+                                                FilterChip(
+                                                    selected = selectedSticker.blendMode == bm,
+                                                    onClick = {
+                                                        onUpdateSticker(selectedSticker.id, true) { it.copy(blendMode = bm) }
+                                                    },
+                                                    label = { Text(bm.label, maxLines = 1) },
+                                                    colors = FilterChipDefaults.filterChipColors(
+                                                        selectedContainerColor = NewsCrimson,
+                                                        selectedLabelColor = Color.White
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -579,14 +797,36 @@ fun StickerToolPanel(
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary
                     )
-                    OutlinedButton(
-                        onClick = onImportCustomGifSticker,
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Upload GIF", style = MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(
+                            onClick = onAddMorphSticker,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("add_morph_shape_button")
+                        ) {
+                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = BroadcastCyan, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("+ Morph", style = MaterialTheme.typography.labelSmall, color = BroadcastCyan)
+                        }
+                        OutlinedButton(
+                            onClick = onAddPenMotionSticker,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("add_pen_path_button")
+                        ) {
+                            Icon(Icons.Default.Timeline, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("+ Pen", style = MaterialTheme.typography.labelSmall, color = BreakingAmber)
+                        }
+                        OutlinedButton(
+                            onClick = onImportCustomGifSticker,
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("GIF", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
 
