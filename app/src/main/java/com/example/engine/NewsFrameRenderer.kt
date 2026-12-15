@@ -640,6 +640,21 @@ class NewsFrameRenderer(
                 paperGrainPaint.alpha = (alpha * 0.85f).toInt().coerceIn(0, 255)
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paperGrainPaint)
             } else {
+                val e = easeInOut(progress)
+                val bgScale = 1.045f + when (clip.motionPreset) {
+                    PhotoMotionPreset.ZOOM_IN -> 0.055f * e
+                    PhotoMotionPreset.ZOOM_OUT -> 0.055f * (1f - e)
+                    else -> 0.03f * sin(progress * PI.toFloat())
+                }
+                val bgPanX = when (clip.motionPreset) {
+                    PhotoMotionPreset.PAN_LEFT -> width * (0.018f - 0.036f * e)
+                    PhotoMotionPreset.PAN_RIGHT -> width * (-0.018f + 0.036f * e)
+                    else -> width * (-0.012f + 0.024f * e)
+                }
+                val bgPanY = height * (0.008f - 0.016f * e)
+                canvas.save()
+                canvas.translate(bgPanX, bgPanY)
+                canvas.scale(bgScale, bgScale, width * 0.50f, height * 0.50f)
                 AnimatedStickerCanvasRenderer.drawAnimatedSceneBackdrop(
                     canvas = canvas,
                     w = width,
@@ -649,6 +664,9 @@ class NewsFrameRenderer(
                     localMs = localMs,
                     alpha = alpha
                 )
+                canvas.restore()
+                paperGrainPaint.alpha = (alpha * 0.55f).toInt().coerceIn(0, 255)
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paperGrainPaint)
             }
             return
         }

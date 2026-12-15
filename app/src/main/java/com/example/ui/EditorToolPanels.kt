@@ -378,7 +378,9 @@ fun AudioToolPanel(
     onUpdateAudioOptions: (Float, Float, Boolean, Boolean, Boolean) -> Unit,
     onSaveBgmAsDefault: () -> Unit,
     onToggleDefaultBgmEnabled: (Boolean) -> Unit,
-    onClearDefaultBgm: () -> Unit
+    onClearDefaultBgm: () -> Unit,
+    onImportScriptTxt: () -> Unit = {},
+    onExportSrt: () -> Unit = {}
 ) {
     val cues = project.subtitles.cues
     val isJsonFile = project.subtitles.fileName.endsWith(".json", ignoreCase = true)
@@ -474,6 +476,36 @@ fun AudioToolPanel(
                             .testTag("sample_json_transcript_button")
                     ) {
                         Text("Sample .JSON", color = BreakingAmber, maxLines = 1)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onImportScriptTxt,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("audio_import_txt_button")
+                    ) {
+                        Text("Script .TXT → SRT", color = BroadcastCyan, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onExportSrt,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("audio_export_srt_button")
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Save .SRT", color = BreakingAmber, maxLines = 1)
                     }
                 }
 
@@ -1169,8 +1201,11 @@ fun TextToolPanel(
 fun TemplatesToolPanel(
     project: NewsProject,
     onApplyTemplate: (NewsTemplate) -> Unit,
-    onChangeAspectRatio: (AspectRatioOption) -> Unit
+    onChangeAspectRatio: (AspectRatioOption) -> Unit,
+    onSaveDefaultAspectRatio: (AspectRatioOption) -> Unit = {}
 ) {
+    var ratioSavedBanner by remember(project.aspectRatio) { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1178,7 +1213,30 @@ fun TemplatesToolPanel(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Video Aspect Ratio", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Video Aspect Ratio", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            OutlinedButton(
+                onClick = {
+                    onSaveDefaultAspectRatio(project.aspectRatio)
+                    ratioSavedBanner = true
+                },
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.6f))
+            ) {
+                Icon(Icons.Default.Save, contentDescription = null, tint = BroadcastCyan, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = if (ratioSavedBanner) "Saved ${project.aspectRatio.label}" else "Set ${project.aspectRatio.label} Default",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BroadcastCyan
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

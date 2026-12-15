@@ -32,7 +32,8 @@ data class GeneratedStoryboardResult(
     val textOverlays: List<TextOverlayItem> = emptyList(),
     val detectedStyle: AutoContentStyle = AutoContentStyle.BREAKING_NEWS,
     val recommendedSubPreset: SubtitlePresetStyle = SubtitlePresetStyle.DOC_WORD_BOX,
-    val recommendedSubAnim: SubtitleAnimation = SubtitleAnimation.WORD_HIGHLIGHT
+    val recommendedSubAnim: SubtitleAnimation = SubtitleAnimation.WORD_HIGHLIGHT,
+    val recommendedBgmPresetId: String = "urgent_pulse"
 )
 
 private data class VisualBeat(
@@ -164,10 +165,39 @@ object OfflineStoryboardEngine {
     private val informativeSignals = listOf(
         "জানেন কি", "অজানা তথ্য", "বিজ্ঞান", "গবেষণা", "ইতিহাস", "পরিসংখ্যান", "ধাপে ধাপে", "টিপস", "কিভাবে",
         "বৈশিষ্ট্য", "কৌশল", "প্রযুক্তি", "মগজ", "আইকিউ", "অবাক তথ্য", "ওয়েবসাইট", "চেকলিস্ট",
-        "মোটিভেশন", "সফলতা", "সাফল্য", "অনুপ্রেরণা", "শিক্ষা", "পড়াশোনা", "পরীক্ষা", "ক্যারিয়ার", "বুদ্ধিমত্তা",
-        "স্টার্টআপ", "বিনিয়োগ", "ব্যবসা", "অর্থনীতি", "মুদ্রাস্ফীতি", "ব্যাখ্যা", "ফ্যাক্ট",
-        "fact", "science", "history", "research", "stats", "tips", "guide", "tutorial", "how to", "explain",
-        "200 iq", "brain", "motivation", "mindset", "business", "education", "success"
+        "বুদ্ধিমত্তা", "ব্যাখ্যা", "ফ্যাক্ট",
+        "fact", "science", "history", "research", "stats", "tips", "guide", "how to", "explain",
+        "200 iq", "brain"
+    )
+    private val sportsSignals = listOf(
+        "ক্রিকেট", "ফুটবল", "খেলাধুলা", "খেলা", "খেলোয়াড়", "অধিনায়ক", "বিশ্বকাপ", "সেমিফাইনাল", "ফাইনাল",
+        "টুর্নামেন্ট", "উইকেট", "শতক", "সেঞ্চুরি", "গোল", "স্টেডিয়াম", "অলিম্পিক", "স্বর্ণপদক", "বাস্কেটবল", "কোচ",
+        "cricket", "football", "soccer", "sports", "match", "tournament", "world cup", "goal", "wicket", "champion", "stadium"
+    )
+    private val motivationSignals = listOf(
+        "মোটিভেশন", "মোটিভেশনাল", "অনুপ্রেরণা", "আত্মবিশ্বাস", "অধ্যবসায়", "ধৈর্য", "সফলতা", "সাফল্য", "হাল ছেড়ো না",
+        "লক্ষ্য অর্জন", "স্বপ্ন পূরণ", "জীবনের গল্প", "মনোবল", "দৃঢ় সংকল্প", "ইতিবাচক চিন্তা",
+        "motivation", "motivational", "inspire", "inspiration", "mindset", "discipline", "success", "never give up", "self growth"
+    )
+    private val businessSignals = listOf(
+        "ব্যবসা", "বাণিজ্য", "স্টার্টআপ", "বিনিয়োগ", "অর্থনীতি", "মুদ্রাস্ফীতি", "শেয়ার বাজার", "রেমিট্যান্স", "ব্যাংক",
+        "রপ্তানি", "আমদানি", "মুনাফা", "উদ্যোক্তা", "জিডিপি", "বাজেট", "ট্যাক্স", "রিজার্ভ", "মূল্যবৃদ্ধি",
+        "business", "startup", "investment", "economy", "finance", "profit", "trade", "export", "import", "stock market", "gdp"
+    )
+    private val accidentCrimeSignals = listOf(
+        "সড়ক দুর্ঘটনা", "দুর্ঘটনা", "দুর্ঘটনায়", "অগ্নিকাণ্ড", "ফায়ার সার্ভিস", "সংঘর্ষ", "অ্যাম্বুলেন্স", "অনিয়ম",
+        "দুর্নীতি", "ঘুষ", "সিন্ডিকেট", "গ্রেপ্তার", "ছিনতাই", "প্রতারণা", "রাস্তা অবরোধ", "মাদক", "ক্রাইম", "পুলিশ",
+        "accident", "crash", "road accident", "fire", "corruption", "bribe", "crime", "arrest", "fraud", "scam"
+    )
+    private val warConflictSignals = listOf(
+        "যুদ্ধ", "যুদ্ধবিরতি", "রণাঙ্গন", "সামরিক সংঘাত", "বোমা হামলা", "গোলাবর্ষণ", "আগ্রাসন", "সেনা অভিযান",
+        "আন্তর্জাতিক সংঘাত", "নিষেধাজ্ঞা", "ক্ষেপণাস্ত্র হামলা", "যুদ্ধবিমান হামলা", "সশস্ত্র সংঘাত",
+        "war", "conflict", "ceasefire", "airstrike", "bombing", "battlefield", "invasion", "sanctions", "frontline", "artillery"
+    )
+    private val educationSignals = listOf(
+        "শিক্ষামূলক", "শিক্ষা", "পড়াশোনা", "পরীক্ষা", "শিক্ষার্থী", "স্কুল", "কলেজ", "বিশ্ববিদ্যালয়", "বৃত্তি", "ক্লাস",
+        "লেসন", "সিলেবাস", "অধ্যায়", "ক্যারিয়ার গাইড", "পাঠ্যবই", "ছাত্রছাত্রী", "বোর্ড পরীক্ষা", "পাঠদান",
+        "education", "educational", "student", "school", "university", "exam", "lesson", "lecture", "syllabus", "study", "tutorial"
     )
     private val documentarySignals = listOf(
         "সীমান্ত", "আর্কাইভ", "মরদেহ", "নিহত", "প্রাণহানি", "আহত", "অতর্কিত", "তদন্ত", "বিচার", "ন্যায়বিচার", "রাডার", "সেনাবাহিনী",
@@ -175,12 +205,9 @@ object OfflineStoryboardEngine {
         "থানা", "ভারপ্রাপ্ত", "আতংক", "আতঙ্ক", "রহস্য", "উদঘাটন", "গ্রাম", "ফটক", "পুতুল", "আলামত",
         "বিস্ফোরণ", "বিস্ফোরক", "সামরিক কারখানা", "স্বরাষ্ট্র মন্ত্রণালয়", "জরুরি বিভাগ", "উদ্ধারকর্মী", "তল্লাশি",
         "আবাসিক এলাকা", "নাশকতা", "ক্ষতিগ্রস্ত", "নিরাপত্তা ব্যবস্থা", "জানমাল", "আন্তঃবাহিনী", "সংবাদ বিজ্ঞপ্তি",
-        "গাজা", "ফিলিস্তিন", "ইসরায়েল", "ইসরায়েলি", "শরণার্থী", "শরণার্থীশিবির", "বিমান হামলা", "প্রাণ হারিয়েছেন",
-        "অলিম্পিক", "যুদ্ধ", "ক্রীড়া ও যুব", "বাস্কেটবল", "খেলোয়াড়", "অধিনায়ক",
-        "দুর্ঘটনা", "অগ্নিকাণ্ড", "অনিয়ম", "দুর্নীতি", "ঘুষ", "সিন্ডিকেট", "রাস্তা অবরোধ", "অবরোধ", "বাস নেই", "শাটার বন্ধ",
-        "অ্যাম্বুলেন্স", "ক্ষয়ক্ষতি", "আগুন", "ক্রাইম", "প্রতারণা",
+        "শরণার্থী", "শরণার্থীশিবির", "প্রাণ হারিয়েছেন",
         "documentary", "archive", "border", "investigation", "verdict", "geopolitics", "chronicle", "tragedy", "explosion", "rescue",
-        "gaza", "palestine", "refugee", "airstrike", "casualty", "war", "corruption", "crime", "accident", "barricade"
+        "refugee", "casualty"
     )
 
     private val lifestyleSignals = listOf(
@@ -502,13 +529,20 @@ object OfflineStoryboardEngine {
         val defenseHits = defenseGeoSignals.count { lower.contains(foldBnText(it)) }
         val roastHits = roastSignals.count { lower.contains(foldBnText(it)) }
         val funnyHits = funnySignals.count { lower.contains(foldBnText(it)) }
+        val sportsHits = sportsSignals.count { lower.contains(foldBnText(it)) }
+        val motivationHits = motivationSignals.count { lower.contains(foldBnText(it)) }
+        val businessHits = businessSignals.count { lower.contains(foldBnText(it)) }
+        val accidentHits = accidentCrimeSignals.count { lower.contains(foldBnText(it)) }
+        val warHits = warConflictSignals.count { lower.contains(foldBnText(it)) }
+        val educationHits = educationSignals.count { lower.contains(foldBnText(it)) }
         val infoHits = informativeSignals.count { lower.contains(foldBnText(it)) }
         val lifestyleHits = lifestyleSignals.count { lower.contains(foldBnText(it)) }
         val docHits = documentarySignals.count { lower.contains(foldBnText(it)) }
 
         val topScore = maxOf(
             islamicMoralHits, eli5Hits, politicalHits, factHits, defenseHits,
-            roastHits, funnyHits, infoHits, lifestyleHits, docHits
+            roastHits, funnyHits, sportsHits, motivationHits, businessHits,
+            accidentHits, warHits, educationHits, infoHits, lifestyleHits, docHits
         )
         if (topScore == 0) return AutoContentStyle.BREAKING_NEWS
 
@@ -521,9 +555,15 @@ object OfflineStoryboardEngine {
             defenseHits == topScore -> AutoContentStyle.DEFENSE_GEO_2D
             roastHits == topScore -> AutoContentStyle.ROASTING_NEWS
             funnyHits == topScore -> AutoContentStyle.FUNNY_MEME
+            docHits == topScore -> AutoContentStyle.DOCUMENTARY
+            sportsHits == topScore -> AutoContentStyle.SPORTS
+            motivationHits == topScore -> AutoContentStyle.MOTIVATIONAL
+            businessHits == topScore -> AutoContentStyle.BUSINESS
+            accidentHits == topScore -> AutoContentStyle.ACCIDENT_CRIME
+            warHits == topScore -> AutoContentStyle.WAR_CONFLICT
+            educationHits == topScore -> AutoContentStyle.EDUCATION
             lifestyleHits == topScore -> AutoContentStyle.SOCIAL_LIFESTYLE
             infoHits == topScore -> AutoContentStyle.INFORMATIVE
-            docHits == topScore -> AutoContentStyle.DOCUMENTARY
             else -> AutoContentStyle.BREAKING_NEWS
         }
     }
@@ -1056,6 +1096,29 @@ object OfflineStoryboardEngine {
         }
     }
 
+    /** Formats timed cues into standard SubRip (.srt) text so script files can be exported directly. */
+    fun formatCuesAsSrt(cues: List<SubtitleCue>): String {
+        if (cues.isEmpty()) return ""
+        val sb = StringBuilder()
+        cues.sortedBy { it.startMs }.forEachIndexed { i, cue ->
+            val start = cue.startMs.coerceAtLeast(0L)
+            val end = cue.endMs.coerceAtLeast(start + 300L)
+            sb.append(i + 1).append('\n')
+            sb.append(formatSrtTime(start)).append(" --> ").append(formatSrtTime(end)).append('\n')
+            sb.append(cue.text.trim()).append("\n\n")
+        }
+        return sb.toString()
+    }
+
+    private fun formatSrtTime(ms: Long): String {
+        val totalSec = ms / 1000L
+        val millis = (ms % 1000L).toInt()
+        val hrs = (totalSec / 3600L).toInt()
+        val mins = ((totalSec % 3600L) / 60L).toInt()
+        val secs = (totalSec % 60L).toInt()
+        return String.format(java.util.Locale.US, "%02d:%02d:%02d,%03d", hrs, mins, secs, millis)
+    }
+
     /**
      * Slices any cue >3.05s into crisp ~1.75s visual sub-beats so motion-graphic cards and
      * animated backgrounds switch dynamically with narration and never feel static or repetitive!
@@ -1106,8 +1169,11 @@ object OfflineStoryboardEngine {
 
         val targetBeatMs = when (resolvedStyle) {
             AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME -> 1400L
-            AutoContentStyle.INFORMATIVE -> 1600L
+            AutoContentStyle.SPORTS, AutoContentStyle.ACCIDENT_CRIME -> 1450L
+            AutoContentStyle.INFORMATIVE, AutoContentStyle.EDUCATION -> 1600L
+            AutoContentStyle.BUSINESS -> 1650L
             AutoContentStyle.SOCIAL_LIFESTYLE -> 1650L
+            AutoContentStyle.WAR_CONFLICT, AutoContentStyle.MOTIVATIONAL -> 1800L
             AutoContentStyle.ISLAMIC_MORAL_STORY -> 1900L
             AutoContentStyle.FACT_EXPLAINER_2D -> 1550L
             AutoContentStyle.POLITICAL_EXPLAINER_2D -> 1700L
@@ -1122,21 +1188,21 @@ object OfflineStoryboardEngine {
         val overlays = mutableListOf<TextOverlayItem>()
 
         val motionCycle = when (resolvedStyle) {
-            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME -> listOf(
+            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.FUNNY_MEME, AutoContentStyle.SPORTS, AutoContentStyle.ACCIDENT_CRIME -> listOf(
                 PhotoMotionPreset.POP_PUNCH,
                 PhotoMotionPreset.FLASH_PULSE,
                 PhotoMotionPreset.ZOOM_IN,
                 PhotoMotionPreset.HEARTBEAT,
                 PhotoMotionPreset.TILT_DRIFT
             )
-            AutoContentStyle.INFORMATIVE -> listOf(
+            AutoContentStyle.INFORMATIVE, AutoContentStyle.BUSINESS, AutoContentStyle.EDUCATION -> listOf(
                 PhotoMotionPreset.ZOOM_IN,
                 PhotoMotionPreset.DIAG_SWEEP,
                 PhotoMotionPreset.PAN_RIGHT,
                 PhotoMotionPreset.ZOOM_OUT,
                 PhotoMotionPreset.PAN_LEFT
             )
-            AutoContentStyle.ISLAMIC_MORAL_STORY -> listOf(
+            AutoContentStyle.ISLAMIC_MORAL_STORY, AutoContentStyle.MOTIVATIONAL -> listOf(
                 PhotoMotionPreset.ZOOM_IN,
                 PhotoMotionPreset.TILT_DRIFT,
                 PhotoMotionPreset.PAN_RIGHT,
@@ -1156,7 +1222,7 @@ object OfflineStoryboardEngine {
                 PhotoMotionPreset.PAN_RIGHT,
                 PhotoMotionPreset.ZOOM_OUT
             )
-            AutoContentStyle.DEFENSE_GEO_2D -> listOf(
+            AutoContentStyle.DEFENSE_GEO_2D, AutoContentStyle.WAR_CONFLICT -> listOf(
                 PhotoMotionPreset.ZOOM_IN,
                 PhotoMotionPreset.DIAG_SWEEP,
                 PhotoMotionPreset.PAN_RIGHT,
@@ -1175,26 +1241,26 @@ object OfflineStoryboardEngine {
         }
 
         val effectiveTransitions = when (resolvedStyle) {
-            AutoContentStyle.ROASTING_NEWS -> listOf(
+            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.ACCIDENT_CRIME -> listOf(
                 NewsTransition.RGB_SPLIT_GLITCH,
                 NewsTransition.ZOOM_CUT,
                 NewsTransition.GLITCH_SCAN,
                 NewsTransition.BOUNCE_ZOOM_POP
             )
-            AutoContentStyle.FUNNY_MEME -> listOf(
+            AutoContentStyle.FUNNY_MEME, AutoContentStyle.SPORTS -> listOf(
                 NewsTransition.BOUNCE_ZOOM_POP,
                 NewsTransition.FLASH_WHITE,
                 NewsTransition.ZOOM_CUT,
-                NewsTransition.SLIDE_LEFT
+                NewsTransition.NEWS_SWEEP_WIPE
             )
-            AutoContentStyle.INFORMATIVE -> listOf(
+            AutoContentStyle.INFORMATIVE, AutoContentStyle.EDUCATION, AutoContentStyle.BUSINESS -> listOf(
                 NewsTransition.NEWS_SWEEP_WIPE,
                 NewsTransition.SLIDE_LEFT,
                 NewsTransition.WIPE_BAR,
                 NewsTransition.ZOOM_CUT,
                 NewsTransition.CROSSFADE
             )
-            AutoContentStyle.ISLAMIC_MORAL_STORY -> listOf(
+            AutoContentStyle.ISLAMIC_MORAL_STORY, AutoContentStyle.MOTIVATIONAL -> listOf(
                 NewsTransition.FLASH_GOLD_GLOW,
                 NewsTransition.CROSSFADE,
                 NewsTransition.DIP_BLACK,
@@ -1212,7 +1278,7 @@ object OfflineStoryboardEngine {
                 NewsTransition.SLIDE_LEFT,
                 NewsTransition.ZOOM_CUT
             )
-            AutoContentStyle.DEFENSE_GEO_2D -> listOf(
+            AutoContentStyle.DEFENSE_GEO_2D, AutoContentStyle.WAR_CONFLICT -> listOf(
                 NewsTransition.NEWS_SWEEP_WIPE,
                 NewsTransition.WIPE_BAR,
                 NewsTransition.ZOOM_CUT,
@@ -1232,12 +1298,12 @@ object OfflineStoryboardEngine {
             }
         }
         val beatFilter = when (resolvedStyle) {
-            AutoContentStyle.ROASTING_NEWS -> NewsFilter.ROAST_HIGH_CONTRAST
+            AutoContentStyle.ROASTING_NEWS, AutoContentStyle.ACCIDENT_CRIME -> NewsFilter.ROAST_HIGH_CONTRAST
             AutoContentStyle.FUNNY_MEME -> NewsFilter.COMEDY_POP
-            AutoContentStyle.ISLAMIC_MORAL_STORY -> NewsFilter.ISLAMIC_WARM_GOLD
-            AutoContentStyle.DEFENSE_GEO_2D -> NewsFilter.FIELD_REPORT_RAW
+            AutoContentStyle.ISLAMIC_MORAL_STORY, AutoContentStyle.MOTIVATIONAL -> NewsFilter.ISLAMIC_WARM_GOLD
+            AutoContentStyle.DEFENSE_GEO_2D, AutoContentStyle.WAR_CONFLICT -> NewsFilter.FIELD_REPORT_RAW
             AutoContentStyle.DOCUMENTARY -> NewsFilter.CINEMA_DRAMA
-            AutoContentStyle.INFORMATIVE, AutoContentStyle.FACT_EXPLAINER_2D -> NewsFilter.VIRAL_PUNCH
+            AutoContentStyle.INFORMATIVE, AutoContentStyle.FACT_EXPLAINER_2D, AutoContentStyle.SPORTS -> NewsFilter.VIRAL_PUNCH
             else -> NewsFilter.BROADCAST_CRISP
         }
 
@@ -1256,7 +1322,37 @@ object OfflineStoryboardEngine {
                 MotionCardStyle.NEON_GLASS_HOLO,
                 MotionCardStyle.GLASS_PHOTO_CARD
             )
-            AutoContentStyle.INFORMATIVE -> listOf(
+            AutoContentStyle.SPORTS -> listOf(
+                MotionCardStyle.CYBER_KINETIC_CARD,
+                MotionCardStyle.COMIC_POP_CARD,
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD,
+                MotionCardStyle.NEON_GLASS_HOLO
+            )
+            AutoContentStyle.MOTIVATIONAL -> listOf(
+                MotionCardStyle.LUXURY_GOLD_CARD,
+                MotionCardStyle.CREAM_STORY_CARD,
+                MotionCardStyle.DOC_EDITORIAL_CLEAN,
+                MotionCardStyle.GLASS_PHOTO_CARD
+            )
+            AutoContentStyle.BUSINESS -> listOf(
+                MotionCardStyle.CYBER_KINETIC_CARD,
+                MotionCardStyle.FACT_HUD_CARD,
+                MotionCardStyle.LUXURY_GOLD_CARD,
+                MotionCardStyle.NEON_GLASS_HOLO
+            )
+            AutoContentStyle.ACCIDENT_CRIME -> listOf(
+                MotionCardStyle.TACTICAL_HUD_CARD,
+                MotionCardStyle.ROAST_MEME_CARD,
+                MotionCardStyle.EDITORIAL_FRAME,
+                MotionCardStyle.SPLIT_SPOTLIGHT_CARD
+            )
+            AutoContentStyle.WAR_CONFLICT -> listOf(
+                MotionCardStyle.DEFENSE_RADAR_HUD,
+                MotionCardStyle.TACTICAL_HUD_CARD,
+                MotionCardStyle.DOC_CHRONICLE_CARD,
+                MotionCardStyle.EDITORIAL_FRAME
+            )
+            AutoContentStyle.INFORMATIVE, AutoContentStyle.EDUCATION -> listOf(
                 MotionCardStyle.CYBER_KINETIC_CARD,
                 MotionCardStyle.NEON_GLASS_HOLO,
                 MotionCardStyle.GLASS_PHOTO_CARD,
@@ -1508,6 +1604,24 @@ object OfflineStoryboardEngine {
             "BG_WAVE_GRADIENT_2D",
             "BG_ELI5_BORDER_HORIZON"
         )
+        val sportsBgPool = listOf(
+            "BG_SPORTS_ARENA", "BG_CELEBRATION_PARTY", "BG_KINETIC_STRIPES_2D", "BG_COSMOS_NEBULA", "BG_LUXURY_GOLD_OBSIDIAN"
+        )
+        val motivationBgPool = listOf(
+            "BG_STORY_EDU_MOTIVATION", "BG_STORY_SUNRISE_GRATITUDE_VILLAGE", "BG_LUXURY_GOLD_OBSIDIAN", "BG_SKY_AURORA", "BG_PARTICLE_STARFIELD_2D"
+        )
+        val businessBgPool = listOf(
+            "BG_BUSINESS_TOWER", "BG_STOCK_MATRIX", "BG_DATA_MATRIX_DARK", "BG_GLASS_NAVY_RAYS", "BG_LUXURY_GOLD_OBSIDIAN"
+        )
+        val accidentCrimeBgPool = listOf(
+            "BG_STORY_TRANSIT_BLOCKADE", "BG_CRIME_SIREN", "BG_STORY_POLICE_PATROL", "BG_BREAKING_RED", "BG_STORY_NIGHT_SEARCHLIGHT"
+        )
+        val warConflictBgPool = listOf(
+            "BG_STORY_WAR_HISTORY", "BG_DEF_NIGHT_INTERCEPT", "BG_MAP_TACTICAL", "BG_RADAR_OPS_DARK", "BG_BORDER_RADAR"
+        )
+        val educationBgPool = listOf(
+            "BG_STORY_EDU_MOTIVATION", "BG_INFO_CLEAN_SLATE", "BG_FACT_TACTICAL_GRID_MINT", "BG_ELI5_EMERALD_STAGE", "BG_TECH_CIRCUIT"
+        )
         val bgRotationPool = when (visualMode) {
             AutoVisualMode.SVG_SCENE -> svgBgPool
             AutoVisualMode.PURE_VECTOR -> vectorBgPool
@@ -1520,6 +1634,12 @@ object OfflineStoryboardEngine {
                 AutoContentStyle.ELI5_EXPLAINER_2D -> eli5BgPool
                 AutoContentStyle.ROASTING_NEWS -> roastBgPool + documentaryBgPool
                 AutoContentStyle.FUNNY_MEME -> funnyBgPool + infoBgPool
+                AutoContentStyle.SPORTS -> sportsBgPool + infoBgPool
+                AutoContentStyle.MOTIVATIONAL -> motivationBgPool + infoBgPool
+                AutoContentStyle.BUSINESS -> businessBgPool + infoBgPool
+                AutoContentStyle.ACCIDENT_CRIME -> accidentCrimeBgPool + documentaryBgPool
+                AutoContentStyle.WAR_CONFLICT -> warConflictBgPool + defenseGeoBgPool
+                AutoContentStyle.EDUCATION -> educationBgPool + infoBgPool
                 AutoContentStyle.INFORMATIVE -> infoBgPool + documentaryBgPool
                 AutoContentStyle.SOCIAL_LIFESTYLE -> lifestyleBgPool + documentaryBgPool
                 AutoContentStyle.DOCUMENTARY -> documentaryBgPool
@@ -1543,10 +1663,11 @@ object OfflineStoryboardEngine {
             AutoContentStyle.FACT_EXPLAINER_2D,
             AutoContentStyle.POLITICAL_EXPLAINER_2D,
             AutoContentStyle.ELI5_EXPLAINER_2D -> OverlayStyle.DOC_FACT_CHIP
-            AutoContentStyle.DEFENSE_GEO_2D -> OverlayStyle.DOC_HEADLINE_OCHRE
+            AutoContentStyle.DEFENSE_GEO_2D, AutoContentStyle.WAR_CONFLICT -> OverlayStyle.DOC_HEADLINE_OCHRE
             AutoContentStyle.ROASTING_NEWS -> OverlayStyle.ROAST_STAMP
-            AutoContentStyle.FUNNY_MEME -> OverlayStyle.AMBER_TAG
-            AutoContentStyle.INFORMATIVE -> OverlayStyle.NEON_SLAM
+            AutoContentStyle.FUNNY_MEME, AutoContentStyle.MOTIVATIONAL -> OverlayStyle.AMBER_TAG
+            AutoContentStyle.SPORTS, AutoContentStyle.BUSINESS, AutoContentStyle.INFORMATIVE, AutoContentStyle.EDUCATION -> OverlayStyle.NEON_SLAM
+            AutoContentStyle.ACCIDENT_CRIME -> OverlayStyle.RED_PILL
             AutoContentStyle.SOCIAL_LIFESTYLE -> OverlayStyle.DOC_HEADLINE_OCHRE
             AutoContentStyle.DOCUMENTARY -> OverlayStyle.DARK_BOX
             else -> OverlayStyle.RED_PILL
@@ -2086,6 +2207,12 @@ object OfflineStoryboardEngine {
                         AutoContentStyle.ELI5_EXPLAINER_2D -> eli5Fallbacks[idx % eli5Fallbacks.size]
                         AutoContentStyle.ROASTING_NEWS -> AnimatedStickerKind.ROAST_FIRE_MIC
                         AutoContentStyle.FUNNY_MEME -> AnimatedStickerKind.LAUGH_LOL_BURST
+                        AutoContentStyle.SPORTS -> AnimatedStickerKind.SPOTLIGHT_TROPHY
+                        AutoContentStyle.MOTIVATIONAL -> AnimatedStickerKind.BRAIN_GENIUS_GLOW
+                        AutoContentStyle.BUSINESS -> AnimatedStickerKind.COIN_STACK_GROW
+                        AutoContentStyle.ACCIDENT_CRIME -> AnimatedStickerKind.ACCIDENT_CRASH
+                        AutoContentStyle.WAR_CONFLICT -> AnimatedStickerKind.DIPLOMACY_MULTI_FLAG
+                        AutoContentStyle.EDUCATION -> AnimatedStickerKind.STAT_QUADRANT_2X2
                         AutoContentStyle.INFORMATIVE -> AnimatedStickerKind.BRAIN_GENIUS_GLOW
                         else -> AnimatedStickerKind.DYNAMIC_KEYWORD_CARD
                     }
@@ -2143,6 +2270,10 @@ object OfflineStoryboardEngine {
                 resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
                 resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
                 resolvedStyle == AutoContentStyle.ROASTING_NEWS ||
+                resolvedStyle == AutoContentStyle.WAR_CONFLICT ||
+                resolvedStyle == AutoContentStyle.BUSINESS ||
+                resolvedStyle == AutoContentStyle.EDUCATION ||
+                resolvedStyle == AutoContentStyle.MOTIVATIONAL ||
                 documentaryMode
 
             if (!isNonStickerTextMode && isExplainerComicStyle) {
@@ -2336,14 +2467,34 @@ object OfflineStoryboardEngine {
                 pill to SubtitleAnimation.WORD_HIGHLIGHT
             }
             AutoContentStyle.POLITICAL_EXPLAINER_2D -> SubtitlePresetStyle.POLITICS_WHITE_PILL to SubtitleAnimation.WORD_HIGHLIGHT
-            AutoContentStyle.DEFENSE_GEO_2D -> SubtitlePresetStyle.DEFENSE_TACTICAL_BAR to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.DEFENSE_GEO_2D, AutoContentStyle.WAR_CONFLICT -> SubtitlePresetStyle.DEFENSE_TACTICAL_BAR to SubtitleAnimation.WORD_HIGHLIGHT
             AutoContentStyle.ELI5_EXPLAINER_2D -> SubtitlePresetStyle.ELI5_HIGHLIGHT_BOX to SubtitleAnimation.WORD_HIGHLIGHT
             AutoContentStyle.ROASTING_NEWS -> SubtitlePresetStyle.ROAST_CRIMSON to SubtitleAnimation.GLITCH_FLICKER
             AutoContentStyle.FUNNY_MEME -> SubtitlePresetStyle.MEME_IMPACT to SubtitleAnimation.BOUNCE_WORD
-            AutoContentStyle.INFORMATIVE -> SubtitlePresetStyle.KINETIC_NEON to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.SPORTS -> SubtitlePresetStyle.MEME_IMPACT to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.MOTIVATIONAL -> SubtitlePresetStyle.DOC_YELLOW_STROKE to SubtitleAnimation.POP_IN
+            AutoContentStyle.BUSINESS, AutoContentStyle.EDUCATION, AutoContentStyle.INFORMATIVE ->
+                SubtitlePresetStyle.KINETIC_NEON to SubtitleAnimation.WORD_HIGHLIGHT
+            AutoContentStyle.ACCIDENT_CRIME -> SubtitlePresetStyle.ROAST_CRIMSON to SubtitleAnimation.POP_IN
             AutoContentStyle.SOCIAL_LIFESTYLE -> SubtitlePresetStyle.DOC_WORD_BOX to SubtitleAnimation.WORD_HIGHLIGHT
             AutoContentStyle.DOCUMENTARY -> SubtitlePresetStyle.DOC_YELLOW_STROKE to SubtitleAnimation.POP_IN
             else -> SubtitlePresetStyle.HIGHLIGHTER_PEN to SubtitleAnimation.POP_IN
+        }
+
+        val recommendedBgm = when (resolvedStyle) {
+            AutoContentStyle.ROASTING_NEWS -> "roast_trap_beat"
+            AutoContentStyle.FUNNY_MEME -> "comedy_quirky_bounce"
+            AutoContentStyle.SPORTS -> "sports_stadium_drive"
+            AutoContentStyle.MOTIVATIONAL -> "motivation_inspire"
+            AutoContentStyle.BUSINESS -> "business_corporate_pulse"
+            AutoContentStyle.WAR_CONFLICT, AutoContentStyle.DEFENSE_GEO_2D -> "war_tactical_tension"
+            AutoContentStyle.ISLAMIC_MORAL_STORY -> "islamic_nasheed_pad"
+            AutoContentStyle.INFORMATIVE, AutoContentStyle.FACT_EXPLAINER_2D,
+            AutoContentStyle.EDUCATION, AutoContentStyle.ELI5_EXPLAINER_2D -> "studio_ambient"
+            AutoContentStyle.DOCUMENTARY, AutoContentStyle.POLITICAL_EXPLAINER_2D,
+            AutoContentStyle.SOCIAL_LIFESTYLE -> "doc_suspense_drone"
+            AutoContentStyle.ACCIDENT_CRIME, AutoContentStyle.BREAKING_NEWS,
+            AutoContentStyle.AUTO_DETECT -> "urgent_pulse"
         }
 
         val finalCues = if (
@@ -2354,6 +2505,10 @@ object OfflineStoryboardEngine {
             resolvedStyle == AutoContentStyle.INFORMATIVE ||
             resolvedStyle == AutoContentStyle.ISLAMIC_MORAL_STORY ||
             resolvedStyle == AutoContentStyle.SOCIAL_LIFESTYLE ||
+            resolvedStyle == AutoContentStyle.MOTIVATIONAL ||
+            resolvedStyle == AutoContentStyle.EDUCATION ||
+            resolvedStyle == AutoContentStyle.BUSINESS ||
+            resolvedStyle == AutoContentStyle.WAR_CONFLICT ||
             documentaryMode
         ) {
             subdivideCuesForDynamicCaptions(cues)
@@ -2368,7 +2523,8 @@ object OfflineStoryboardEngine {
             textOverlays = overlays,
             detectedStyle = resolvedStyle,
             recommendedSubPreset = subPreset,
-            recommendedSubAnim = subAnim
+            recommendedSubAnim = subAnim,
+            recommendedBgmPresetId = recommendedBgm
         )
     }
 
@@ -2584,6 +2740,12 @@ object OfflineStoryboardEngine {
         AutoContentStyle.ELI5_EXPLAINER_2D -> "সহজ ভাষায় ELI5"
         AutoContentStyle.ROASTING_NEWS -> "ROAST DESK • HOT TAKE"
         AutoContentStyle.FUNNY_MEME -> "FUNNY & MEME CUT"
+        AutoContentStyle.SPORTS -> "খেলাধুলা • SPORTS REEL"
+        AutoContentStyle.MOTIVATIONAL -> "অনুপ্রেরণা • MINDSET"
+        AutoContentStyle.BUSINESS -> "অর্থনীতি ও ব্যবসা"
+        AutoContentStyle.ACCIDENT_CRIME -> "জরুরি সতর্কতা ও তদন্ত"
+        AutoContentStyle.WAR_CONFLICT -> "যুদ্ধ ও কূটনীতি"
+        AutoContentStyle.EDUCATION -> "শিক্ষা ও বিজ্ঞান ব্যাখ্যা"
         AutoContentStyle.INFORMATIVE -> "EXPLAINER • FACT FILE"
         AutoContentStyle.SOCIAL_LIFESTYLE -> "SOCIETY • BASIC NEEDS"
         AutoContentStyle.DOCUMENTARY -> "DOC ARCHIVE • ${categoryCardSubtext(category)}"
@@ -2601,10 +2763,15 @@ object OfflineStoryboardEngine {
             contentStyle == AutoContentStyle.ISLAMIC_MORAL_STORY -> MotionCardStyle.CREAM_STORY_CARD
             contentStyle == AutoContentStyle.FACT_EXPLAINER_2D -> MotionCardStyle.FACT_HUD_CARD
             contentStyle == AutoContentStyle.POLITICAL_EXPLAINER_2D -> MotionCardStyle.POLITICAL_EDITORIAL_CARD
-            contentStyle == AutoContentStyle.DEFENSE_GEO_2D -> MotionCardStyle.DEFENSE_RADAR_HUD
+            contentStyle == AutoContentStyle.DEFENSE_GEO_2D || contentStyle == AutoContentStyle.WAR_CONFLICT -> MotionCardStyle.DEFENSE_RADAR_HUD
             contentStyle == AutoContentStyle.ELI5_EXPLAINER_2D -> MotionCardStyle.ELI5_CLEAN_VECTOR
             contentStyle == AutoContentStyle.ROASTING_NEWS && idx % 2 == 0 -> MotionCardStyle.ROAST_MEME_CARD
             contentStyle == AutoContentStyle.FUNNY_MEME && idx % 2 == 0 -> MotionCardStyle.COMIC_POP_CARD
+            contentStyle == AutoContentStyle.SPORTS && idx % 2 == 0 -> MotionCardStyle.CYBER_KINETIC_CARD
+            contentStyle == AutoContentStyle.MOTIVATIONAL && idx % 2 == 0 -> MotionCardStyle.LUXURY_GOLD_CARD
+            contentStyle == AutoContentStyle.BUSINESS && idx % 2 == 0 -> MotionCardStyle.FACT_HUD_CARD
+            contentStyle == AutoContentStyle.ACCIDENT_CRIME && idx % 2 == 0 -> MotionCardStyle.TACTICAL_HUD_CARD
+            contentStyle == AutoContentStyle.EDUCATION && idx % 2 == 0 -> MotionCardStyle.DOC_EDITORIAL_CLEAN
             contentStyle == AutoContentStyle.INFORMATIVE && idx % 2 == 0 -> MotionCardStyle.CYBER_KINETIC_CARD
             contentStyle == AutoContentStyle.SOCIAL_LIFESTYLE && idx % 2 == 0 -> MotionCardStyle.DOC_EDITORIAL_CLEAN
             contentStyle == AutoContentStyle.DOCUMENTARY && idx % 2 == 0 -> MotionCardStyle.DOC_EDITORIAL_CLEAN
@@ -2868,7 +3035,9 @@ object OfflineStoryboardEngine {
 
             AnimatedStickerKind.SVG_FINANCE_CHART,
             AnimatedStickerKind.SVG_TIMELINE_CLOCK,
-            AnimatedStickerKind.SVG_PEOPLE_CROWD -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.SVG_PEOPLE_CROWD,
+            AnimatedStickerKind.STAT_QUADRANT_2X2,
+            AnimatedStickerKind.CALENDAR_DATE_SPAN -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.SVG_GLOBE_GEO,
             AnimatedStickerKind.SVG_PARLIAMENT_CIVIC,
@@ -2877,7 +3046,10 @@ object OfflineStoryboardEngine {
             AnimatedStickerKind.SVG_FACTORY_POWER,
             AnimatedStickerKind.SVG_EDUCATION_BOOK,
             AnimatedStickerKind.SVG_CLIMATE_NATURE,
-            AnimatedStickerKind.SVG_MEMORIAL_TRIBUTE -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.SVG_MEMORIAL_TRIBUTE,
+            AnimatedStickerKind.DIPLOMACY_MULTI_FLAG -> AutoSfxKind.TECH_CHIME
+
+            AnimatedStickerKind.SHIP_GEAR_SCHOLAR -> AutoSfxKind.WHOOSH_SWIPE
 
             AnimatedStickerKind.SVG_CRISIS_SHIELD,
             AnimatedStickerKind.SVG_NEWS_MIC_PRESS -> AutoSfxKind.ALERT_BUZZ

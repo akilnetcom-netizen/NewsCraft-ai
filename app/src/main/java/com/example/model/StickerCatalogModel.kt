@@ -158,6 +158,7 @@ object StickerCatalogRegistry {
             addAll(StickerCatalogPart48.entries)
             addAll(StickerCatalogPart49.entries)
             addAll(StickerCatalogPart50.entries)
+            addAll(StickerCatalogPart51.entries)
         }
     }
 

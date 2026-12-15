@@ -190,6 +190,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             if (!hasUserEdited && _currentProject.value.clips.isEmpty()) {
                 val tpl = NewsTemplateCatalog.getById(_currentProject.value.templateId)
                 _currentProject.value = _currentProject.value.copy(
+                    aspectRatio = saved.defaultAspectRatio,
                     logo = saved.toLogoConfig(),
                     audio = saved.toAudioConfig(tpl.defaultBgmPresetId)
                 )
@@ -225,7 +226,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         return NewsProject(
             title = template.name,
             templateId = template.id,
-            aspectRatio = template.aspectRatio,
+            aspectRatio = if (template.id == "breaking_24") settings.defaultAspectRatio else template.aspectRatio,
             primaryColorHex = template.primaryColorHex,
             accentColorHex = template.accentColorHex,
             lowerThirdStyle = template.lowerThirdStyle,
@@ -620,6 +621,13 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         updateProject(_currentProject.value.copy(aspectRatio = ratio))
     }
 
+    fun saveAspectRatioAsDefault(ratio: AspectRatioOption) {
+        updateProject(_currentProject.value.copy(aspectRatio = ratio))
+        viewModelScope.launch {
+            prefs.saveDefaultAspectRatio(ratio)
+        }
+    }
+
     fun updateNewsText(
         title: String = _currentProject.value.title,
         headline: String = _currentProject.value.headlineText,
@@ -769,6 +777,327 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun importScriptTextUri(
+        uri: Uri,
+        autoAnalyzeFootage: Boolean = true,
+        onResult: (Int) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val voDurMs = _currentProject.value.audio.voiceoverDurationMs
+                val (fileName, rawText, cues) = withContext(Dispatchers.IO) {
+                    val dispName = queryDisplayName(uri) ?: "script.txt"
+                    val content = runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }.getOrNull().orEmpty()
+                    val parsed = if (dispName.endsWith(".srt", true) || dispName.endsWith(".vtt", true) || dispName.endsWith(".json", true)) {
+                        SrtParser.parseTranscript(content, dispName).cues
+                    } else {
+                        OfflineStoryboardEngine.parseScriptToTimedCues(content, voDurMs)
+                    }
+                    Triple(dispName, content, parsed)
+                }
+                if (cues.isEmpty()) {
+                    onResult(0)
+                    return@launch
+                }
+                val srtName = fileName.replace(Regex("""\.(txt|md)$""", RegexOption.IGNORE_CASE), ".srt")
+                if (rawText.isNotBlank()) {
+                    updateProject(_currentProject.value.copy(scriptText = rawText), recordUndo = false)
+                }
+                applyImportedTranscriptCuesAsync(
+                    fileName = srtName,
+                    cues = cues,
+                    autoAnalyzeFootage = autoAnalyzeFootage
+                )
+                onResult(cues.size)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
+    }
+
+    fun generateSrtFromCurrentScript(
+        autoAnalyzeFootage: Boolean = true,
+        onResult: (Int) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val proj = _currentProject.value
+                val raw = proj.scriptText.trim().ifBlank {
+                    "${proj.headlineText}. ${proj.subHeadlineText}".trim()
+                }
+                val voDur = proj.audio.voiceoverDurationMs
+                val cues = withContext(Dispatchers.Default) {
+                    OfflineStoryboardEngine.parseScriptToTimedCues(raw, voDur)
+                }
+                if (cues.isEmpty()) {
+                    onResult(0)
+                    return@launch
+                }
+                applyImportedTranscriptCuesAsync(
+                    fileName = "Generated_Subtitles.srt",
+                    cues = cues,
+                    autoAnalyzeFootage = autoAnalyzeFootage
+                )
+                onResult(cues.size)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
+    }
+
+    fun exportSrtToUri(uri: Uri, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val proj = _currentProject.value
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cuesToExport = proj.subtitles.cues.ifEmpty {
+                        OfflineStoryboardEngine.parseScriptToTimedCues(
+                            proj.scriptText.ifBlank { proj.headlineText },
+                            proj.audio.voiceoverDurationMs
+                        )
+                    }
+                    val srtText = OfflineStoryboardEngine.formatCuesAsSrt(cuesToExport)
+                    if (srtText.isBlank()) return@withContext false
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                        writer.write(srtText)
+                    } ?: return@withContext false
+                    true
+                }.getOrDefault(false)
+            }
+            onResult(ok)
+        }
+    }
+
+    suspend fun probeAudioSummary(uri: Uri): Pair<String, Long> = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val name = queryDisplayName(uri) ?: "Voiceover Audio"
+        val dur = bitmapLoader.probeAudioDurationMs(uri)
+        name to dur
+    }
+
+    suspend fun readTranscriptDisplayName(uri: Uri): String = withContext(Dispatchers.IO) {
+        queryDisplayName(uri) ?: "script.txt"
+    }
+
+    fun buildAutoVideoProjectAsync(
+        voiceoverUri: Uri?,
+        rawScriptText: String,
+        importedTranscriptUri: Uri?,
+        contentStyle: AutoContentStyle,
+        visualMode: AutoVisualMode,
+        aspectRatio: AspectRatioOption,
+        includeBgm: Boolean,
+        autoDucking: Boolean,
+        sfxOnTransitions: Boolean,
+        useDefaultLogo: Boolean,
+        onDone: (Int) -> Unit = {}
+    ) {
+        pause()
+        clearHistory()
+        viewModelScope.launch {
+            _isGeneratingScenes.value = true
+            try {
+                val settingsSnapshot = studioSettings.value
+                val assetsSnapshot = customAssets.value
+
+                val (voName, voDurMs, scriptBody, importedName, parsedCues) = withContext(Dispatchers.IO) {
+                    val vName = voiceoverUri?.let {
+                        runCatching {
+                            context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        queryDisplayName(it) ?: "Voiceover Audio"
+                    }.orEmpty()
+                    val vDur = voiceoverUri?.let { bitmapLoader.probeAudioDurationMs(it) } ?: 0L
+
+                    var fileDispName = "Auto_Script.srt"
+                    var fileText = ""
+                    var importedCues: List<SubtitleCue> = emptyList()
+                    if (importedTranscriptUri != null) {
+                        fileDispName = queryDisplayName(importedTranscriptUri) ?: "transcript.txt"
+                        fileText = runCatching {
+                            context.contentResolver.openInputStream(importedTranscriptUri)
+                                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        }.getOrNull().orEmpty()
+                        if (fileText.isNotBlank()) {
+                            importedCues = if (fileDispName.endsWith(".srt", true) ||
+                                fileDispName.endsWith(".vtt", true) ||
+                                fileDispName.endsWith(".json", true)
+                            ) {
+                                SrtParser.parseTranscript(fileText, fileDispName).cues
+                            } else {
+                                OfflineStoryboardEngine.parseScriptToTimedCues(fileText, vDur)
+                            }
+                        }
+                    }
+
+                    val effectiveText = rawScriptText.trim().ifBlank { fileText.trim() }.ifBlank {
+                        importedCues.joinToString("\n") { it.text.replace('\n', ' ').trim() }
+                    }.ifBlank {
+                        starterScriptForStyle(contentStyle)
+                    }
+
+                    val finalCues = if (importedCues.isNotEmpty() && rawScriptText.isBlank()) {
+                        importedCues
+                    } else {
+                        OfflineStoryboardEngine.parseScriptToTimedCues(effectiveText, vDur)
+                    }
+                    AutoVideoInputData(vName, vDur, effectiveText, fileDispName, finalCues)
+                }
+
+                if (parsedCues.isEmpty()) {
+                    onDone(0)
+                    return@launch
+                }
+
+                val template = NewsTemplateCatalog.getById(templateIdForStyle(contentStyle))
+                val generated = withContext(Dispatchers.Default) {
+                    val useDoc = contentStyle == AutoContentStyle.DOCUMENTARY ||
+                        contentStyle == AutoContentStyle.SOCIAL_LIFESTYLE
+                    OfflineStoryboardEngine.generateStoryboard(
+                        cues = parsedCues,
+                        transitionCycle = template.defaultTransitionCycle,
+                        documentaryMode = useDoc,
+                        contentStyle = contentStyle,
+                        customAssets = assetsSnapshot,
+                        visualMode = visualMode,
+                        includeEndCard = true
+                    )
+                }
+
+                val targetPreset = generated.recommendedSubPreset
+                val resolvedAudio = if (!includeBgm) {
+                    AudioConfig(
+                        voiceoverUri = voiceoverUri?.toString(),
+                        voiceoverName = voName,
+                        voiceoverDurationMs = voDurMs,
+                        bgmUri = null,
+                        bgmName = "",
+                        bgmPresetId = null,
+                        bgmVolume = 0f,
+                        autoDucking = autoDucking,
+                        voiceBoost = true,
+                        sfxOnTransitions = sfxOnTransitions
+                    )
+                } else {
+                    val useSavedCustomBgm = settingsSnapshot.defaultBgmEnabled && !settingsSnapshot.defaultBgmUri.isNullOrBlank()
+                    val presetId = if (useSavedCustomBgm) null else generated.recommendedBgmPresetId
+                    AudioConfig(
+                        voiceoverUri = voiceoverUri?.toString(),
+                        voiceoverName = voName,
+                        voiceoverDurationMs = voDurMs,
+                        bgmUri = if (useSavedCustomBgm) settingsSnapshot.defaultBgmUri else null,
+                        bgmName = if (useSavedCustomBgm) settingsSnapshot.defaultBgmName else (presetId ?: "Auto BGM"),
+                        bgmPresetId = presetId,
+                        bgmVolume = settingsSnapshot.defaultBgmVolume.coerceIn(0.18f, 0.35f),
+                        autoDucking = autoDucking,
+                        voiceBoost = true,
+                        sfxOnTransitions = sfxOnTransitions
+                    )
+                }
+
+                val firstHeadline = parsedCues.firstOrNull()?.text
+                    ?.replace('\n', ' ')
+                    ?.trim()
+                    ?.take(64)
+                    ?: generated.detectedStyle.label
+
+                val builtProject = NewsProject(
+                    title = firstHeadline.take(30).ifBlank { generated.detectedStyle.label },
+                    templateId = template.id,
+                    aspectRatio = aspectRatio,
+                    primaryColorHex = template.primaryColorHex,
+                    accentColorHex = template.accentColorHex,
+                    lowerThirdStyle = template.lowerThirdStyle,
+                    liveBadgeLabel = template.defaultBadgeLabel,
+                    headlineText = firstHeadline,
+                    tickerText = scriptBody.replace('\n', ' ').trim().take(240),
+                    scriptText = scriptBody,
+                    contentStyle = generated.detectedStyle,
+                    visualMode = visualMode,
+                    showLiveBadge = false,
+                    showLowerThird = false,
+                    showTicker = false,
+                    showProgressBar = true,
+                    clips = generated.sceneClips,
+                    animatedStickers = generated.stickers,
+                    textOverlays = generated.textOverlays,
+                    subtitles = SubtitleStyleConfig(
+                        enabled = true,
+                        fileName = importedName,
+                        preset = targetPreset,
+                        animation = generated.recommendedSubAnim,
+                        lineMode = if (targetPreset == SubtitlePresetStyle.DOC_YELLOW_STROKE) {
+                            SubtitleLineMode.MONOLINE
+                        } else if (targetPreset.isMultilinePreferred) {
+                            SubtitleLineMode.MULTILINE
+                        } else {
+                            SubtitleLineMode.ALL
+                        },
+                        yNorm = if (targetPreset == SubtitlePresetStyle.DOC_YELLOW_STROKE) 0.85f else 0.80f,
+                        textColorArgb = targetPreset.defaultTextArgb,
+                        highlightColorArgb = targetPreset.defaultHighlightArgb,
+                        strokeColorArgb = targetPreset.defaultStrokeArgb,
+                        cues = generated.cues
+                    ),
+                    audio = resolvedAudio,
+                    logo = if (useDefaultLogo) settingsSnapshot.toLogoConfig() else LogoConfig(enabled = false)
+                )
+
+                prefs.saveDefaultAspectRatio(aspectRatio)
+                _currentProject.value = builtProject
+                _selectedClipId.value = builtProject.clips.firstOrNull()?.id
+                _playheadMs.value = 0L
+                _activeToolTab.value = EditorToolTab.AUDIO
+                scheduleAutoSave(builtProject)
+                onDone(builtProject.clips.size)
+            } finally {
+                _isGeneratingScenes.value = false
+            }
+        }
+    }
+
+    private data class AutoVideoInputData(
+        val voName: String,
+        val voDurMs: Long,
+        val scriptBody: String,
+        val importedName: String,
+        val cues: List<SubtitleCue>
+    )
+
+    private fun templateIdForStyle(style: AutoContentStyle): String = when (style) {
+        AutoContentStyle.SPORTS -> "sports_highlight"
+        AutoContentStyle.MOTIVATIONAL -> "motivation_story"
+        AutoContentStyle.BUSINESS -> "business_market"
+        AutoContentStyle.WAR_CONFLICT, AutoContentStyle.DEFENSE_GEO_2D -> "war_conflict_brief"
+        AutoContentStyle.ACCIDENT_CRIME -> "accident_crime_alert"
+        AutoContentStyle.EDUCATION -> "education_explainer"
+        AutoContentStyle.ROASTING_NEWS -> "roast_expose_desk"
+        AutoContentStyle.FUNNY_MEME -> "funny_viral_meme"
+        AutoContentStyle.ISLAMIC_MORAL_STORY -> "islamic_moral_story"
+        AutoContentStyle.ELI5_EXPLAINER_2D -> "eli5_explainer_2d"
+        AutoContentStyle.DOCUMENTARY -> "doc_archive"
+        else -> "breaking_24"
+    }
+
+    private fun starterScriptForStyle(style: AutoContentStyle): String = when (style) {
+        AutoContentStyle.SPORTS -> "মাঠে দুর্দান্ত খেলায় শেষ মুহূর্তে গোল ও চ্যাম্পিয়ন শিরোপা জয়। গ্যালারি জুড়ে দর্শকদের উল্লাস ও নতুন রেকর্ড অর্জন।"
+        AutoContentStyle.MOTIVATIONAL -> "সফলতা একদিনে আসে না, ধৈর্য ও অধ্যবসায় ধরে এগিয়ে চলুন। আজকের ছোট পদক্ষেপই আগামী দিনের বড় স্বপ্ন পূরণ করবে।"
+        AutoContentStyle.BUSINESS -> "নতুন স্টার্টআপ ও ব্যবসায় বিনিয়োগের আগে বাজার বিশ্লেষণ জরুরি। সঠিক পরিকল্পনা ও অর্থনৈতিক কৌশলে মুনাফা দ্বিগুণ হয়।"
+        AutoContentStyle.WAR_CONFLICT -> "সীমান্ত অঞ্চলে উত্তেজনা বৃদ্ধির পর কূটনৈতিক আলোচনা ও যুদ্ধবিরতির উদ্যোগ। আন্তর্জাতিক পর্যবেক্ষকরা পরিস্থিতি নিবিড়ভাবে পর্যবেক্ষণ করছেন।"
+        AutoContentStyle.ACCIDENT_CRIME -> "মহাসড়কে দুর্ঘটনা ও অনিয়ম রোধে প্রশাসনের জরুরি অভিযান শুরু। তদন্ত শেষে দোষীদের বিরুদ্ধে কঠোর ব্যবস্থা নেওয়া হবে।"
+        AutoContentStyle.EDUCATION -> "সহজ ধাপে বিজ্ঞান ও প্রযুক্তির মূল ধারণা আজ জেনে নিন। পড়াশোনা ও ক্যারিয়ারে এগিয়ে থাকতে নিয়মিত চর্চা জরুরি।"
+        AutoContentStyle.ISLAMIC_MORAL_STORY -> "নামাজ ও শোকরিয়ার মাধ্যমে জীবনে শান্তি ও বরকত নেমে আসে। সৎ আচরণ ও ধৈর্যের প্রতিদান দুনিয়া ও আখিরাতে উজ্জ্বল।"
+        AutoContentStyle.ROASTING_NEWS -> "চাপাবাজি আর ভুয়া দাবির মুখোশ আজ তথ্যপ্রমাণসহ উন্মোচন করা হলো। আসল হিসাব দেখলে সবাই অবাক হয়ে যাবেন।"
+        AutoContentStyle.FUNNY_MEME -> "ভাইরাল এই মজার ঘটনা দেখে দর্শকরা হাসিতে লুটোপুটি খাচ্ছে। শেষের টুইস্টটা দেখলে আপনার চোখ কপালে উঠবে।"
+        else -> "আজকের গুরুত্বপূর্ণ সংবাদ বিশ্লেষণ ও মূল তথ্যগুলো সংক্ষেপে জেনে নিন। প্রতিটি ঘটনার পেছনের কারণ সহজে উপস্থাপন করা হলো।"
+    }
+
     private suspend fun applyImportedTranscriptCuesAsync(
         fileName: String,
         cues: List<SubtitleCue>,
@@ -835,8 +1164,17 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             } else {
                 withTranscript.subtitles.yNorm
             }
+            val updatedAudio = if (withTranscript.audio.bgmUri.isNullOrBlank() && !studioSettings.value.defaultBgmEnabled) {
+                withTranscript.audio.copy(
+                    bgmPresetId = generated.recommendedBgmPresetId,
+                    bgmName = generated.recommendedBgmPresetId
+                )
+            } else {
+                withTranscript.audio
+            }
             updateProject(
                 withTranscript.copy(
+                    contentStyle = generated.detectedStyle,
                     showLowerThird = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showLowerThird,
                     showTicker = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showTicker,
                     showLiveBadge = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showLiveBadge,
@@ -844,6 +1182,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     clips = finalClips,
                     animatedStickers = generated.stickers,
                     textOverlays = finalOverlays,
+                    audio = updatedAudio,
                     subtitles = withTranscript.subtitles.copy(
                         enabled = true,
                         fileName = fileName,
@@ -1402,11 +1741,21 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.subtitles
         }
 
+        val updatedAudio = if (workingProject.audio.bgmUri.isNullOrBlank() && !studioSettings.value.defaultBgmEnabled) {
+            workingProject.audio.copy(
+                bgmPresetId = generated.recommendedBgmPresetId,
+                bgmName = generated.recommendedBgmPresetId
+            )
+        } else {
+            workingProject.audio
+        }
+
         return ComputedStoryboardResult(
             updatedProject = workingProject.copy(
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
+                audio = updatedAudio,
                 subtitles = updatedSubtitles
             ),
             selectedClipId = finalClips.firstOrNull()?.id,
@@ -1933,20 +2282,41 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setCustomLogoUri(uri: Uri) {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        viewModelScope.launch {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val mime = context.contentResolver.getType(uri) ?: ""
+            val ext = if (mime.contains("gif", ignoreCase = true)) "gif" else "png"
+            val stableUri = copyUriToInternalDir(uri, "logos", "project_logo", ext) ?: uri.toString()
+            updateLogoConfig { it.copy(enabled = true, customUri = stableUri) }
         }
-        updateLogoConfig { it.copy(enabled = true, customUri = uri.toString()) }
+    }
+
+    fun setAndSaveDefaultLogoUri(uri: Uri, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val mime = context.contentResolver.getType(uri) ?: ""
+            val ext = if (mime.contains("gif", ignoreCase = true)) "gif" else "png"
+            val persistedUri = persistAssetToDefaults(uri, "default_logo", ext) ?: uri.toString()
+            val updatedLogo = _currentProject.value.logo.copy(enabled = true, customUri = persistedUri)
+            updateProject(_currentProject.value.copy(logo = updatedLogo), recordUndo = false)
+            prefs.saveDefaultLogo(updatedLogo)
+            onSaved()
+        }
     }
 
     fun saveLogoAsDefault() {
         viewModelScope.launch {
             val logo = _currentProject.value.logo
             val persistedUri = logo.customUri?.let { raw ->
-                if (raw.startsWith("content://")) {
-                    val mime = context.contentResolver.getType(Uri.parse(raw)) ?: ""
-                    val ext = if (mime.contains("gif", ignoreCase = true)) "gif" else "png"
-                    persistAssetToDefaults(Uri.parse(raw), "default_logo", ext) ?: raw
+                val uri = Uri.parse(raw)
+                val mime = context.contentResolver.getType(uri) ?: ""
+                val ext = if (mime.contains("gif", ignoreCase = true) || raw.endsWith(".gif", true)) "gif" else "png"
+                if (raw.startsWith("content://") || raw.startsWith("file://")) {
+                    persistAssetToDefaults(uri, "default_logo", ext) ?: raw
                 } else {
                     raw
                 }
@@ -1982,6 +2352,29 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             runCatching {
                 val dir = File(context.filesDir, "defaults").apply { mkdirs() }
                 deleteDefaultFilesWithPrefix(prefix)
+                val dispName = queryDisplayName(uri) ?: ""
+                val ext = dispName.substringAfterLast('.', "").lowercase()
+                    .takeIf { it.length in 2..5 && it.all { ch -> ch.isLetterOrDigit() } }
+                    ?: fallbackExt
+                val dest = File(dir, "${prefix}_${System.currentTimeMillis()}.$ext")
+                val inputStream = if (uri.scheme == "file" && uri.path != null) {
+                    File(uri.path!!).inputStream()
+                } else {
+                    context.contentResolver.openInputStream(uri)
+                }
+                inputStream?.use { input ->
+                    dest.outputStream().use { output ->
+                        input.copyTo(output, bufferSize = 16 * 1024)
+                    }
+                } ?: return@withContext null
+                Uri.fromFile(dest).toString()
+            }.getOrNull()
+        }
+
+    private suspend fun copyUriToInternalDir(uri: Uri, folderName: String, prefix: String, fallbackExt: String): String? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dir = File(context.filesDir, folderName).apply { mkdirs() }
                 val dispName = queryDisplayName(uri) ?: ""
                 val ext = dispName.substringAfterLast('.', "").lowercase()
                     .takeIf { it.length in 2..5 && it.all { ch -> ch.isLetterOrDigit() } }

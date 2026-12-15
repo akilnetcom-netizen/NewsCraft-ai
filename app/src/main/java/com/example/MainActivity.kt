@@ -33,6 +33,7 @@ import com.example.model.AutoVisualMode
 import com.example.model.ClipType
 import com.example.model.MediaClip
 import com.example.model.NewsTemplateCatalog
+import com.example.ui.AutoVideoStudioDialog
 import com.example.ui.EditorScreen
 import com.example.ui.HomeScreen
 import com.example.ui.TemplatesScreen
@@ -86,6 +87,13 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     var pendingVideoQueue by remember { mutableStateOf<List<PendingVideoImport>>(emptyList()) }
     var configuredVideosBuffer by remember { mutableStateOf<List<ConfiguredVideoImport>>(emptyList()) }
     var editingTrimCropClip by remember { mutableStateOf<MediaClip?>(null) }
+
+    var showAutoVideoStudio by remember { mutableStateOf(false) }
+    var autoStudioAudioUri by remember { mutableStateOf<Uri?>(null) }
+    var autoStudioAudioName by remember { mutableStateOf("") }
+    var autoStudioAudioDurMs by remember { mutableStateOf(0L) }
+    var autoStudioTranscriptUri by remember { mutableStateOf<Uri?>(null) }
+    var autoStudioTranscriptName by remember { mutableStateOf("") }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30)
@@ -145,6 +153,66 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri?.let { vm.addCustomGifSticker(it) }
+    }
+
+    val scriptTxtPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            vm.importScriptTextUri(it) { count ->
+                val msg = if (count > 0) {
+                    "স্ক্রিপ্ট থেকে $count টি SRT ক্যাপশন ও দৃশ্য তৈরি হয়েছে!"
+                } else {
+                    "Could not read script text. Pick a UTF-8 .txt / .srt / .json file."
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val srtExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/x-subrip")
+    ) { uri ->
+        uri?.let {
+            vm.exportSrtToUri(it) { ok ->
+                val msg = if (ok) "SRT সাবটাইটেল ফাইল সেভ হয়েছে!" else "Failed to export .srt (add script or cues first)"
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val quickDefaultLogoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            vm.setAndSaveDefaultLogoUri(it) {
+                Toast.makeText(context, "Default Channel Logo saved permanently!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val autoStudioAudioPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { picked ->
+            autoStudioAudioUri = picked
+            coroutineScope.launch {
+                val (name, dur) = vm.probeAudioSummary(picked)
+                autoStudioAudioName = name
+                autoStudioAudioDurMs = dur
+            }
+        }
+    }
+
+    val autoStudioTranscriptPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { picked ->
+            autoStudioTranscriptUri = picked
+            coroutineScope.launch {
+                autoStudioTranscriptName = vm.readTranscriptDisplayName(picked)
+            }
+        }
     }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
@@ -241,6 +309,12 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onDeleteProject = { id ->
                     vm.deleteProject(id)
+                },
+                onOpenAutoVideoStudio = {
+                    showAutoVideoStudio = true
+                },
+                onPickDefaultLogo = {
+                    quickDefaultLogoPicker.launch(arrayOf("image/*"))
                 }
             )
         }
@@ -371,6 +445,23 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onClearSubtitles = vm::clearSubtitles,
                 onSelectSubtitlePreset = vm::applySubtitlePreset,
                 onUpdateSubtitleConfig = vm::updateSubtitleConfig,
+                onImportScriptTxt = {
+                    scriptTxtPicker.launch(arrayOf("text/*", "*/*"))
+                },
+                onGenerateSrtFromScript = {
+                    vm.generateSrtFromCurrentScript { count ->
+                        val msg = if (count > 0) {
+                            "স্ক্রিপ্ট থেকে $count টি SRT টাইমিং তৈরি হয়েছে!"
+                        } else {
+                            "আগে Script/Teleprompter এ টেক্সট লিখুন"
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onExportSrt = {
+                    val safeTitle = currentProject.title.replace(Regex("""[^\w\-]+"""), "_").take(24).ifBlank { "subtitles" }
+                    srtExportLauncher.launch("${safeTitle}.srt")
+                },
                 onAddSticker = vm::addAnimatedSticker,
                 onAddMorphSticker = {
                     val item = vm.addMorphShapeSticker()
@@ -410,6 +501,10 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onClearAllStickers = vm::clearAllAnimatedStickers,
                 onApplyTemplate = vm::applyTemplateToCurrentProject,
                 onChangeAspectRatio = vm::updateAspectRatio,
+                onSaveDefaultAspectRatio = { ratio ->
+                    vm.saveAspectRatioAsDefault(ratio)
+                    Toast.makeText(context, "${ratio.label} saved as default ratio", Toast.LENGTH_SHORT).show()
+                },
                 onToggleLogo = { enabled -> vm.updateLogoConfig { it.copy(enabled = enabled) } },
                 onPickCustomLogoOrGif = {
                     logoPicker.launch(arrayOf("image/*"))
@@ -540,5 +635,48 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onCancel = { editingTrimCropClip = null }
             )
         }
+    }
+
+    if (showAutoVideoStudio) {
+        AutoVideoStudioDialog(
+            settings = settings,
+            audioName = autoStudioAudioName,
+            audioDurationMs = autoStudioAudioDurMs,
+            transcriptName = autoStudioTranscriptName,
+            onPickAudio = { autoStudioAudioPicker.launch(arrayOf("audio/*")) },
+            onClearAudio = {
+                autoStudioAudioUri = null
+                autoStudioAudioName = ""
+                autoStudioAudioDurMs = 0L
+            },
+            onPickTranscriptFile = { autoStudioTranscriptPicker.launch(arrayOf("text/*", "*/*")) },
+            onClearTranscriptFile = {
+                autoStudioTranscriptUri = null
+                autoStudioTranscriptName = ""
+            },
+            onDismiss = { showAutoVideoStudio = false },
+            onGenerate = { rawScript, style, visualMode, ratio, includeBgm, autoDucking, sfxOnTransitions, useDefaultLogo ->
+                val audioUri = autoStudioAudioUri
+                val transcriptUri = autoStudioTranscriptUri
+                showAutoVideoStudio = false
+                if (navController.currentDestination?.route != ROUTE_EDITOR) {
+                    navController.navigate(ROUTE_EDITOR)
+                }
+                vm.buildAutoVideoProjectAsync(
+                    voiceoverUri = audioUri,
+                    rawScriptText = rawScript,
+                    importedTranscriptUri = transcriptUri,
+                    contentStyle = style,
+                    visualMode = visualMode,
+                    aspectRatio = ratio,
+                    includeBgm = includeBgm,
+                    autoDucking = autoDucking,
+                    sfxOnTransitions = sfxOnTransitions,
+                    useDefaultLogo = useDefaultLogo
+                ) { count ->
+                    Toast.makeText(context, "অটো ভিডিও প্রস্তুত ($count টি দৃশ্য + মিউজিক)!", Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
     }
 }

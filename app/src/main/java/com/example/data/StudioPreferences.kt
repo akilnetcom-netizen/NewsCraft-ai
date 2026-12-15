@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AspectRatioOption
 import com.example.model.AudioConfig
 import com.example.model.ExportResolution
 import com.example.model.LogoConfig
@@ -32,6 +33,7 @@ data class StudioSettings(
     val defaultBgmPresetId: String? = null,
     val defaultBgmVolume: Float = 0.28f,
     val defaultResolution: ExportResolution = ExportResolution.HD_720P,
+    val defaultAspectRatio: AspectRatioOption = AspectRatioOption.RATIO_9_16,
     val lowRamMode: Boolean = false,
     val favoriteCatalogIds: Set<String> = emptySet(),
     val recentCatalogIds: List<String> = emptyList()
@@ -89,6 +91,7 @@ class StudioPreferences(private val context: Context) {
         val BGM_PRESET_ID = stringPreferencesKey("default_bgm_preset_id")
         val BGM_VOLUME = floatPreferencesKey("default_bgm_volume")
         val EXPORT_RES = stringPreferencesKey("default_export_res")
+        val ASPECT_RATIO = stringPreferencesKey("default_aspect_ratio")
         val FAVORITE_STICKER_IDS = stringPreferencesKey("favorite_sticker_ids")
         val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
     }
@@ -104,6 +107,7 @@ class StudioPreferences(private val context: Context) {
     val settings: Flow<StudioSettings> = context.studioDataStore.data.map { prefs ->
         val defaultRes = if (isDeviceLowRam) ExportResolution.FAST_480P else ExportResolution.HD_720P
         val resName = prefs[Keys.EXPORT_RES]
+        val ratioName = prefs[Keys.ASPECT_RATIO]
         val posName = prefs[Keys.LOGO_POSITION]
 
         val favRaw = prefs[Keys.FAVORITE_STICKER_IDS].orEmpty()
@@ -125,6 +129,8 @@ class StudioPreferences(private val context: Context) {
             defaultBgmVolume = prefs[Keys.BGM_VOLUME] ?: 0.28f,
             defaultResolution = resName?.let { runCatching { ExportResolution.valueOf(it) }.getOrNull() }
                 ?: defaultRes,
+            defaultAspectRatio = ratioName?.let { runCatching { AspectRatioOption.valueOf(it) }.getOrNull() }
+                ?: AspectRatioOption.RATIO_9_16,
             lowRamMode = isDeviceLowRam,
             favoriteCatalogIds = favRaw.split('|').filter { it.isNotBlank() }.toSet(),
             recentCatalogIds = recRaw.split('|').filter { it.isNotBlank() }.take(16)
@@ -184,6 +190,12 @@ class StudioPreferences(private val context: Context) {
     suspend fun saveDefaultResolution(resolution: ExportResolution) {
         context.studioDataStore.edit { prefs ->
             prefs[Keys.EXPORT_RES] = resolution.name
+        }
+    }
+
+    suspend fun saveDefaultAspectRatio(ratio: AspectRatioOption) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.ASPECT_RATIO] = ratio.name
         }
     }
 

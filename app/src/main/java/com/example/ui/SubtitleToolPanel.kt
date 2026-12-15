@@ -26,7 +26,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
@@ -124,7 +126,10 @@ fun SubtitleToolPanel(
     onSelectPreset: (SubtitlePresetStyle) -> Unit,
     onUpdateConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
     onAutoMotionReel: () -> Unit = {},
-    onSelectVisualMode: (AutoVisualMode) -> Unit = {}
+    onSelectVisualMode: (AutoVisualMode) -> Unit = {},
+    onImportTxtScript: () -> Unit = {},
+    onGenerateSrtFromScript: () -> Unit = {},
+    onExportSrt: () -> Unit = {}
 ) {
     var activeSubTab by remember { mutableStateOf(SubtitleSubTab.PRESETS) }
 
@@ -239,6 +244,41 @@ fun SubtitleToolPanel(
                             Spacer(Modifier.width(4.dp))
                             Text("Auto Motion", color = BreakingAmber, maxLines = 1)
                         }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onImportTxtScript,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("import_txt_to_srt_button")
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, tint = BroadcastCyan, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Import .TXT → SRT", color = BroadcastCyan, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = if (subtitles.cues.isEmpty()) onGenerateSrtFromScript else onExportSrt,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("export_srt_button")
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (subtitles.cues.isEmpty()) "Script → .SRT" else "Export .SRT",
+                            color = BreakingAmber,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

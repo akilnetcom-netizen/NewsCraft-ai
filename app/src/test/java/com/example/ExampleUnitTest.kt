@@ -52,6 +52,7 @@ import com.example.model.StickerCatalogPart47
 import com.example.model.StickerCatalogPart48
 import com.example.model.StickerCatalogPart49
 import com.example.model.StickerCatalogPart50
+import com.example.model.StickerCatalogPart51
 import com.example.model.StickerCatalogRegistry
 import com.example.model.StickerCategory
 import com.example.model.StickerMotion
@@ -1746,7 +1747,7 @@ class ExampleUnitTest {
 
         // 5. Verify multi-genre style classification across education/motivation, war/history, islamic, roast, business
         assertEquals(
-            AutoContentStyle.INFORMATIVE,
+            AutoContentStyle.MOTIVATIONAL,
             OfflineStoryboardEngine.detectContentStyle("শিক্ষা ও ক্যারিয়ারে সফলতা পেতে মোটিভেশন ও অনুপ্রেরণা এবং স্টার্টআপ ব্যবসা কৌশল জরুরি।")
         )
         assertEquals(
@@ -1774,6 +1775,65 @@ class ExampleUnitTest {
                     it.style == OverlayStyle.DOC_FACT_CHIP
             }
         )
+    }
+
+    @Test
+    fun autoStudio_categories_srtExport_part51_and_newBgmLoops() {
+        // 1. Verify Script -> Timed Cues -> SRT Export -> SrtParser round-trip
+        val rawScript = "ক্রিকেট বিশ্বকাপ ফাইনালে শেষ বলে ছক্কা মেরে চ্যাম্পিয়ন।\nনতুন স্টার্টআপ ও অর্থনীতিতে ২৫ শতাংশ প্রবৃদ্ধি।"
+        val timedCues = OfflineStoryboardEngine.parseScriptToTimedCues(rawScript, totalAudioMs = 8000L)
+        assertEquals(2, timedCues.size)
+        assertEquals(8000L, timedCues.last().endMs)
+
+        val exportedSrt = OfflineStoryboardEngine.formatCuesAsSrt(timedCues)
+        assertTrue(exportedSrt.contains("-->"))
+        val reparsed = SrtParser.parse(exportedSrt)
+        assertEquals(2, reparsed.size)
+        assertEquals(timedCues[0].text, reparsed[0].text)
+        assertEquals(timedCues[1].endMs, reparsed[1].endMs)
+
+        // 2. Verify all 6 new AutoContentStyle detections + recommended BGM validity
+        val genreSamples = listOf(
+            "ক্রিকেট ও ফুটবল বিশ্বকাপ সেমিফাইনাল স্টেডিয়াম গোল ও উইকেট" to AutoContentStyle.SPORTS,
+            "মোটিভেশন ও অনুপ্রেরণা ধরে রেখে আত্মবিশ্বাস ও অধ্যবসায় নিয়ে সাফল্য" to AutoContentStyle.MOTIVATIONAL,
+            "স্টার্টআপ ব্যবসা বিনিয়োগ শেয়ার বাজার অর্থনীতি ও জিডিপি প্রবৃদ্ধি" to AutoContentStyle.BUSINESS,
+            "মহাসড়কে ভয়াবহ সড়ক দুর্ঘটনায় ফায়ার সার্ভিস ও অনিয়ম ঘুষ গ্রেপ্তার" to AutoContentStyle.ACCIDENT_CRIME,
+            "গাজা ও ইউক্রেন যুদ্ধবিরতি রণাঙ্গন বোমা হামলা সামরিক সংঘাত" to AutoContentStyle.WAR_CONFLICT,
+            "শিক্ষামূলক পাঠদান বোর্ড পরীক্ষা স্কুল কলেজ সিলেবাস ও শিক্ষার্থী বৃত্তি" to AutoContentStyle.EDUCATION
+        )
+        val availableBgmIds = BgmPresetCatalog.presets.map { it.id }.toSet()
+        genreSamples.forEach { (script, expectedStyle) ->
+            assertEquals("Genre mismatch for '$script'", expectedStyle, OfflineStoryboardEngine.detectContentStyle(script))
+            val board = OfflineStoryboardEngine.generateStoryboard(
+                cues = listOf(SubtitleCue(index = 1, startMs = 0L, endMs = 3500L, text = script)),
+                transitionCycle = listOf(NewsTransition.CROSSFADE),
+                contentStyle = expectedStyle
+            )
+            assertTrue(
+                "Recommended BGM '${board.recommendedBgmPresetId}' missing from BgmPresetCatalog",
+                board.recommendedBgmPresetId in availableBgmIds
+            )
+        }
+
+        // 3. Verify Part 51 vector shapes & registry uniqueness
+        val all = StickerCatalogRegistry.allEntries
+        assertEquals("Duplicate catalog IDs after Part 51", all.size, all.map { it.id }.distinct().size)
+        assertTrue(StickerCatalogPart51.entries.any { it.baseKind == AnimatedStickerKind.STAT_QUADRANT_2X2 })
+        assertTrue(StickerCatalogPart51.entries.any { it.baseKind == AnimatedStickerKind.CALENDAR_DATE_SPAN })
+        assertTrue(StickerCatalogPart51.entries.any { it.baseKind == AnimatedStickerKind.DIPLOMACY_MULTI_FLAG })
+        assertTrue(StickerCatalogPart51.entries.any { it.baseKind == AnimatedStickerKind.SHIP_GEAR_SCHOLAR })
+
+        // 4. Verify 4 new procedural BGM loop presets generate non-silent PCM
+        listOf(
+            "motivation_inspire",
+            "sports_stadium_drive",
+            "business_corporate_pulse",
+            "war_tactical_tension"
+        ).forEach { id ->
+            val pcm = ProceduralBgmSynth.generateLoopPcm(id)
+            assertTrue("Loop $id should be non-empty", pcm.isNotEmpty())
+            assertTrue("Loop $id should be non-silent", pcm.any { abs(it.toInt()) > 400 })
+        }
     }
 }
 

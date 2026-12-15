@@ -131,6 +131,12 @@ enum class AutoContentStyle(val label: String, val bnLabel: String) {
     ELI5_EXPLAINER_2D("ELI5 2D", "ELI5 এক্সপ্লেইনার"),
     FUNNY_MEME("Funny / Meme", "ফানি ও মিম"),
     ROASTING_NEWS("Roasting News", "রোস্টিং নিউজ"),
+    SPORTS("Sports", "খেলাধুলা"),
+    MOTIVATIONAL("Motivational", "মোটিভেশনাল"),
+    BUSINESS("Business & Economy", "ব্যবসা ও অর্থনীতি"),
+    ACCIDENT_CRIME("Accident & Crime", "দুর্ঘটনা ও অপরাধ"),
+    WAR_CONFLICT("War & Conflict", "যুদ্ধ ও সংঘাত"),
+    EDUCATION("Educational Explainer", "শিক্ষামূলক ব্যাখ্যা"),
     BREAKING_NEWS("Breaking News", "ব্রেকিং নিউজ")
 }
 
@@ -793,6 +799,12 @@ enum class AnimatedStickerKind(
     SVG_CLIMATE_NATURE("SVG Earth & Climate", "পরিবেশ ও দুর্যোগ SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLOAT, listOf("svg earth", "svg climate", "পরিবেশ svg", "জলবায়ু", "বন্যা", "বৃষ্টি", "নদী")),
     SVG_TIMELINE_CLOCK("SVG Time & History", "সময় ও ইতিহাস ঘড়ি SVG", StickerCategory.SVG_VECTOR, StickerMotion.SWING_PENDULUM, listOf("svg clock", "svg history", "সময় svg", "ইতিহাস", "বছর", "তারিখ", "সময়রেখা")),
     SVG_MEMORIAL_TRIBUTE("SVG Tribute & Memorial", "শোক ও শ্রদ্ধাঞ্জলি SVG", StickerCategory.SVG_VECTOR, StickerMotion.FLOAT, listOf("svg memorial", "svg tribute", "শোক svg", "নিহত", "প্রাণহানি", "প্রাণ হারিয়েছেন", "শহীদ", "শ্রদ্ধা")),
+
+    // Rich HTML-Parity Editorial & Infographic Shapes
+    STAT_QUADRANT_2X2("2x2 Animated Stat Grid", "২×২ পরিসংখ্যান গ্রিড", StickerCategory.TECH_MONEY, StickerMotion.POP_SPRING, listOf("2x2 stats", "quadrant grid", "per capita", "পরিসংখ্যান গ্রিড", "তথ্য কার্ড", "৪ দফা")),
+    CALENDAR_DATE_SPAN("Date Range Calendar", "তারিখ রেঞ্জ ক্যালেন্ডার", StickerCategory.TIME_EVENT, StickerMotion.POP_SPRING, listOf("calendar range", "date span", "তারিখ ক্যালেন্ডার", "সময়সীমা", "দিন গণনা", "সপ্তাহ")),
+    DIPLOMACY_MULTI_FLAG("Multi-Flag Diplomacy", "আন্তর্জাতিক কূটনীতি সেতু", StickerCategory.MILITARY_BORDER, StickerMotion.FLOAT, listOf("diplomacy flags", "bilateral bridge", "কূটনীতি সেতু", "দ্বিপাক্ষিক সম্পর্ক", "পতাকা", "সমঝোতা")),
+    SHIP_GEAR_SCHOLAR("Trade Ship, Gear & Scholar", "জাহাজ গিয়ার ও বৃত্তি", StickerCategory.BUSINESS_CORP, StickerMotion.FLY_ACROSS, listOf("cargo ship gear", "trade scholar", "বাণিজ্য জাহাজ", "বৃত্তি ও শিল্প", "আমদানি রপ্তানি")),
 
     VECTOR_MORPH_SHAPE("2D Vector Morph", "ভেক্টর মর্ফ শেপ", StickerCategory.ADVANCED_2D, StickerMotion.PULSE, listOf("morph", "shape morph", "vector morph", "pen shape", "মর্ফ", "শেপ অ্যানিমেশন")),
     PEN_MOTION_PATH("Pen Curve Path", "পেন কার্ভ পাথ", StickerCategory.DOODLE_VFX, StickerMotion.FLOAT, listOf("pen tool", "bezier", "curve path", "পেন টুল", "কার্ভ পাথ")),

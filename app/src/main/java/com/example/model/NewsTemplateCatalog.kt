@@ -590,6 +590,174 @@ object NewsTemplateCatalog {
             sampleHeadline = "আধুনিক ২ডি মোশন গ্রাফিক্স ও ভেক্টর অ্যানিমেশন স্টুডিও",
             sampleTicker = "প্রো মোশন স্টুডিও • কার্ভ পাথ, মর্ফিং ও গ্রেডিয়েন্ট • ",
             defaultBgmPresetId = "viral_synth_drop"
+        ),
+        NewsTemplate(
+            id = "sports_highlight",
+            name = "Sports Highlight Reel",
+            category = "Sports",
+            description = "Fast scoreboard energy for cricket, football, match highlights & athlete stories.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF16A34AL,
+            accentColorHex = 0xFFFACC15L,
+            lowerThirdStyle = LowerThirdStyle.DUAL_DECK,
+            defaultBadgeLabel = "SPORTS",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.POP_PUNCH,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.FLASH_PULSE
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.NEWS_SWEEP_WIPE,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.FLASH_WHITE,
+                NewsTransition.BOUNCE_ZOOM_POP
+            ),
+            defaultClipDurationMs = 2400L,
+            defaultFilter = NewsFilter.VIRAL_PUNCH,
+            sampleHeadline = "ম্যাচের রোমাঞ্চকর মুহূর্ত ও বিজয়ের নেপথ্য গল্প",
+            sampleTicker = "খেলাধুলা আপডেট • ক্রিকেট ও ফুটবল বিশেষ বিশ্লেষণ • ",
+            defaultBgmPresetId = "sports_stadium_drive"
+        ),
+        NewsTemplate(
+            id = "motivation_story",
+            name = "Motivational Story",
+            category = "Motivation",
+            description = "Uplifting golden-hour focus with smooth swells, clean captions & life-lesson beats.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFFF59E0BL,
+            accentColorHex = 0xFF38BDF8L,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "INSPIRE",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.TILT_DRIFT,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.DIAG_SWEEP
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.FLASH_GOLD_GLOW,
+                NewsTransition.CROSSFADE,
+                NewsTransition.IRIS_CIRCLE,
+                NewsTransition.DIP_BLACK
+            ),
+            defaultClipDurationMs = 3400L,
+            defaultFilter = NewsFilter.ISLAMIC_WARM_GOLD,
+            sampleHeadline = "সাফল্যের মূলমন্ত্র: ধৈর্য, পরিশ্রম ও অটুট আত্মবিশ্বাস",
+            sampleTicker = "মোটিভেশনাল • নিজের লক্ষ্য জয়ের অনুপ্রেরণামূলক গল্প • ",
+            defaultBgmPresetId = "motivation_inspire"
+        ),
+        NewsTemplate(
+            id = "business_market",
+            name = "Business & Economy",
+            category = "Business",
+            description = "Crisp market charts, corporate slate, startup trends & global trade insights.",
+            aspectRatio = AspectRatioOption.RATIO_16_9,
+            primaryColorHex = 0xFF0EA5E9L,
+            accentColorHex = 0xFF10B981L,
+            lowerThirdStyle = LowerThirdStyle.DUAL_DECK,
+            defaultBadgeLabel = "ECONOMY",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.DIAG_SWEEP,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.WIPE_BAR,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.CROSSFADE,
+                NewsTransition.NEWS_SWEEP_WIPE
+            ),
+            defaultClipDurationMs = 3200L,
+            defaultFilter = NewsFilter.BROADCAST_CRISP,
+            sampleHeadline = "বাজার বিশ্লেষণ: বিনিয়োগ, রপ্তানি ও অর্থনীতির নতুন গতিপথ",
+            sampleTicker = "ব্যবসা ও অর্থনীতি • শেয়ার বাজার, রেমিট্যান্স ও স্টার্টআপ • ",
+            defaultBgmPresetId = "business_corporate_pulse"
+        ),
+        NewsTemplate(
+            id = "war_conflict_brief",
+            name = "War & Geopolitics",
+            category = "Conflict",
+            description = "Tactical radar grade, diplomacy maps, border timelines & dramatic sound cues.",
+            aspectRatio = AspectRatioOption.RATIO_16_9,
+            primaryColorHex = 0xFFB91C1CL,
+            accentColorHex = 0xFFF59E0BL,
+            lowerThirdStyle = LowerThirdStyle.BOLD_BANNER,
+            defaultBadgeLabel = "CONFLICT",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.DIAG_SWEEP,
+                PhotoMotionPreset.PAN_LEFT,
+                PhotoMotionPreset.ZOOM_OUT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.NEWS_SWEEP_WIPE,
+                NewsTransition.DIP_BLACK,
+                NewsTransition.ZOOM_CUT,
+                NewsTransition.IRIS_CIRCLE
+            ),
+            defaultClipDurationMs = 3500L,
+            defaultFilter = NewsFilter.FIELD_REPORT_RAW,
+            sampleHeadline = "সীমান্ত ও আন্তর্জাতিক সংঘাত: কৌশলগত বিশ্লেষণ ও প্রভাব",
+            sampleTicker = "যুদ্ধ ও ভূরাজনীতি • প্রতিরক্ষা বিশ্লেষণ ও কূটনৈতিক আপডেট • ",
+            defaultBgmPresetId = "war_tactical_tension"
+        ),
+        NewsTemplate(
+            id = "accident_crime_alert",
+            name = "Accident & Crime Desk",
+            category = "Crime Alert",
+            description = "High-urgency siren palette for road accidents, fire rescue & investigative alerts.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFFE11D48L,
+            accentColorHex = 0xFFFACC15L,
+            lowerThirdStyle = LowerThirdStyle.BREAKING_BAR,
+            defaultBadgeLabel = "ALERT",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.POP_PUNCH,
+                PhotoMotionPreset.FLASH_PULSE,
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.FLASH_WHITE,
+                NewsTransition.RGB_SPLIT_GLITCH,
+                NewsTransition.NEWS_SWEEP_WIPE,
+                NewsTransition.ZOOM_CUT
+            ),
+            defaultClipDurationMs = 2500L,
+            defaultFilter = NewsFilter.ROAST_HIGH_CONTRAST,
+            sampleHeadline = "জরুরি সংবাদ: ঘটনাস্থল থেকে উদ্ধার ও তদন্তের সর্বশেষ তথ্য",
+            sampleTicker = "দুর্ঘটনা ও অপরাধ • জরুরি উদ্ধার অভিযান ও তদন্ত আপডেট • ",
+            defaultBgmPresetId = "urgent_pulse"
+        ),
+        NewsTemplate(
+            id = "education_explainer",
+            name = "Educational Explainer",
+            category = "Education",
+            description = "Clean studio slate with checklist grids, clear Bangla captions & study metrics.",
+            aspectRatio = AspectRatioOption.RATIO_9_16,
+            primaryColorHex = 0xFF06B6D4L,
+            accentColorHex = 0xFFA855F7L,
+            lowerThirdStyle = LowerThirdStyle.MINIMAL_GLASS,
+            defaultBadgeLabel = "LEARN",
+            defaultMotionCycle = listOf(
+                PhotoMotionPreset.ZOOM_IN,
+                PhotoMotionPreset.PAN_RIGHT,
+                PhotoMotionPreset.ZOOM_OUT,
+                PhotoMotionPreset.PAN_LEFT
+            ),
+            defaultTransitionCycle = listOf(
+                NewsTransition.CROSSFADE,
+                NewsTransition.SLIDE_LEFT,
+                NewsTransition.WIPE_BAR,
+                NewsTransition.ZOOM_CUT
+            ),
+            defaultClipDurationMs = 3100L,
+            defaultFilter = NewsFilter.BROADCAST_CRISP,
+            sampleHeadline = "সহজ ও বৈজ্ঞানিক ব্যাখ্যায় জেনে নিন পুরো বিষয়টি",
+            sampleTicker = "শিক্ষামূলক এক্সপ্লেইনার • তথ্যবহুল গবেষণা ও ধাপে ধাপে বিশ্লেষণ • ",
+            defaultBgmPresetId = "studio_ambient"
         )
     )
 

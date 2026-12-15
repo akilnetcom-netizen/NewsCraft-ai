@@ -1,9 +1,14 @@
 package com.example.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,17 +33,24 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MovieCreation
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,13 +62,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,14 +79,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.StudioSettings
+import com.example.model.AspectRatioOption
+import com.example.model.AutoContentStyle
+import com.example.model.AutoVisualMode
 import com.example.model.NewsProject
 import com.example.model.NewsTemplate
 import com.example.model.NewsTemplateCatalog
@@ -86,6 +108,9 @@ import com.example.ui.theme.StudioSurfaceElevated
 import com.example.ui.theme.StudioSurfaceHighest
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun HomeScreen(
@@ -98,8 +123,25 @@ fun HomeScreen(
     onOpenTemplateGallery: () -> Unit,
     onSelectTemplate: (NewsTemplate) -> Unit,
     onOpenProject: (NewsProject) -> Unit,
-    onDeleteProject: (String) -> Unit
+    onDeleteProject: (String) -> Unit,
+    onOpenAutoVideoStudio: () -> Unit = {},
+    onPickDefaultLogo: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val customLogoBitmap by produceState<Bitmap?>(initialValue = null, settings.defaultLogoUri) {
+        value = withContext(Dispatchers.IO) {
+            val raw = settings.defaultLogoUri ?: return@withContext null
+            runCatching {
+                val uri = Uri.parse(raw)
+                val stream = if (uri.scheme == "file" && uri.path != null) {
+                    File(uri.path!!).inputStream()
+                } else {
+                    context.contentResolver.openInputStream(uri)
+                }
+                stream?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -238,23 +280,41 @@ fun HomeScreen(
                                     Row(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(Color.Black.copy(alpha = 0.65f))
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            .background(Color.Black.copy(alpha = 0.70f))
+                                            .clickable(onClick = onPickDefaultLogo)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .testTag("home_default_logo_badge"),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.img_default_news_logo),
-                                            contentDescription = "Default Channel Logo",
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .clip(RoundedCornerShape(4.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
+                                        val logoBmp = customLogoBitmap
+                                        if (logoBmp != null) {
+                                            Image(
+                                                bitmap = logoBmp.asImageBitmap(),
+                                                contentDescription = "Default Channel Logo",
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(RoundedCornerShape(4.dp)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.img_default_news_logo),
+                                                contentDescription = "Default Channel Logo",
+                                                modifier = Modifier
+                                                    .size(18.dp)
+                                                    .clip(RoundedCornerShape(4.dp)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = if (settings.defaultLogoChannelTag.isNotBlank()) "Logo: ${settings.defaultLogoChannelTag}" else "Auto Logo ON",
+                                            text = when {
+                                                settings.defaultLogoChannelTag.isNotBlank() -> "Logo: ${settings.defaultLogoChannelTag}"
+                                                !settings.defaultLogoUri.isNullOrBlank() -> "Logo Saved ✓"
+                                                else -> "Set Logo"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = if (!settings.defaultLogoUri.isNullOrBlank()) EmeraldReady else Color.White,
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -375,6 +435,78 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // 1-Tap Offline Auto-Video Studio Launcher (Audio + Script/SRT/JSON -> Full MP4)
+            item {
+                Surface(
+                    onClick = onOpenAutoVideoStudio,
+                    color = Color(0xFF0A1C2E),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.3.dp, BroadcastCyan.copy(alpha = 0.78f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_auto_video_studio_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = BroadcastCyan,
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = "অটো ভিডিও",
+                                        color = StudioBlack,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Audio + Script/SRT → Full Video",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color(0xFFE0F7FA),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "অডিও + স্ক্রিপ্ট (.txt/.srt/.json) দিন—খেলা, ইসলামিক, রোস্ট, ব্যবসা, যুদ্ধ সব ক্যাটাগরিতে অটো মিউজিক ও ডাকিংসহ ভিডিও!",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF93C5FD),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(BroadcastCyan.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = "Open Auto Video Studio",
+                                tint = BroadcastCyan,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
                     }
                 }
@@ -852,6 +984,344 @@ fun TemplatesScreen(
                     template = template,
                     onClick = { onSelectTemplate(template) }
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun AutoVideoStudioDialog(
+    settings: StudioSettings,
+    audioName: String,
+    audioDurationMs: Long,
+    transcriptName: String,
+    onPickAudio: () -> Unit,
+    onClearAudio: () -> Unit,
+    onPickTranscriptFile: () -> Unit,
+    onClearTranscriptFile: () -> Unit,
+    onDismiss: () -> Unit,
+    onGenerate: (
+        rawScript: String,
+        style: AutoContentStyle,
+        visualMode: AutoVisualMode,
+        aspectRatio: AspectRatioOption,
+        includeBgm: Boolean,
+        autoDucking: Boolean,
+        sfxOnTransitions: Boolean,
+        useDefaultLogo: Boolean
+    ) -> Unit
+) {
+    var scriptText by remember { mutableStateOf("") }
+    var selectedStyle by remember { mutableStateOf(AutoContentStyle.AUTO_DETECT) }
+    var selectedVisualMode by remember { mutableStateOf(AutoVisualMode.ANIMATION_2D) }
+    var selectedRatio by remember(settings.defaultAspectRatio) { mutableStateOf(settings.defaultAspectRatio) }
+    var includeBgm by remember { mutableStateOf(true) }
+    var autoDucking by remember { mutableStateOf(true) }
+    var sfxOnTransitions by remember { mutableStateOf(true) }
+    var useDefaultLogo by remember(settings.defaultLogoEnabled) { mutableStateOf(settings.defaultLogoEnabled) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = StudioSurface,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 560.dp)
+                .heightIn(max = 760.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Offline Auto Video Studio",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "Audio + Script/SRT/JSON → Instant Synced Scenes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BroadcastCyan
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = TextSecondary)
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 1. Voiceover + Transcript Pickers
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onPickAudio,
+                            colors = ButtonDefaults.buttonColors(containerColor = BroadcastCyan, contentColor = StudioBlack),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("auto_studio_pick_audio")
+                        ) {
+                            Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (audioName.isBlank()) "Voiceover Audio" else "Change Audio",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onPickTranscriptFile,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, BreakingAmber.copy(alpha = 0.75f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .testTag("auto_studio_pick_script")
+                        ) {
+                            Icon(Icons.Default.Description, contentDescription = null, tint = BreakingAmber, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (transcriptName.isBlank()) ".TXT / .SRT / .JSON" else "Replace File",
+                                color = BreakingAmber,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (audioName.isNotBlank() || transcriptName.isNotBlank()) {
+                        Surface(
+                            color = StudioBlack,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, StudioOutline)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (audioName.isNotBlank()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Audio: $audioName (${formatMs(audioDurationMs)})",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BroadcastCyan,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "Clear",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NewsCrimson,
+                                            modifier = Modifier
+                                                .clickable(onClick = onClearAudio)
+                                                .padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (transcriptName.isNotBlank()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Script/SRT: $transcriptName",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BreakingAmber,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "Clear",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NewsCrimson,
+                                            modifier = Modifier
+                                                .clickable(onClick = onClearTranscriptFile)
+                                                .padding(horizontal = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Direct Script Paste / Edit
+                    OutlinedTextField(
+                        value = scriptText,
+                        onValueChange = { scriptText = it },
+                        label = { Text("Paste Bengali/English Script (Optional if file picked)") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("auto_studio_script_input")
+                    )
+
+                    // 3. Genre / Category Chips
+                    Text("কনটেন্ট ক্যাটাগরি (Category)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AutoContentStyle.entries) { style ->
+                            FilterChip(
+                                selected = selectedStyle == style,
+                                onClick = { selectedStyle = style },
+                                label = { Text(style.bnLabel, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BroadcastCyan,
+                                    selectedLabelColor = StudioBlack
+                                )
+                            )
+                        }
+                    }
+
+                    // 4. Visual Style + Aspect Ratio
+                    Text("অ্যানিমেশন স্টাইল ও রেশিও", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AutoVisualMode.entries) { mode ->
+                            FilterChip(
+                                selected = selectedVisualMode == mode,
+                                onClick = { selectedVisualMode = mode },
+                                label = { Text(mode.bnLabel, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BreakingAmber,
+                                    selectedLabelColor = StudioBlack
+                                )
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AspectRatioOption.entries.forEach { ratio ->
+                            FilterChip(
+                                selected = selectedRatio == ratio,
+                                onClick = { selectedRatio = ratio },
+                                label = { Text(ratio.label, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = NewsCrimson,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    // 5. Audio Ducking, SFX & Default Logo Toggles
+                    Surface(
+                        color = StudioSurfaceElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, StudioOutline)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Auto Background Music (Category Matched)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                Switch(checked = includeBgm, onCheckedChange = { includeBgm = it })
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Voiceover Audio Ducking", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                Switch(checked = autoDucking, onCheckedChange = { autoDucking = it })
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Auto Motion SFX (Whoosh, Pop, Chime)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                Switch(checked = sfxOnTransitions, onCheckedChange = { sfxOnTransitions = it })
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Apply Saved Default Channel Logo", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                Switch(checked = useDefaultLogo, onCheckedChange = { useDefaultLogo = it })
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(0.42f)
+                            .minimumInteractiveComponentSize()
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            onGenerate(
+                                scriptText,
+                                selectedStyle,
+                                selectedVisualMode,
+                                selectedRatio,
+                                includeBgm,
+                                autoDucking,
+                                sfxOnTransitions,
+                                useDefaultLogo
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(0.58f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("auto_studio_build_button")
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Build Full Video", maxLines = 1)
+                    }
+                }
             }
         }
     }

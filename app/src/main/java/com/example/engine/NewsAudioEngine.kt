@@ -50,7 +50,11 @@ object BgmPresetCatalog {
         BgmPreset("roast_trap_beat", "Roast Punch Beat", "Snappy 808 sub pulse & sharp hi-hat groove"),
         BgmPreset("comedy_quirky_bounce", "Comedy Bounce", "Playful pizzicato plucks for funny reels"),
         BgmPreset("viral_synth_drop", "Viral Motion Drop", "Energetic sidechained synth for explainers"),
-        BgmPreset("doc_suspense_drone", "Doc Suspense Bed", "Deep investigative documentary tension drone")
+        BgmPreset("doc_suspense_drone", "Doc Suspense Bed", "Deep investigative documentary tension drone"),
+        BgmPreset("motivation_inspire", "Inspire Horizon", "Warm uplifting chord swell for motivation & stories"),
+        BgmPreset("sports_stadium_drive", "Stadium Drive", "128 BPM punchy sports & highlight groove"),
+        BgmPreset("business_corporate_pulse", "Market Pulse", "Crisp editorial marimba & economy groove"),
+        BgmPreset("war_tactical_tension", "Tactical Conflict", "Sub-bass tension bed with subtle radar pings")
     )
 
     fun getTitle(id: String?): String =
@@ -176,6 +180,63 @@ object ProceduralBgmSynth {
                     )
                     val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
                     out[i] = ((drone + tick) * 9000.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "motivation_inspire" -> {
+                val roots = doubleArrayOf(261.63, 196.00, 220.00, 174.61)
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val chordIdx = t.toInt().coerceIn(0, 3)
+                    val root = roots[chordIdx]
+                    val swell = 0.72 + 0.28 * sin(2.0 * PI * 0.5 * t)
+                    val bellPhase = (t * 2.0) % 1.0
+                    val bell = sin(2.0 * PI * root * 2.0 * t) * exp(-4.8 * bellPhase) * 0.22
+                    val pad = (
+                        sin(2.0 * PI * root * t) * 0.30 +
+                        sin(2.0 * PI * root * 1.25 * t) * 0.22 +
+                        sin(2.0 * PI * root * 1.5 * t) * 0.20 * swell
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((pad + bell) * 8900.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "sports_stadium_drive" -> {
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val beat = (t * 2.133) % 1.0
+                    val kick = sin(2.0 * PI * (80.0 - 25.0 * beat) * t) * exp(-7.0 * beat) * 0.48
+                    val synth = (
+                        sin(2.0 * PI * 196.00 * t) * 0.28 +
+                        sin(2.0 * PI * 293.66 * t) * 0.22 +
+                        sin(2.0 * PI * 392.00 * t) * 0.16 * (if (beat < 0.25) 1.0 else 0.4)
+                    )
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((kick + synth) * 9500.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "business_corporate_pulse" -> {
+                val arp = doubleArrayOf(261.63, 329.63, 392.00, 523.25)
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val step = t * 4.0
+                    val note = arp[step.toInt() % arp.size]
+                    val env = exp(-6.5 * (step % 1.0))
+                    val pluck = sin(2.0 * PI * note * t) * env * 0.34
+                    val bass = sin(2.0 * PI * 130.81 * t) * 0.26 + sin(2.0 * PI * 196.00 * t) * 0.16
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((pluck + bass) * 8800.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
+                }
+            }
+            "war_tactical_tension" -> {
+                for (i in 0 until TOTAL_SAMPLES) {
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val pingPhase = (t * 0.5) % 1.0
+                    val ping = sin(2.0 * PI * 1120.0 * t) * exp(-10.0 * pingPhase) * 0.18
+                    val sub = sin(2.0 * PI * 65.41 * t) * 0.42 + sin(2.0 * PI * 98.00 * t) * 0.24
+                    val throb = 0.65 + 0.35 * sin(2.0 * PI * 1.2 * t)
+                    val tension = sin(2.0 * PI * 155.56 * t) * 0.18 * throb
+                    val fadeEdge = edgeEnvelope(i, TOTAL_SAMPLES)
+                    out[i] = ((sub + tension + ping) * 9100.0 * fadeEdge).toInt().coerceIn(-32767, 32767).toShort()
                 }
             }
             else -> {
@@ -804,7 +865,9 @@ object AudioMixEncoder {
             AnimatedStickerKind.ADV_TIMELINE_MILESTONES_4,
             AnimatedStickerKind.SVG_FINANCE_CHART,
             AnimatedStickerKind.SVG_TIMELINE_CLOCK,
-            AnimatedStickerKind.SVG_PEOPLE_CROWD -> AutoSfxKind.DATA_TICK
+            AnimatedStickerKind.SVG_PEOPLE_CROWD,
+            AnimatedStickerKind.STAT_QUADRANT_2X2,
+            AnimatedStickerKind.CALENDAR_DATE_SPAN -> AutoSfxKind.DATA_TICK
 
             AnimatedStickerKind.ORBIT_SATELLITE_BEAM,
             AnimatedStickerKind.SERVER_RACK_STREAM,
@@ -850,7 +913,8 @@ object AudioMixEncoder {
             AnimatedStickerKind.SVG_FACTORY_POWER,
             AnimatedStickerKind.SVG_EDUCATION_BOOK,
             AnimatedStickerKind.SVG_CLIMATE_NATURE,
-            AnimatedStickerKind.SVG_MEMORIAL_TRIBUTE -> AutoSfxKind.TECH_CHIME
+            AnimatedStickerKind.SVG_MEMORIAL_TRIBUTE,
+            AnimatedStickerKind.DIPLOMACY_MULTI_FLAG -> AutoSfxKind.TECH_CHIME
 
             AnimatedStickerKind.BREAKING_SIREN,
             AnimatedStickerKind.FIGHT_CLASH,
@@ -889,7 +953,8 @@ object AudioMixEncoder {
             AnimatedStickerKind.ADV_BEFORE_AFTER_SLIDER,
             AnimatedStickerKind.SVG_FIGHTER_AIRSPACE,
             AnimatedStickerKind.SVG_ATHLETE_SPORTS,
-            AnimatedStickerKind.SVG_CARGO_TRANSIT -> AutoSfxKind.WHOOSH_SWIPE
+            AnimatedStickerKind.SVG_CARGO_TRANSIT,
+            AnimatedStickerKind.SHIP_GEAR_SCHOLAR -> AutoSfxKind.WHOOSH_SWIPE
 
             AnimatedStickerKind.LAUGH_LOL_BURST,
             AnimatedStickerKind.MEME_SHOCK_EYES,
@@ -1156,6 +1221,7 @@ object AudioMixEncoder {
             var sampleCursor = 0L
             var synthCursor = 0
             var duckEnvelope = 1.0f
+            var voiceActivityEnv = 0f
             var nextEventIdx = 0
             val activeEvents = ArrayList<SfxEvent>(6)
             val bufInfo = MediaCodec.BufferInfo()
@@ -1233,12 +1299,19 @@ object AudioMixEncoder {
                                     }
                                 }
 
-                                val targetDuck = if (config.autoDucking && voStream != null && abs(voRaw) > 380) {
-                                    0.32f
+                                val absVo = abs(voRaw).toFloat()
+                                voiceActivityEnv = if (absVo > voiceActivityEnv) {
+                                    voiceActivityEnv + (absVo - voiceActivityEnv) * 0.045f
+                                } else {
+                                    voiceActivityEnv * 0.9992f
+                                }
+                                val targetDuck = if (config.autoDucking && voStream != null && voiceActivityEnv > 340f) {
+                                    0.26f
                                 } else {
                                     1.0f
                                 }
-                                duckEnvelope += (targetDuck - duckEnvelope) * 0.015f
+                                val envRate = if (targetDuck < duckEnvelope) 0.008f else 0.00045f
+                                duckEnvelope += (targetDuck - duckEnvelope) * envRate
 
                                 val mixed = (voShaped * config.voiceoverVolume + bgmRaw * config.bgmVolume * duckEnvelope + sfxSample)
                                     .toInt()

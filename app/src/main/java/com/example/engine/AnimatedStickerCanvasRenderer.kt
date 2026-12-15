@@ -395,7 +395,11 @@ object AnimatedStickerCanvasRenderer {
             AnimatedStickerKind.IMAGE_RESIZE_FRAME,
             AnimatedStickerKind.VERIFY_APPROVAL_STAMP,
             AnimatedStickerKind.PROS_COMPARISON_ROW,
-            AnimatedStickerKind.FOLLOW_SUBSCRIBE_PILL -> AnimatedStickerExplainerShapes.drawExplainer(
+            AnimatedStickerKind.FOLLOW_SUBSCRIBE_PILL,
+            AnimatedStickerKind.STAT_QUADRANT_2X2,
+            AnimatedStickerKind.CALENDAR_DATE_SPAN,
+            AnimatedStickerKind.DIPLOMACY_MULTI_FLAG,
+            AnimatedStickerKind.SHIP_GEAR_SCHOLAR -> AnimatedStickerExplainerShapes.drawExplainer(
                 c = canvas,
                 kind = kind,
                 r = r,

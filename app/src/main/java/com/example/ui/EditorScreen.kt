@@ -189,6 +189,9 @@ fun EditorScreen(
     onClearSubtitles: () -> Unit,
     onSelectSubtitlePreset: (SubtitlePresetStyle) -> Unit,
     onUpdateSubtitleConfig: (Boolean, (SubtitleStyleConfig) -> SubtitleStyleConfig) -> Unit,
+    onImportScriptTxt: () -> Unit = {},
+    onGenerateSrtFromScript: () -> Unit = {},
+    onExportSrt: () -> Unit = {},
     onAddSticker: (AnimatedStickerKind) -> Unit,
     onAddMorphSticker: () -> Unit = {},
     onAddPenMotionSticker: () -> Unit = {},
@@ -211,6 +214,7 @@ fun EditorScreen(
     onClearAllStickers: () -> Unit,
     onApplyTemplate: (NewsTemplate) -> Unit,
     onChangeAspectRatio: (AspectRatioOption) -> Unit,
+    onSaveDefaultAspectRatio: (AspectRatioOption) -> Unit = {},
     onToggleLogo: (Boolean) -> Unit,
     onPickCustomLogoOrGif: () -> Unit,
     onResetDefaultLogo: () -> Unit,
@@ -555,7 +559,9 @@ fun EditorScreen(
                     onUpdateAudioOptions = onUpdateAudioOptions,
                     onSaveBgmAsDefault = onSaveBgmAsDefault,
                     onToggleDefaultBgmEnabled = onToggleDefaultBgmEnabled,
-                    onClearDefaultBgm = onClearDefaultBgm
+                    onClearDefaultBgm = onClearDefaultBgm,
+                    onImportScriptTxt = onImportScriptTxt,
+                    onExportSrt = onExportSrt
                 )
                 EditorToolTab.SUBTITLES -> SubtitleToolPanel(
                     subtitles = project.subtitles,
@@ -568,7 +574,10 @@ fun EditorScreen(
                     onSelectPreset = onSelectSubtitlePreset,
                     onUpdateConfig = onUpdateSubtitleConfig,
                     onAutoMotionReel = onAutoGenerateScenes,
-                    onSelectVisualMode = onSelectVisualMode
+                    onSelectVisualMode = onSelectVisualMode,
+                    onImportTxtScript = onImportScriptTxt,
+                    onGenerateSrtFromScript = onGenerateSrtFromScript,
+                    onExportSrt = onExportSrt
                 )
                 EditorToolTab.STICKERS -> StickerToolPanel(
                     project = project,
@@ -609,7 +618,8 @@ fun EditorScreen(
                 EditorToolTab.TEMPLATES -> TemplatesToolPanel(
                     project = project,
                     onApplyTemplate = onApplyTemplate,
-                    onChangeAspectRatio = onChangeAspectRatio
+                    onChangeAspectRatio = onChangeAspectRatio,
+                    onSaveDefaultAspectRatio = onSaveDefaultAspectRatio
                 )
                 EditorToolTab.LOGO -> LogoGifToolPanel(
                     project = project,
