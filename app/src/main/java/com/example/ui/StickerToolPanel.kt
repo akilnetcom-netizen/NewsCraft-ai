@@ -239,7 +239,7 @@ fun StickerToolPanel(
                         Spacer(Modifier.width(6.dp))
                         val catalogBadgeCount = if (allCatalog.isNotEmpty()) "${allCatalog.size}+" else "84,000+"
                         Text(
-                            "Offline Auto Visuals ($catalogBadgeCount Elements)",
+                            "Offline Motion GFX Pack ($catalogBadgeCount Elements)",
                             style = MaterialTheme.typography.titleSmall,
                             color = TextPrimary,
                             maxLines = 1,
@@ -306,7 +306,7 @@ fun StickerToolPanel(
                             .fillMaxWidth()
                             .testTag("auto_match_stickers_button")
                     ) {
-                        Text("Match Stickers Only (Keep Current Clips)", color = BroadcastCyan, maxLines = 1)
+                        Text("Match Motion GFX Only (Keep Clips)", color = BroadcastCyan, maxLines = 1)
                     }
                 }
             }
@@ -340,7 +340,7 @@ fun StickerToolPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Active Stickers (${project.animatedStickers.size})",
+                            "Active Motion GFX Layers (${project.animatedStickers.size})",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary
                         )
@@ -408,13 +408,13 @@ fun StickerToolPanel(
                                                 .minimumInteractiveComponentSize()
                                                 .testTag("duplicate_sticker_button")
                                         ) {
-                                            Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate sticker", tint = BreakingAmber, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate motion layer", tint = BreakingAmber, modifier = Modifier.size(18.dp))
                                         }
                                         IconButton(
                                             onClick = { onRemoveSticker(selectedSticker.id) },
                                             modifier = Modifier.minimumInteractiveComponentSize()
                                         ) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove sticker", tint = NewsCrimson, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove motion layer", tint = NewsCrimson, modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -803,7 +803,7 @@ fun StickerToolPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Pack (${filteredEntries.size}/${allCatalog.size})",
+                        "Motion Pack (${filteredEntries.size}/${allCatalog.size})",
                         style = MaterialTheme.typography.titleSmall,
                         color = TextPrimary
                     )

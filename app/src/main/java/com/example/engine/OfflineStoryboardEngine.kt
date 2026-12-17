@@ -867,8 +867,10 @@ object OfflineStoryboardEngine {
         ).any { combinedContextLower.contains(foldBnText(it)) }
         val allowComicHumor = roastSignals.any { combinedContextLower.contains(foldBnText(it)) } ||
             funnySignals.any { combinedContextLower.contains(foldBnText(it)) } ||
-            listOf("পার্টি", "party", "celebration", "confetti", "উৎসব", "জন্মদিন", "আনন্দ")
-                .any { combinedContextLower.contains(foldBnText(it)) }
+            listOf(
+                "পার্টি", "party", "celebration", "confetti", "উৎসব", "জন্মদিন", "আনন্দ",
+                "emoji", "reaction", "comic", "cartoon", "ইমোজি", "রিঅ্যাকশন", "কমিক", "কার্টুন"
+            ).any { combinedContextLower.contains(foldBnText(it)) }
         val allowWeirdGlitchCensor = listOf(
             "গ্লিচ", "glitch", "vhs", "rgb", "সেন্সর", "censored", "blur", "weird sound", "noise", "অদ্ভুত শব্দ"
         ).any { combinedContextLower.contains(foldBnText(it)) }
@@ -922,9 +924,12 @@ object OfflineStoryboardEngine {
                 }
                 if (!allowComicHumor && (entry.baseKind == AnimatedStickerKind.CELEBRATION_CONFETTI ||
                         entry.baseKind == AnimatedStickerKind.LAUGH_LOL_BURST ||
-                        entry.baseKind == AnimatedStickerKind.CLOWN_EXPOSE_BADGE)
+                        entry.baseKind == AnimatedStickerKind.CLOWN_EXPOSE_BADGE ||
+                        entry.baseKind == AnimatedStickerKind.REACTION_EMOJI ||
+                        entry.baseKind == AnimatedStickerKind.COMIC_POP_TEXT ||
+                        entry.baseKind == AnimatedStickerKind.CARTOON_HERO)
                 ) {
-                    adjusted -= 180
+                    adjusted -= 220
                 }
                 if (!allowWeirdGlitchCensor && (entry.baseKind == AnimatedStickerKind.WEIRD_SOUND_SFX ||
                         entry.baseKind == AnimatedStickerKind.GLITCH_VFX ||
@@ -934,6 +939,12 @@ object OfflineStoryboardEngine {
                 }
                 if (!allowSummitFlag && entry.baseKind == AnimatedStickerKind.SUMMIT_FLAG) {
                     adjusted -= 180
+                }
+                if (mentionsForeignWithoutBd && (entry.baseKind == AnimatedStickerKind.DIPLOMACY_MULTI_FLAG ||
+                        entry.baseKind == AnimatedStickerKind.POL_DIPLOMACY_PLANE_SHIP ||
+                        entry.baseKind == AnimatedStickerKind.PEACE_DIPLOMACY)
+                ) {
+                    adjusted += 35
                 }
                 if (entry.id in recentIds) adjusted -= 60
                 if (entry.baseKind == lastPrimaryKind) {
@@ -1128,11 +1139,15 @@ object OfflineStoryboardEngine {
         val cleanText = cue.text.replace('\n', ' ').trim()
         val words = cleanText.split(Regex("""\s+""")).filter { it.isNotBlank() }
 
-        if (dur <= (targetBeatMs * 1.72f).toLong() || words.size < 2) {
+        val maxSingleBeatMs = (targetBeatMs * 1.68f).toLong().coerceAtLeast(3050L)
+        if (dur <= maxSingleBeatMs || words.size < 2) {
             return listOf(VisualBeat(cue.startMs, cue.endMs, cleanText, cleanText))
         }
 
-        val beatCount = ((dur + 550L) / targetBeatMs).toInt().coerceIn(2, 12).coerceAtMost(words.size)
+        val minBeatsForPacing = ((dur + 2499L) / 2500L).toInt()
+        val beatCount = maxOf(((dur + 550L) / targetBeatMs).toInt(), minBeatsForPacing)
+            .coerceIn(2, 14)
+            .coerceAtMost(words.size)
         val beats = mutableListOf<VisualBeat>()
         val perBeatDur = dur / beatCount
 
@@ -1948,7 +1963,11 @@ object OfflineStoryboardEngine {
                     contentStyle = resolvedStyle
                 )
             }
-            lastCardStyle = cardStyle
+            val usesForegroundCardStyle = customFgAssets.isEmpty() ||
+                customFgAssets.any { it.role != CustomAssetRole.LOGO_BADGE }
+            if (usesForegroundCardStyle) {
+                lastCardStyle = cardStyle
+            }
 
             val anim2dMotionCycle = listOf(
                 StickerMotion.POP_SPRING,
@@ -2076,7 +2095,7 @@ object OfflineStoryboardEngine {
                         sIdx == 0 -> 0.42f
                         else -> 0.30f
                     }
-                    val resolvedKind = if (
+                    val rawKind = if (
                         isNonStickerTextMode && entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD
                     ) {
                         if (visualMode == AutoVisualMode.SVG_SCENE) {
@@ -2084,8 +2103,31 @@ object OfflineStoryboardEngine {
                         } else {
                             inferFlatVectorFallbackKind(beat.text, resolvedSemanticIntent, idx)
                         }
+                    } else if (!isNonStickerTextMode && entry.baseKind == AnimatedStickerKind.DYNAMIC_KEYWORD_CARD) {
+                        MotionPackTopicMatcher.pickMotionGraphicForBeat(
+                            beatText = beat.text,
+                            parentText = beat.parentCueText,
+                            style = resolvedStyle,
+                            beatIndex = idx,
+                            lastPrimaryKind = lastPrimaryKind,
+                            recentKinds = recentKinds,
+                            hasNumberOrMetric = dynamicMetric != null
+                        )
                     } else {
                         entry.baseKind
+                    }
+                    val resolvedKind = if (MotionPackTopicMatcher.isToyStickerBlockedOnSerious(rawKind, resolvedStyle)) {
+                        MotionPackTopicMatcher.pickMotionGraphicForBeat(
+                            beatText = beat.text,
+                            parentText = beat.parentCueText,
+                            style = resolvedStyle,
+                            beatIndex = idx,
+                            lastPrimaryKind = lastPrimaryKind,
+                            recentKinds = recentKinds,
+                            hasNumberOrMetric = dynamicMetric != null
+                        )
+                    } else {
+                        rawKind
                     }
                     val badge = if (isCardSlot) {
                         if (isNonStickerTextMode) {
@@ -2117,10 +2159,10 @@ object OfflineStoryboardEngine {
                         entry.motion
                     }
                     val resolvedScale = when {
-                        visualMode == AutoVisualMode.ANIMATION_2D -> if (isCardSlot) 1.56f else 0.92f
-                        visualMode == AutoVisualMode.SVG_SCENE -> if (isCardSlot) 1.18f else 0.78f
-                        visualMode == AutoVisualMode.PURE_VECTOR -> if (isCardSlot) 1.16f else 0.78f
-                        else -> if (isCardSlot) (if (documentaryMode || resolvedStyle == AutoContentStyle.DOCUMENTARY) 1.04f else 1.08f) else 0.74f
+                        visualMode == AutoVisualMode.ANIMATION_2D -> if (isCardSlot) 1.56f else 0.96f
+                        visualMode == AutoVisualMode.SVG_SCENE -> if (isCardSlot) 1.24f else 0.84f
+                        visualMode == AutoVisualMode.PURE_VECTOR -> if (isCardSlot) 1.22f else 0.84f
+                        else -> if (isCardSlot) (if (documentaryMode || resolvedStyle == AutoContentStyle.DOCUMENTARY) 1.16f else 1.22f) else 0.86f
                     }
                     stickers.add(
                         AnimatedStickerItem(
@@ -2207,14 +2249,15 @@ object OfflineStoryboardEngine {
                         AutoContentStyle.ELI5_EXPLAINER_2D -> eli5Fallbacks[idx % eli5Fallbacks.size]
                         AutoContentStyle.ROASTING_NEWS -> AnimatedStickerKind.ROAST_FIRE_MIC
                         AutoContentStyle.FUNNY_MEME -> AnimatedStickerKind.LAUGH_LOL_BURST
-                        AutoContentStyle.SPORTS -> AnimatedStickerKind.SPOTLIGHT_TROPHY
-                        AutoContentStyle.MOTIVATIONAL -> AnimatedStickerKind.BRAIN_GENIUS_GLOW
-                        AutoContentStyle.BUSINESS -> AnimatedStickerKind.COIN_STACK_GROW
-                        AutoContentStyle.ACCIDENT_CRIME -> AnimatedStickerKind.ACCIDENT_CRASH
-                        AutoContentStyle.WAR_CONFLICT -> AnimatedStickerKind.DIPLOMACY_MULTI_FLAG
-                        AutoContentStyle.EDUCATION -> AnimatedStickerKind.STAT_QUADRANT_2X2
-                        AutoContentStyle.INFORMATIVE -> AnimatedStickerKind.BRAIN_GENIUS_GLOW
-                        else -> AnimatedStickerKind.DYNAMIC_KEYWORD_CARD
+                        else -> MotionPackTopicMatcher.pickMotionGraphicForBeat(
+                            beatText = beat.text,
+                            parentText = beat.parentCueText,
+                            style = resolvedStyle,
+                            beatIndex = idx,
+                            lastPrimaryKind = lastPrimaryKind,
+                            recentKinds = recentKinds,
+                            hasNumberOrMetric = dynamicMetric != null
+                        )
                     }
                 }
                 val fallbackMotion = if (
@@ -2227,9 +2270,9 @@ object OfflineStoryboardEngine {
                 }
                 val fallbackScale = when (visualMode) {
                     AutoVisualMode.ANIMATION_2D -> 1.56f
-                    AutoVisualMode.SVG_SCENE -> 1.18f
-                    AutoVisualMode.PURE_VECTOR -> 1.16f
-                    AutoVisualMode.STICKER_TEXT -> 1.08f
+                    AutoVisualMode.SVG_SCENE -> 1.24f
+                    AutoVisualMode.PURE_VECTOR -> 1.22f
+                    AutoVisualMode.STICKER_TEXT -> 1.20f
                 }
                 stickers.add(
                     AnimatedStickerItem(
@@ -2424,7 +2467,7 @@ object OfflineStoryboardEngine {
         }
 
         // Append +1.5s editorial End Card hold when requested (matching explainer spec: last word end + 1.5s)
-        if (includeEndCard && visualMode == AutoVisualMode.STICKER_TEXT && clips.isNotEmpty()) {
+        if (includeEndCard && (visualMode == AutoVisualMode.STICKER_TEXT || visualMode == AutoVisualMode.ANIMATION_2D) && clips.isNotEmpty()) {
             val endCardStartMs = clips.sumOf { it.durationMs }.coerceAtLeast(beats.last().endMs)
             val endCardDurMs = 1500L
             clips.add(

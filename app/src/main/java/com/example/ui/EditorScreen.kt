@@ -39,9 +39,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DashboardCustomize
-import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Movie
@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TextFields
@@ -231,7 +232,8 @@ fun EditorScreen(
     onCancelExport: () -> Unit,
     onDismissExport: () -> Unit,
     onPlayVideo: (android.net.Uri?, java.io.File) -> Unit,
-    onShareVideo: (android.net.Uri?, java.io.File) -> Unit
+    onShareVideo: (android.net.Uri?, java.io.File) -> Unit,
+    onOpenGlobalSettings: () -> Unit = {}
 ) {
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -278,14 +280,26 @@ fun EditorScreen(
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                IconButton(onClick = onUndo, enabled = canUndo) {
+                IconButton(
+                    onClick = onOpenGlobalSettings,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("editor_global_settings_button")
+                ) {
+                    Icon(
+                        Icons.Default.Settings,
+                        contentDescription = "Global Broadcast Settings",
+                        tint = BroadcastCyan
+                    )
+                }
+                IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.minimumInteractiveComponentSize()) {
                     Icon(
                         Icons.AutoMirrored.Filled.Undo,
                         contentDescription = "Undo",
                         tint = if (canUndo) TextPrimary else TextSecondary.copy(alpha = 0.35f)
                     )
                 }
-                IconButton(onClick = onRedo, enabled = canRedo) {
+                IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.minimumInteractiveComponentSize()) {
                     Icon(
                         Icons.AutoMirrored.Filled.Redo,
                         contentDescription = "Redo",
@@ -608,6 +622,8 @@ fun EditorScreen(
                 )
                 EditorToolTab.TEXT -> TextToolPanel(
                     project = project,
+                    studioSettings = studioSettings,
+                    onOpenGlobalSettings = onOpenGlobalSettings,
                     onUpdateNewsText = { h, sub, tick, src, badge, showB, showL, showT, style ->
                         onUpdateNewsText(h, sub, tick, src, badge, showB, showL, showT, style)
                     },
@@ -670,7 +686,7 @@ fun EditorScreen(
                     EditorToolTab.MEDIA -> Icons.Default.Movie
                     EditorToolTab.AUDIO -> Icons.Default.MusicNote
                     EditorToolTab.SUBTITLES -> Icons.Default.Subtitles
-                    EditorToolTab.STICKERS -> Icons.Default.EmojiEmotions
+                    EditorToolTab.STICKERS -> Icons.Default.Animation
                     EditorToolTab.TEXT -> Icons.Default.TextFields
                     EditorToolTab.TEMPLATES -> Icons.Default.DashboardCustomize
                     EditorToolTab.LOGO -> Icons.Default.Verified
@@ -1067,7 +1083,7 @@ private fun PlaybackStageAndScrubber(
         ) {
             Icon(
                 imageVector = Icons.Default.OpenWith,
-                contentDescription = if (dragEditMode) "Exit Sticker Drag Mode" else "Drag Stickers on Stage",
+                contentDescription = if (dragEditMode) "Exit Layer Drag Mode" else "Drag Motion Layers on Stage",
                 tint = if (dragEditMode) BroadcastCyan else TextSecondary
             )
         }

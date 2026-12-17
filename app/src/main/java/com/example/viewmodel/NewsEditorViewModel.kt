@@ -69,6 +69,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -109,7 +110,7 @@ enum class EditorToolTab(val label: String) {
     MEDIA("Clips"),
     AUDIO("Audio"),
     SUBTITLES("SRT"),
-    STICKERS("Stickers"),
+    STICKERS("Motion GFX"),
     TEXT("Text"),
     TEMPLATES("Style"),
     LOGO("Logo"),
@@ -131,6 +132,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     private val voiceRecorder = VoiceoverRecorder(context)
 
     val savedProjects: StateFlow<List<NewsProject>> = repository.projects
+        .combine(prefs.settings) { list, settings ->
+            list.map { applyGlobalBroadcastChrome(it, settings, applyStyleFromSettings = true) }
+        }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -186,14 +190,20 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         viewModelScope.launch {
-            val saved = prefs.settings.first()
-            if (!hasUserEdited && _currentProject.value.clips.isEmpty()) {
-                val tpl = NewsTemplateCatalog.getById(_currentProject.value.templateId)
-                _currentProject.value = _currentProject.value.copy(
-                    aspectRatio = saved.defaultAspectRatio,
-                    logo = saved.toLogoConfig(),
-                    audio = saved.toAudioConfig(tpl.defaultBgmPresetId)
-                )
+            var isFirstEmission = true
+            prefs.settings.collect { saved ->
+                if (isFirstEmission && !hasUserEdited && _currentProject.value.clips.isEmpty()) {
+                    val tpl = NewsTemplateCatalog.getById(_currentProject.value.templateId)
+                    val initialized = _currentProject.value.copy(
+                        aspectRatio = saved.defaultAspectRatio,
+                        logo = saved.toLogoConfig(),
+                        audio = saved.toAudioConfig(tpl.defaultBgmPresetId)
+                    )
+                    _currentProject.value = applyGlobalBroadcastChrome(initialized, saved, applyStyleFromSettings = true)
+                } else {
+                    _currentProject.value = applyGlobalBroadcastChrome(_currentProject.value, saved, applyStyleFromSettings = true)
+                }
+                isFirstEmission = false
             }
         }
     }
@@ -223,7 +233,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             SubtitleStyleConfig()
         }
-        return NewsProject(
+        val base = NewsProject(
             title = template.name,
             templateId = template.id,
             aspectRatio = if (template.id == "breaking_24") settings.defaultAspectRatio else template.aspectRatio,
@@ -234,14 +244,15 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             headlineText = template.sampleHeadline,
             tickerText = template.sampleTicker,
             contentStyle = if (isEli5) AutoContentStyle.ELI5_EXPLAINER_2D else AutoContentStyle.AUTO_DETECT,
-            showLiveBadge = !isEli5,
-            showLowerThird = !isEli5,
-            showTicker = !isEli5,
+            showLiveBadge = settings.globalBreakingNewsEnabled,
+            showLowerThird = settings.globalHeadlineEnabled,
+            showTicker = settings.globalBreakingNewsEnabled,
             showProgressBar = true,
             subtitles = baseSub,
             audio = settings.toAudioConfig(template.defaultBgmPresetId),
             logo = settings.toLogoConfig()
         )
+        return applyGlobalBroadcastChrome(base, settings, applyStyleFromSettings = true)
     }
 
     fun startNewProjectFromTemplate(template: NewsTemplate, includeSampleMedia: Boolean = false) {
@@ -277,8 +288,9 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
     fun openProject(project: NewsProject) {
         pause()
         clearHistory()
-        _currentProject.value = project
-        _selectedClipId.value = project.clips.firstOrNull()?.id
+        val synced = applyGlobalBroadcastChrome(project, studioSettings.value, applyStyleFromSettings = true)
+        _currentProject.value = synced
+        _selectedClipId.value = synced.clips.firstOrNull()?.id
         _playheadMs.value = 0L
         warmUpCatalogInBackground()
     }
@@ -628,6 +640,34 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun updateGlobalBroadcastSettings(
+        headlineEnabled: Boolean,
+        breakingNewsEnabled: Boolean,
+        boxStyle: LowerThirdStyle,
+        defaultHeadlineText: String,
+        defaultBreakingText: String
+    ) {
+        viewModelScope.launch {
+            prefs.saveGlobalBroadcastSettings(
+                headlineEnabled = headlineEnabled,
+                breakingNewsEnabled = breakingNewsEnabled,
+                boxStyle = boxStyle,
+                defaultHeadlineText = defaultHeadlineText,
+                defaultBreakingText = defaultBreakingText
+            )
+            val newSettings = studioSettings.value.copy(
+                globalHeadlineEnabled = headlineEnabled,
+                globalBreakingNewsEnabled = breakingNewsEnabled,
+                globalHeadlineBoxStyle = boxStyle,
+                globalDefaultHeadlineText = defaultHeadlineText.trim(),
+                globalDefaultBreakingText = defaultBreakingText.trim()
+            )
+            val synced = applyGlobalBroadcastChrome(_currentProject.value, newSettings, applyStyleFromSettings = true)
+            _currentProject.value = synced
+            scheduleAutoSave(synced)
+        }
+    }
+
     fun updateNewsText(
         title: String = _currentProject.value.title,
         headline: String = _currentProject.value.headlineText,
@@ -640,8 +680,24 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         showTicker: Boolean = _currentProject.value.showTicker,
         lowerThirdStyle: LowerThirdStyle = _currentProject.value.lowerThirdStyle
     ) {
+        val current = _currentProject.value
+        val s = studioSettings.value
+        val globalChanged = showLowerThird != s.globalHeadlineEnabled ||
+            showTicker != s.globalBreakingNewsEnabled ||
+            lowerThirdStyle != s.globalHeadlineBoxStyle
+        if (globalChanged) {
+            viewModelScope.launch {
+                prefs.saveGlobalBroadcastSettings(
+                    headlineEnabled = showLowerThird,
+                    breakingNewsEnabled = showTicker,
+                    boxStyle = lowerThirdStyle,
+                    defaultHeadlineText = s.globalDefaultHeadlineText,
+                    defaultBreakingText = s.globalDefaultBreakingText
+                )
+            }
+        }
         updateProject(
-            _currentProject.value.copy(
+            current.copy(
                 title = title,
                 headlineText = headline,
                 subHeadlineText = subHeadline,
@@ -896,6 +952,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         autoDucking: Boolean,
         sfxOnTransitions: Boolean,
         useDefaultLogo: Boolean,
+        customBgmUri: Uri? = null,
+        customBgmPresetId: String? = null,
         onDone: (Int) -> Unit = {}
     ) {
         pause()
@@ -906,7 +964,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 val settingsSnapshot = studioSettings.value
                 val assetsSnapshot = customAssets.value
 
-                val (voName, voDurMs, scriptBody, importedName, parsedCues) = withContext(Dispatchers.IO) {
+                val inputData = withContext(Dispatchers.IO) {
                     val vName = voiceoverUri?.let {
                         runCatching {
                             context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -914,6 +972,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                         queryDisplayName(it) ?: "Voiceover Audio"
                     }.orEmpty()
                     val vDur = voiceoverUri?.let { bitmapLoader.probeAudioDurationMs(it) } ?: 0L
+                    val bgmDisplayName = customBgmUri?.let {
+                        runCatching {
+                            context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        queryDisplayName(it) ?: "Custom Music"
+                    }.orEmpty()
 
                     var fileDispName = "Auto_Script.srt"
                     var fileText = ""
@@ -947,13 +1011,20 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     } else {
                         OfflineStoryboardEngine.parseScriptToTimedCues(effectiveText, vDur)
                     }
-                    AutoVideoInputData(vName, vDur, effectiveText, fileDispName, finalCues)
+                    AutoVideoInputData(vName, vDur, effectiveText, fileDispName, finalCues, bgmDisplayName)
                 }
 
-                if (parsedCues.isEmpty()) {
+                if (inputData.cues.isEmpty()) {
                     onDone(0)
                     return@launch
                 }
+
+                val voName = inputData.voName
+                val voDurMs = inputData.voDurMs
+                val scriptBody = inputData.scriptBody
+                val importedName = inputData.importedName
+                val parsedCues = inputData.cues
+                val pickedBgmName = inputData.bgmName
 
                 val template = NewsTemplateCatalog.getById(templateIdForStyle(contentStyle))
                 val generated = withContext(Dispatchers.Default) {
@@ -971,8 +1042,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                 }
 
                 val targetPreset = generated.recommendedSubPreset
-                val resolvedAudio = if (!includeBgm) {
-                    AudioConfig(
+                val resolvedAudio = when {
+                    !includeBgm -> AudioConfig(
                         voiceoverUri = voiceoverUri?.toString(),
                         voiceoverName = voName,
                         voiceoverDurationMs = voDurMs,
@@ -984,21 +1055,46 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                         voiceBoost = true,
                         sfxOnTransitions = sfxOnTransitions
                     )
-                } else {
-                    val useSavedCustomBgm = settingsSnapshot.defaultBgmEnabled && !settingsSnapshot.defaultBgmUri.isNullOrBlank()
-                    val presetId = if (useSavedCustomBgm) null else generated.recommendedBgmPresetId
-                    AudioConfig(
+                    customBgmUri != null -> AudioConfig(
                         voiceoverUri = voiceoverUri?.toString(),
                         voiceoverName = voName,
                         voiceoverDurationMs = voDurMs,
-                        bgmUri = if (useSavedCustomBgm) settingsSnapshot.defaultBgmUri else null,
-                        bgmName = if (useSavedCustomBgm) settingsSnapshot.defaultBgmName else (presetId ?: "Auto BGM"),
-                        bgmPresetId = presetId,
+                        bgmUri = customBgmUri.toString(),
+                        bgmName = pickedBgmName.ifBlank { "Custom BGM" },
+                        bgmPresetId = null,
                         bgmVolume = settingsSnapshot.defaultBgmVolume.coerceIn(0.18f, 0.35f),
                         autoDucking = autoDucking,
                         voiceBoost = true,
                         sfxOnTransitions = sfxOnTransitions
                     )
+                    customBgmPresetId != null -> AudioConfig(
+                        voiceoverUri = voiceoverUri?.toString(),
+                        voiceoverName = voName,
+                        voiceoverDurationMs = voDurMs,
+                        bgmUri = null,
+                        bgmName = customBgmPresetId,
+                        bgmPresetId = customBgmPresetId,
+                        bgmVolume = settingsSnapshot.defaultBgmVolume.coerceIn(0.18f, 0.35f),
+                        autoDucking = autoDucking,
+                        voiceBoost = true,
+                        sfxOnTransitions = sfxOnTransitions
+                    )
+                    else -> {
+                        val useSavedCustomBgm = settingsSnapshot.defaultBgmEnabled && !settingsSnapshot.defaultBgmUri.isNullOrBlank()
+                        val presetId = if (useSavedCustomBgm) null else generated.recommendedBgmPresetId
+                        AudioConfig(
+                            voiceoverUri = voiceoverUri?.toString(),
+                            voiceoverName = voName,
+                            voiceoverDurationMs = voDurMs,
+                            bgmUri = if (useSavedCustomBgm) settingsSnapshot.defaultBgmUri else null,
+                            bgmName = if (useSavedCustomBgm) settingsSnapshot.defaultBgmName else (presetId ?: "Auto BGM"),
+                            bgmPresetId = presetId,
+                            bgmVolume = settingsSnapshot.defaultBgmVolume.coerceIn(0.18f, 0.35f),
+                            autoDucking = autoDucking,
+                            voiceBoost = true,
+                            sfxOnTransitions = sfxOnTransitions
+                        )
+                    }
                 }
 
                 val firstHeadline = parsedCues.firstOrNull()?.text
@@ -1007,22 +1103,22 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     ?.take(64)
                     ?: generated.detectedStyle.label
 
-                val builtProject = NewsProject(
+                val rawBuilt = NewsProject(
                     title = firstHeadline.take(30).ifBlank { generated.detectedStyle.label },
                     templateId = template.id,
                     aspectRatio = aspectRatio,
                     primaryColorHex = template.primaryColorHex,
                     accentColorHex = template.accentColorHex,
-                    lowerThirdStyle = template.lowerThirdStyle,
+                    lowerThirdStyle = settingsSnapshot.globalHeadlineBoxStyle,
                     liveBadgeLabel = template.defaultBadgeLabel,
                     headlineText = firstHeadline,
                     tickerText = scriptBody.replace('\n', ' ').trim().take(240),
                     scriptText = scriptBody,
                     contentStyle = generated.detectedStyle,
                     visualMode = visualMode,
-                    showLiveBadge = false,
-                    showLowerThird = false,
-                    showTicker = false,
+                    showLiveBadge = settingsSnapshot.globalBreakingNewsEnabled,
+                    showLowerThird = settingsSnapshot.globalHeadlineEnabled,
+                    showTicker = settingsSnapshot.globalBreakingNewsEnabled,
                     showProgressBar = true,
                     clips = generated.sceneClips,
                     animatedStickers = generated.stickers,
@@ -1048,6 +1144,7 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                     audio = resolvedAudio,
                     logo = if (useDefaultLogo) settingsSnapshot.toLogoConfig() else LogoConfig(enabled = false)
                 )
+                val builtProject = applyGlobalBroadcastChrome(rawBuilt, settingsSnapshot, applyStyleFromSettings = true)
 
                 prefs.saveDefaultAspectRatio(aspectRatio)
                 _currentProject.value = builtProject
@@ -1067,7 +1164,8 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         val voDurMs: Long,
         val scriptBody: String,
         val importedName: String,
-        val cues: List<SubtitleCue>
+        val cues: List<SubtitleCue>,
+        val bgmName: String = ""
     )
 
     private fun templateIdForStyle(style: AutoContentStyle): String = when (style) {
@@ -1172,12 +1270,13 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             } else {
                 withTranscript.audio
             }
-            updateProject(
+            val globalSettings = studioSettings.value
+            val applied = applyGlobalBroadcastChrome(
                 withTranscript.copy(
                     contentStyle = generated.detectedStyle,
-                    showLowerThird = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showLowerThird,
-                    showTicker = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showTicker,
-                    showLiveBadge = if (!hasRealUserMedia && isCleanExplainer) false else withTranscript.showLiveBadge,
+                    showLowerThird = globalSettings.globalHeadlineEnabled,
+                    showTicker = globalSettings.globalBreakingNewsEnabled,
+                    showLiveBadge = globalSettings.globalBreakingNewsEnabled,
                     showProgressBar = if (!hasRealUserMedia && isCleanExplainer) true else withTranscript.showProgressBar,
                     clips = finalClips,
                     animatedStickers = generated.stickers,
@@ -1195,8 +1294,11 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
                         strokeColorArgb = targetPreset.defaultStrokeArgb,
                         cues = finalCues
                     )
-                )
+                ),
+                globalSettings,
+                applyStyleFromSettings = true
             )
+            updateProject(applied)
             _selectedClipId.value = finalClips.firstOrNull()?.id
         }
         seekTo(cues.firstOrNull()?.startMs ?: 0L)
@@ -1878,18 +1980,24 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             workingProject.aspectRatio
         }
 
-        return ComputedStoryboardResult(
-            updatedProject = workingProject.copy(
+        val globalSettings = studioSettings.value
+        val docProject = applyGlobalBroadcastChrome(
+            workingProject.copy(
                 aspectRatio = targetAspectRatio,
-                showLowerThird = false,
-                showTicker = false,
-                showLiveBadge = false,
+                showLowerThird = globalSettings.globalHeadlineEnabled,
+                showTicker = globalSettings.globalBreakingNewsEnabled,
+                showLiveBadge = globalSettings.globalBreakingNewsEnabled,
                 showProgressBar = true,
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = docSub
             ),
+            globalSettings,
+            applyStyleFromSettings = true
+        )
+        return ComputedStoryboardResult(
+            updatedProject = docProject,
             selectedClipId = finalClips.firstOrNull()?.id,
             seekTargetMs = 300L,
             stickerCount = generated.stickers.size
@@ -1991,22 +2099,28 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
             cues = if (isAutoOrEmptySubs) generated.cues else workingProject.subtitles.cues
         )
 
-        return ComputedStoryboardResult(
-            updatedProject = workingProject.copy(
+        val globalSettings = studioSettings.value
+        val eli5Project = applyGlobalBroadcastChrome(
+            workingProject.copy(
                 templateId = template.id,
                 aspectRatio = AspectRatioOption.RATIO_9_16,
                 primaryColorHex = template.primaryColorHex,
                 accentColorHex = template.accentColorHex,
                 contentStyle = AutoContentStyle.ELI5_EXPLAINER_2D,
-                showLowerThird = false,
-                showTicker = false,
-                showLiveBadge = false,
+                showLowerThird = globalSettings.globalHeadlineEnabled,
+                showTicker = globalSettings.globalBreakingNewsEnabled,
+                showLiveBadge = globalSettings.globalBreakingNewsEnabled,
                 showProgressBar = true,
                 clips = finalClips,
                 animatedStickers = generated.stickers,
                 textOverlays = finalOverlays,
                 subtitles = eli5Sub
             ),
+            globalSettings,
+            applyStyleFromSettings = true
+        )
+        return ComputedStoryboardResult(
+            updatedProject = eli5Project,
             selectedClipId = finalClips.firstOrNull()?.id,
             seekTargetMs = 300L,
             stickerCount = generated.stickers.size
@@ -2458,7 +2572,12 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         exportJob = viewModelScope.launch {
             _exportState.value = ExportUiState.Running(ExportProgress(0.01f, "Preparing export..."))
             try {
-                val result = exporter.export(_currentProject.value, resolution) { prog ->
+                val exportProject = applyGlobalBroadcastChrome(
+                    _currentProject.value,
+                    studioSettings.value,
+                    applyStyleFromSettings = true
+                )
+                val result = exporter.export(exportProject, resolution) { prog ->
                     _exportState.value = ExportUiState.Running(prog)
                 }
                 _exportState.value = ExportUiState.Success(result)
@@ -2515,5 +2634,39 @@ class NewsEditorViewModel(application: Application) : AndroidViewModel(applicati
         previewAudio.release()
         voiceRecorder.stopRecording()
         bitmapLoader.clearCache()
+    }
+
+    companion object {
+        fun applyGlobalBroadcastChrome(
+            project: NewsProject,
+            settings: StudioSettings,
+            applyStyleFromSettings: Boolean = false
+        ): NewsProject {
+            val resolvedHeadline = when {
+                settings.globalDefaultHeadlineText.isNotBlank() -> settings.globalDefaultHeadlineText.trim()
+                project.headlineText.isNotBlank() -> project.headlineText
+                project.title.isNotBlank() -> project.title
+                else -> "BREAKING NEWS: LIVE REPORT"
+            }
+            val resolvedTicker = when {
+                settings.globalDefaultBreakingText.isNotBlank() -> settings.globalDefaultBreakingText.trim()
+                project.tickerText.isNotBlank() -> project.tickerText
+                project.scriptText.isNotBlank() -> project.scriptText.replace('\n', ' ').trim().take(240)
+                else -> resolvedHeadline
+            }
+            val resolvedStyle = if (applyStyleFromSettings) {
+                settings.globalHeadlineBoxStyle
+            } else {
+                project.lowerThirdStyle
+            }
+            return project.copy(
+                showLowerThird = settings.globalHeadlineEnabled,
+                showTicker = settings.globalBreakingNewsEnabled,
+                showLiveBadge = settings.globalBreakingNewsEnabled,
+                lowerThirdStyle = resolvedStyle,
+                headlineText = resolvedHeadline,
+                tickerText = resolvedTicker
+            )
+        }
     }
 }

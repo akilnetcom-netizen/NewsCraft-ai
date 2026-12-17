@@ -14,6 +14,7 @@ import com.example.model.AudioConfig
 import com.example.model.ExportResolution
 import com.example.model.LogoConfig
 import com.example.model.LogoPosition
+import com.example.model.LowerThirdStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -36,7 +37,12 @@ data class StudioSettings(
     val defaultAspectRatio: AspectRatioOption = AspectRatioOption.RATIO_9_16,
     val lowRamMode: Boolean = false,
     val favoriteCatalogIds: Set<String> = emptySet(),
-    val recentCatalogIds: List<String> = emptyList()
+    val recentCatalogIds: List<String> = emptyList(),
+    val globalHeadlineEnabled: Boolean = true,
+    val globalBreakingNewsEnabled: Boolean = true,
+    val globalHeadlineBoxStyle: LowerThirdStyle = LowerThirdStyle.BREAKING_BAR,
+    val globalDefaultHeadlineText: String = "",
+    val globalDefaultBreakingText: String = ""
 ) {
     fun toLogoConfig(): LogoConfig = LogoConfig(
         enabled = defaultLogoEnabled,
@@ -94,6 +100,11 @@ class StudioPreferences(private val context: Context) {
         val ASPECT_RATIO = stringPreferencesKey("default_aspect_ratio")
         val FAVORITE_STICKER_IDS = stringPreferencesKey("favorite_sticker_ids")
         val RECENT_STICKER_IDS = stringPreferencesKey("recent_sticker_ids")
+        val GLOBAL_HEADLINE_ENABLED = booleanPreferencesKey("global_headline_enabled")
+        val GLOBAL_BREAKING_ENABLED = booleanPreferencesKey("global_breaking_enabled")
+        val GLOBAL_HEADLINE_STYLE = stringPreferencesKey("global_headline_style")
+        val GLOBAL_DEFAULT_HEADLINE = stringPreferencesKey("global_default_headline")
+        val GLOBAL_DEFAULT_BREAKING = stringPreferencesKey("global_default_breaking")
     }
 
     private val isDeviceLowRam: Boolean by lazy {
@@ -133,7 +144,14 @@ class StudioPreferences(private val context: Context) {
                 ?: AspectRatioOption.RATIO_9_16,
             lowRamMode = isDeviceLowRam,
             favoriteCatalogIds = favRaw.split('|').filter { it.isNotBlank() }.toSet(),
-            recentCatalogIds = recRaw.split('|').filter { it.isNotBlank() }.take(16)
+            recentCatalogIds = recRaw.split('|').filter { it.isNotBlank() }.take(16),
+            globalHeadlineEnabled = prefs[Keys.GLOBAL_HEADLINE_ENABLED] ?: true,
+            globalBreakingNewsEnabled = prefs[Keys.GLOBAL_BREAKING_ENABLED] ?: true,
+            globalHeadlineBoxStyle = prefs[Keys.GLOBAL_HEADLINE_STYLE]?.let {
+                runCatching { LowerThirdStyle.valueOf(it) }.getOrNull()
+            } ?: LowerThirdStyle.BREAKING_BAR,
+            globalDefaultHeadlineText = prefs[Keys.GLOBAL_DEFAULT_HEADLINE] ?: "",
+            globalDefaultBreakingText = prefs[Keys.GLOBAL_DEFAULT_BREAKING] ?: ""
         )
     }
 
@@ -227,6 +245,34 @@ class StudioPreferences(private val context: Context) {
                     .forEach { add(it) }
             }
             prefs[Keys.RECENT_STICKER_IDS] = updated.joinToString("|")
+        }
+    }
+
+    suspend fun saveGlobalBroadcastSettings(
+        headlineEnabled: Boolean,
+        breakingNewsEnabled: Boolean,
+        boxStyle: LowerThirdStyle,
+        defaultHeadlineText: String,
+        defaultBreakingText: String
+    ) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.GLOBAL_HEADLINE_ENABLED] = headlineEnabled
+            prefs[Keys.GLOBAL_BREAKING_ENABLED] = breakingNewsEnabled
+            prefs[Keys.GLOBAL_HEADLINE_STYLE] = boxStyle.name
+            prefs[Keys.GLOBAL_DEFAULT_HEADLINE] = defaultHeadlineText.trim()
+            prefs[Keys.GLOBAL_DEFAULT_BREAKING] = defaultBreakingText.trim()
+        }
+    }
+
+    suspend fun setGlobalHeadlineEnabled(enabled: Boolean) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.GLOBAL_HEADLINE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setGlobalBreakingNewsEnabled(enabled: Boolean) {
+        context.studioDataStore.edit { prefs ->
+            prefs[Keys.GLOBAL_BREAKING_ENABLED] = enabled
         }
     }
 }

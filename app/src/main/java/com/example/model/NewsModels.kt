@@ -89,6 +89,7 @@ enum class NewsFilter(val label: String) {
 
 enum class LowerThirdStyle(val label: String) {
     BREAKING_BAR("Breaking Deck"),
+    NEWSPAPER_MASTHEAD("Newspaper Front"),
     MINIMAL_GLASS("Glass Slate"),
     BOLD_BANNER("Bold Banner"),
     TICKER_ONLY("Clean Ticker"),
@@ -141,10 +142,10 @@ enum class AutoContentStyle(val label: String, val bnLabel: String) {
 }
 
 enum class AutoVisualMode(val label: String, val bnLabel: String, val badge: String) {
-    STICKER_TEXT("Sticker + Text", "১. স্টিকার ও টেক্সট", "STICKER"),
-    PURE_VECTOR("Pure Vector", "২. শুধু ভেক্টর", "VECTOR"),
-    ANIMATION_2D("2D Animation", "৩. ২ডি অ্যানিমেশন", "2D ANIM"),
-    SVG_SCENE("SVG Vector", "৪. SVG দৃশ্য", "SVG")
+    STICKER_TEXT("Motion Pack + Text", "১. মোশন প্যাক + টেক্সট", "MOTION+"),
+    PURE_VECTOR("Pure Vector GFX", "২. ভেক্টর মোশন", "VECTOR"),
+    ANIMATION_2D("Full Motion GFX", "৩. ফুল মোশন গ্রাফিক্স", "PRO GFX"),
+    SVG_SCENE("SVG Motion Scene", "৪. SVG মোশন দৃশ্য", "SVG GFX")
 }
 
 enum class SubtitleLineMode(val label: String) {
@@ -277,7 +278,7 @@ enum class StickerMotion(val label: String) {
 }
 
 enum class MotionCardStyle(val label: String) {
-    NONE("Classic Sticker"),
+    NONE("Clean Layer"),
     GLASS_PHOTO_CARD("Photo Card"),
     EDITORIAL_FRAME("Editorial Frame"),
     TACTICAL_HUD_CARD("Tactical HUD"),

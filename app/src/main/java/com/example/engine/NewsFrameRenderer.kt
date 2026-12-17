@@ -1093,9 +1093,16 @@ class NewsFrameRenderer(
                 }
         }
 
-        val hasSub = project.subHeadlineText.isNotBlank() &&
-            (project.lowerThirdStyle == LowerThirdStyle.BREAKING_BAR || project.lowerThirdStyle == LowerThirdStyle.DUAL_DECK)
-        val subH = if (hasSub) minDim * 0.048f else 0f
+        val hasSub = project.subHeadlineText.isNotBlank() && (
+            project.lowerThirdStyle == LowerThirdStyle.BREAKING_BAR ||
+                project.lowerThirdStyle == LowerThirdStyle.DUAL_DECK ||
+                project.lowerThirdStyle == LowerThirdStyle.NEWSPAPER_MASTHEAD
+            )
+        val subH = if (hasSub || project.lowerThirdStyle == LowerThirdStyle.NEWSPAPER_MASTHEAD) {
+            minDim * 0.048f
+        } else {
+            0f
+        }
         val padV = minDim * 0.024f
         val cardH = subH + layout.height + padV * 2f
         val topY = bottomY - cardH
@@ -1179,6 +1186,44 @@ class NewsFrameRenderer(
                 layout.draw(canvas)
                 canvas.restore()
             }
+            LowerThirdStyle.NEWSPAPER_MASTHEAD -> {
+                // Soft editorial drop shadow behind newsprint front-page box
+                rectF.set(marginX + 4f, topY + 6f, w - marginX + 4f, bottomY + 6f)
+                solidPaint.color = Color.argb(115, 0, 0, 0)
+                canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, solidPaint)
+
+                // Warm newsprint parchment card
+                rectF.set(marginX, topY, w - marginX, bottomY)
+                solidPaint.color = Color.rgb(248, 243, 232)
+                canvas.drawRoundRect(rectF, minDim * 0.012f, minDim * 0.012f, solidPaint)
+
+                // Top double editorial rule & masthead strip
+                solidPaint.color = Color.rgb(19, 23, 30)
+                canvas.drawRect(marginX, topY, w - marginX, topY + subH, solidPaint)
+                solidPaint.color = primary
+                canvas.drawRect(marginX, topY + subH - 4f, w - marginX, topY + subH, solidPaint)
+                canvas.drawRect(marginX, topY, marginX + minDim * 0.016f, bottomY, solidPaint)
+
+                val mastText = project.subHeadlineText.trim().ifBlank { "সংবাদ শিরোনাম • PRESS DESK" }
+                textPaint.typeface = resolveTypeface(mastText, bodyTypeface)
+                textPaint.color = Color.rgb(250, 204, 21)
+                textPaint.textSize = (subH * 0.56f).coerceAtLeast(10f)
+                textPaint.textAlign = Paint.Align.LEFT
+                canvas.drawText(
+                    mastText,
+                    marginX + minDim * 0.034f,
+                    topY + subH * 0.70f,
+                    textPaint
+                )
+
+                val origColor = layout.paint.color
+                layout.paint.color = Color.rgb(17, 20, 26)
+                canvas.save()
+                canvas.translate(marginX + minDim * 0.038f, topY + subH + padV)
+                layout.draw(canvas)
+                canvas.restore()
+                layout.paint.color = origColor
+            }
         }
     }
 
@@ -1199,11 +1244,17 @@ class NewsFrameRenderer(
         solidPaint.color = primary
         canvas.drawRect(0f, top, w.toFloat(), top + 3f, solidPaint)
 
-        val badgeLabel = "LIVE"
-        textPaint.typeface = monoTypeface
-        textPaint.textSize = (tickerHeight * 0.45f).coerceAtLeast(10f)
+        val hasBn = project.tickerText.any { it in '\u0980'..'\u09FF' } ||
+            project.liveBadgeLabel.any { it in '\u0980'..'\u09FF' }
+        val badgeLabel = when {
+            project.liveBadgeLabel.isNotBlank() && project.liveBadgeLabel.length <= 12 -> project.liveBadgeLabel.uppercase()
+            hasBn -> "ব্রেকিং"
+            else -> "BREAKING"
+        }
+        textPaint.typeface = resolveTypeface(badgeLabel, headlineTypeface)
+        textPaint.textSize = (tickerHeight * 0.44f).coerceAtLeast(10f)
         textPaint.textAlign = Paint.Align.CENTER
-        val tagW = maxOf(w * 0.17f, textPaint.measureText(badgeLabel) + w * 0.05f)
+        val tagW = maxOf(w * 0.19f, textPaint.measureText(badgeLabel) + w * 0.05f)
 
         solidPaint.color = accent
         canvas.drawRect(0f, top, tagW, h.toFloat(), solidPaint)
@@ -1211,7 +1262,7 @@ class NewsFrameRenderer(
         textPaint.color = Color.rgb(10, 13, 20)
         canvas.drawText(badgeLabel, tagW / 2f, top + tickerHeight * 0.67f, textPaint)
 
-        val tickerStr = project.tickerText.ifBlank { "NEWS DESK LIVE COVERAGE • " }
+        val tickerStr = project.tickerText.ifBlank { "সর্বশেষ ব্রেকিং নিউজ ও বিশ্লেষণ • NEWS DESK LIVE • " }
         textPaint.typeface = resolveTypeface(tickerStr, bodyTypeface)
         textPaint.color = Color.WHITE
         textPaint.textSize = (tickerHeight * 0.46f).coerceAtLeast(11f)

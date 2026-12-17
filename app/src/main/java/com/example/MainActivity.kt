@@ -35,6 +35,7 @@ import com.example.model.MediaClip
 import com.example.model.NewsTemplateCatalog
 import com.example.ui.AutoVideoStudioDialog
 import com.example.ui.EditorScreen
+import com.example.ui.GlobalSettingsDialog
 import com.example.ui.HomeScreen
 import com.example.ui.TemplatesScreen
 import com.example.ui.VideoTrimCropDialog
@@ -88,12 +89,15 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
     var configuredVideosBuffer by remember { mutableStateOf<List<ConfiguredVideoImport>>(emptyList()) }
     var editingTrimCropClip by remember { mutableStateOf<MediaClip?>(null) }
 
+    var showGlobalSettings by remember { mutableStateOf(false) }
     var showAutoVideoStudio by remember { mutableStateOf(false) }
     var autoStudioAudioUri by remember { mutableStateOf<Uri?>(null) }
     var autoStudioAudioName by remember { mutableStateOf("") }
     var autoStudioAudioDurMs by remember { mutableStateOf(0L) }
     var autoStudioTranscriptUri by remember { mutableStateOf<Uri?>(null) }
     var autoStudioTranscriptName by remember { mutableStateOf("") }
+    var autoStudioBgmUri by remember { mutableStateOf<Uri?>(null) }
+    var autoStudioBgmName by remember { mutableStateOf("") }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30)
@@ -215,6 +219,18 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
         }
     }
 
+    val autoStudioBgmPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { picked ->
+            autoStudioBgmUri = picked
+            coroutineScope.launch {
+                val (name, _) = vm.probeAudioSummary(picked)
+                autoStudioBgmName = name
+            }
+        }
+    }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -315,6 +331,9 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onPickDefaultLogo = {
                     quickDefaultLogoPicker.launch(arrayOf("image/*"))
+                },
+                onOpenGlobalSettings = {
+                    showGlobalSettings = true
                 }
             )
         }
@@ -486,12 +505,12 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 },
                 onAutoGenerateScenes = {
                     vm.generateAutoStoryboardAsync(replaceClips = true, useSampleIfEmpty = true) { count ->
-                        Toast.makeText(context, "$count animated scenes & stickers generated offline!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "$count motion scenes & graphics generated offline!", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onAutoMatchStickersOnly = {
                     vm.generateAutoStoryboardAsync(replaceClips = false, useSampleIfEmpty = true) { count ->
-                        Toast.makeText(context, "$count keyword-matched stickers added!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "$count keyword-matched motion graphics added!", Toast.LENGTH_SHORT).show()
                     }
                 },
                 onUpdateSticker = vm::updateAnimatedSticker,
@@ -527,7 +546,8 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 onCancelExport = vm::cancelExport,
                 onDismissExport = vm::dismissExportDialog,
                 onPlayVideo = ::playExportedVideo,
-                onShareVideo = ::shareExportedVideo
+                onShareVideo = ::shareExportedVideo,
+                onOpenGlobalSettings = { showGlobalSettings = true }
             )
         }
     }
@@ -643,6 +663,7 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
             audioName = autoStudioAudioName,
             audioDurationMs = autoStudioAudioDurMs,
             transcriptName = autoStudioTranscriptName,
+            bgmName = autoStudioBgmName,
             onPickAudio = { autoStudioAudioPicker.launch(arrayOf("audio/*")) },
             onClearAudio = {
                 autoStudioAudioUri = null
@@ -654,10 +675,16 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                 autoStudioTranscriptUri = null
                 autoStudioTranscriptName = ""
             },
+            onPickBgm = { autoStudioBgmPicker.launch(arrayOf("audio/*")) },
+            onClearBgm = {
+                autoStudioBgmUri = null
+                autoStudioBgmName = ""
+            },
             onDismiss = { showAutoVideoStudio = false },
-            onGenerate = { rawScript, style, visualMode, ratio, includeBgm, autoDucking, sfxOnTransitions, useDefaultLogo ->
+            onGenerate = { rawScript, style, visualMode, ratio, includeBgm, autoDucking, sfxOnTransitions, useDefaultLogo, customBgmPresetId ->
                 val audioUri = autoStudioAudioUri
                 val transcriptUri = autoStudioTranscriptUri
+                val bgmUri = autoStudioBgmUri
                 showAutoVideoStudio = false
                 if (navController.currentDestination?.route != ROUTE_EDITOR) {
                     navController.navigate(ROUTE_EDITOR)
@@ -672,10 +699,35 @@ fun NewsCutApp(vm: NewsEditorViewModel = viewModel()) {
                     includeBgm = includeBgm,
                     autoDucking = autoDucking,
                     sfxOnTransitions = sfxOnTransitions,
-                    useDefaultLogo = useDefaultLogo
+                    useDefaultLogo = useDefaultLogo,
+                    customBgmUri = bgmUri,
+                    customBgmPresetId = customBgmPresetId
                 ) { count ->
                     Toast.makeText(context, "অটো ভিডিও প্রস্তুত ($count টি দৃশ্য + মিউজিক)!", Toast.LENGTH_SHORT).show()
                 }
+            }
+        )
+    }
+
+    if (showGlobalSettings) {
+        GlobalSettingsDialog(
+            settings = settings,
+            onDismiss = { showGlobalSettings = false },
+            onSave = { headlineEnabled, breakingNewsEnabled, boxStyle, defaultHeadline, defaultBreaking ->
+                vm.updateGlobalBroadcastSettings(
+                    headlineEnabled = headlineEnabled,
+                    breakingNewsEnabled = breakingNewsEnabled,
+                    boxStyle = boxStyle,
+                    defaultHeadlineText = defaultHeadline,
+                    defaultBreakingText = defaultBreaking
+                )
+                showGlobalSettings = false
+                val msg = if (headlineEnabled || breakingNewsEnabled) {
+                    "সব প্রজেক্টে হেডলাইন ও ব্রেকিং নিউজ সেটিংস আপডেট হয়েছে!"
+                } else {
+                    "সব প্রজেক্টে হেডলাইন ও ব্রেকিং নিউজ বক্স বন্ধ করা হয়েছে!"
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
         )
     }

@@ -927,6 +927,8 @@ fun AudioToolPanel(
 @Composable
 fun TextToolPanel(
     project: NewsProject,
+    studioSettings: StudioSettings = StudioSettings(),
+    onOpenGlobalSettings: () -> Unit = {},
     onUpdateNewsText: (
         headline: String,
         subHeadline: String,
@@ -951,6 +953,43 @@ fun TextToolPanel(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        Surface(
+            color = StudioSurfaceElevated,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, BroadcastCyan.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val hStatus = if (studioSettings.globalHeadlineEnabled) "ON" else "OFF"
+                val bStatus = if (studioSettings.globalBreakingNewsEnabled) "ON" else "OFF"
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = "গ্লোবাল বক্স: হেডলাইন $hStatus • ব্রেকিং $bStatus",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = BroadcastCyan
+                    )
+                    Text(
+                        text = "সব প্রজেক্টে হেডলাইন ও ব্রেকিং নিউজ একসাথে চালু/বন্ধ করতে পারেন",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenGlobalSettings,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("text_panel_global_settings_button")
+                ) {
+                    Text("Settings", style = MaterialTheme.typography.labelSmall, color = BroadcastCyan)
+                }
+            }
+        }
         OutlinedTextField(
             value = project.headlineText,
             onValueChange = {
@@ -1030,7 +1069,7 @@ fun TextToolPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Lower-Third Banner", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            Text("Headline Box (All Projects)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             Switch(
                 checked = project.showLowerThird,
                 onCheckedChange = {
@@ -1047,7 +1086,7 @@ fun TextToolPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Scrolling Ticker & LIVE Badge", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+            Text("Breaking News & Ticker (All Projects)", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             Switch(
                 checked = project.showTicker && project.showLiveBadge,
                 onCheckedChange = {
@@ -1072,7 +1111,7 @@ fun TextToolPanel(
             )
         }
 
-        Text("Lower-Third Style", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+        Text("Headline Box Style", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(LowerThirdStyle.entries) { style ->
                 FilterChip(
@@ -1728,7 +1767,7 @@ fun VisualModeSwitcherSection(
                             AutoVisualMode.SVG_SCENE -> BroadcastCyan
                         }
                         val subLabel = when (mode) {
-                            AutoVisualMode.STICKER_TEXT -> "কার্ড ও টেক্সট"
+                            AutoVisualMode.STICKER_TEXT -> "মোশন কার্ড ও টেক্সট"
                             AutoVisualMode.PURE_VECTOR -> "শুধু ২ডি ভেক্টর"
                             AutoVisualMode.ANIMATION_2D -> "২ডি মোশন দৃশ্য"
                             AutoVisualMode.SVG_SCENE -> "স্কেলেবল SVG পাথ"

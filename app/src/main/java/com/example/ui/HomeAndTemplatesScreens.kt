@@ -46,10 +46,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Button
@@ -91,6 +93,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.StudioSettings
+import com.example.engine.BgmPresetCatalog
 import com.example.model.AspectRatioOption
 import com.example.model.AutoContentStyle
 import com.example.model.AutoVisualMode
@@ -125,7 +128,8 @@ fun HomeScreen(
     onOpenProject: (NewsProject) -> Unit,
     onDeleteProject: (String) -> Unit,
     onOpenAutoVideoStudio: () -> Unit = {},
-    onPickDefaultLogo: () -> Unit = {}
+    onPickDefaultLogo: () -> Unit = {},
+    onOpenGlobalSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val customLogoBitmap by produceState<Bitmap?>(initialValue = null, settings.defaultLogoUri) {
@@ -203,31 +207,48 @@ fun HomeScreen(
                         }
                     }
 
-                    Surface(
-                        color = if (settings.lowRamMode) EmeraldReady.copy(alpha = 0.16f) else StudioSurfaceElevated,
-                        shape = RoundedCornerShape(20.dp),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (settings.lowRamMode) EmeraldReady.copy(alpha = 0.45f) else StudioOutline
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            color = if (settings.lowRamMode) EmeraldReady.copy(alpha = 0.16f) else StudioSurfaceElevated,
+                            shape = RoundedCornerShape(20.dp),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (settings.lowRamMode) EmeraldReady.copy(alpha = 0.45f) else StudioOutline
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Memory,
+                                    contentDescription = null,
+                                    tint = if (settings.lowRamMode) EmeraldReady else BroadcastCyan,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = if (settings.lowRamMode) "1-2GB Mode" else "HW Fast",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = onOpenGlobalSettings,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("open_global_settings_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Memory,
-                                contentDescription = null,
-                                tint = if (settings.lowRamMode) EmeraldReady else BroadcastCyan,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (settings.lowRamMode) "1-2GB Mode" else "HW Fast",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextPrimary,
-                                maxLines = 1,
-                                softWrap = false
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "গ্লোবাল ব্রডকাস্ট সেটিংস",
+                                tint = BroadcastCyan
                             )
                         }
                     }
@@ -995,10 +1016,13 @@ fun AutoVideoStudioDialog(
     audioName: String,
     audioDurationMs: Long,
     transcriptName: String,
+    bgmName: String = "",
     onPickAudio: () -> Unit,
     onClearAudio: () -> Unit,
     onPickTranscriptFile: () -> Unit,
     onClearTranscriptFile: () -> Unit,
+    onPickBgm: () -> Unit = {},
+    onClearBgm: () -> Unit = {},
     onDismiss: () -> Unit,
     onGenerate: (
         rawScript: String,
@@ -1008,7 +1032,8 @@ fun AutoVideoStudioDialog(
         includeBgm: Boolean,
         autoDucking: Boolean,
         sfxOnTransitions: Boolean,
-        useDefaultLogo: Boolean
+        useDefaultLogo: Boolean,
+        customBgmPresetId: String?
     ) -> Unit
 ) {
     var scriptText by remember { mutableStateOf("") }
@@ -1016,6 +1041,7 @@ fun AutoVideoStudioDialog(
     var selectedVisualMode by remember { mutableStateOf(AutoVisualMode.ANIMATION_2D) }
     var selectedRatio by remember(settings.defaultAspectRatio) { mutableStateOf(settings.defaultAspectRatio) }
     var includeBgm by remember { mutableStateOf(true) }
+    var selectedBgmPresetId by remember(settings.defaultBgmPresetId) { mutableStateOf(settings.defaultBgmPresetId) }
     var autoDucking by remember { mutableStateOf(true) }
     var sfxOnTransitions by remember { mutableStateOf(true) }
     var useDefaultLogo by remember(settings.defaultLogoEnabled) { mutableStateOf(settings.defaultLogoEnabled) }
@@ -1110,7 +1136,26 @@ fun AutoVideoStudioDialog(
                         }
                     }
 
-                    if (audioName.isNotBlank() || transcriptName.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = onPickBgm,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, EmeraldReady.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .testTag("auto_studio_pick_bgm")
+                    ) {
+                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = EmeraldReady, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (bgmName.isBlank()) "Upload Custom Background Music (BGM)" else "Change BGM: $bgmName",
+                            color = EmeraldReady,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (audioName.isNotBlank() || transcriptName.isNotBlank() || bgmName.isNotBlank()) {
                         Surface(
                             color = StudioBlack,
                             shape = RoundedCornerShape(10.dp),
@@ -1142,7 +1187,7 @@ fun AutoVideoStudioDialog(
                                             color = NewsCrimson,
                                             modifier = Modifier
                                                 .clickable(onClick = onClearAudio)
-                                                .padding(horizontal = 4.dp)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -1166,7 +1211,31 @@ fun AutoVideoStudioDialog(
                                             color = NewsCrimson,
                                             modifier = Modifier
                                                 .clickable(onClick = onClearTranscriptFile)
-                                                .padding(horizontal = 4.dp)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (bgmName.isNotBlank()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Music (BGM): $bgmName",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = EmeraldReady,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "Clear",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = NewsCrimson,
+                                            modifier = Modifier
+                                                .clickable(onClick = onClearBgm)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
                                         )
                                     }
                                 }
@@ -1251,8 +1320,34 @@ fun AutoVideoStudioDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Auto Background Music (Category Matched)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
+                                Text("Auto Background Music (Category / Custom)", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                                 Switch(checked = includeBgm, onCheckedChange = { includeBgm = it })
+                            }
+                            if (includeBgm && bgmName.isBlank()) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    item {
+                                        FilterChip(
+                                            selected = selectedBgmPresetId == null,
+                                            onClick = { selectedBgmPresetId = null },
+                                            label = { Text("Auto (ক্যাটাগরি)", maxLines = 1) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = EmeraldReady,
+                                                selectedLabelColor = StudioBlack
+                                            )
+                                        )
+                                    }
+                                    items(BgmPresetCatalog.presets) { preset ->
+                                        FilterChip(
+                                            selected = selectedBgmPresetId == preset.id,
+                                            onClick = { selectedBgmPresetId = preset.id },
+                                            label = { Text(preset.title, maxLines = 1) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = EmeraldReady,
+                                                selectedLabelColor = StudioBlack
+                                            )
+                                        )
+                                    }
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1279,6 +1374,21 @@ fun AutoVideoStudioDialog(
                                 Switch(checked = useDefaultLogo, onCheckedChange = { useDefaultLogo = it })
                             }
                         }
+                    }
+
+                    Surface(
+                        color = StudioBlack,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, StudioOutline)
+                    ) {
+                        val headlineState = if (settings.globalHeadlineEnabled) "চালু" else "বন্ধ"
+                        val breakingState = if (settings.globalBreakingNewsEnabled) "চালু" else "বন্ধ"
+                        Text(
+                            text = "গ্লোবাল ব্রডকাস্ট বক্স: হেডলাইন $headlineState • ব্রেকিং $breakingState • ${settings.globalHeadlineBoxStyle.label}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
                     }
                 }
 
@@ -1307,7 +1417,8 @@ fun AutoVideoStudioDialog(
                                 includeBgm,
                                 autoDucking,
                                 sfxOnTransitions,
-                                useDefaultLogo
+                                useDefaultLogo,
+                                selectedBgmPresetId
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NewsCrimson),
